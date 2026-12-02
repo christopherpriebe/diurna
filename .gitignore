@@ -5,3 +5,9 @@ dist/
 .DS_Store
 app/src-tauri/gen/
 app/ui/shots/
+CLAUDE.local.md
+.claude/usage.json
+.claude/usage-notice
+.claude/usage-*.tmp
+.claude/.stop-gate-last
+.claude/runs/

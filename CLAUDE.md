@@ -22,4 +22,41 @@ Keep the core minimal: if a feature could be a plugin, it is one.
 - `cargo xtask check` is the full local gate (`--quick` skips the all-features build and the UI).
 - Record a decision that changes behaviour or the contract as the next `D<n>` in `docs/decisions.md`.
 - Commit messages are short and imperative, optionally prefixed with an area (`store: …`, `ui: …`).
-- Subagents in `.claude/agents/`: `implementer` and `refactorer` run on Sonnet, `reviewer` on Opus.
+
+## Definition of done
+
+- `cargo xtask check` passes. Use `--quick` only when the change touches neither the UI nor feature-gated code; for docs-only changes no check is needed. Say which ran.
+- New behaviour has a test that fails without it.
+- The `D<n>` entries, `ROADMAP.md` and the README's Dependencies table match the change.
+- No new dependency without saying why.
+
+## Commits
+
+Never commit or push unless asked; pushing is always the user's. Authorship depends on whether the user reviewed the code itself, not just saw a summary:
+
+- Reviewed (the user read the code before the commit): the user's own git identity, never `--author`, ending with the trailer `Co-Authored-By: Claude <noreply@anthropic.com>`.
+- Unreviewed (the user says they won't review it, `/marathon` checkpoints, headless or scheduled runs): Claude is the sole author and committer, with no trailer: `git -c user.name=Claude -c user.email=noreply@anthropic.com commit …`.
+
+When unsure which applies, ask.
+
+## Tests are the contract
+
+Never weaken, ignore, skip or delete a test to get green. If a test looks wrong or impossible to satisfy as written, stop and report it: which test, what is wrong, what you would change. In this session, ask the user. In a subagent, put it under a "Blocked" heading. Reporting is the expected path.
+
+## Models and agents
+
+Subagents always name a model. Never use `fable` unless the user asks for it by name.
+
+| Tier | Use for | Not for |
+| --- | --- | --- |
+| `opus` | planning, interface and test design, review, anything ambiguous, talking to the user | mechanical edits |
+| `sonnet` | implementation against a plan, behaviour-preserving refactors, lint fixes | design decisions |
+| `haiku` | read-only search, summarizing files, running a command and reporting | anything that edits |
+
+Agents in `.claude/agents/`: `implementer` and `refactorer` (sonnet), `reviewer` (opus, read-only), `scout` (haiku, read-only). Brief them with the task, the files and the doc sections that apply; require a report of what changed, what didn't, and every decision the brief didn't cover.
+
+## Rules, skills and hooks
+
+`.claude/rules/` loads per path: `rust.md`, `tests.md`, `dependencies.md`. Skills: `/plan` (design, agreed in conversation), `/feature` (implementer, refactorer, reviewer, full gate), `/fix-gate` (fmt, clippy, rustdoc), `/marathon` (a multi-hour plan with a ledger under `.claude/runs/`, a Claude-authored checkpoint commit per step, and pause-and-resume around the usage windows).
+
+Hooks: every edited `.rs` file is run through rustfmt. Ending a turn with uncommitted Rust changes runs `cargo fmt --check`, workspace clippy and the tests of the touched packages (UI changes run the UI tests when `node_modules` exists); failures come back instead of ending the turn, unless they are the same twice in a row. The reviewer's shell is limited to inspection. The status line records the usage windows to `.claude/usage.json`; the usage guard warns at 80% and allows only checkpoint actions at 92%, and the marathon driver resumes an active run's next step. Personal overrides go in `CLAUDE.local.md` and `.claude/settings.local.json` (both gitignored).
