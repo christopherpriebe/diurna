@@ -42,6 +42,7 @@ fn xtask_check_steps_cover_the_gate() {
         "cargo doc --workspace --no-deps",
         "npm --prefix app/ui run build",
         "npm --prefix app/ui run test",
+        "npm --prefix app/ui run e2e",
     ] {
         find(&all, command);
     }
@@ -80,7 +81,7 @@ fn xtask_check_quick_skips_the_all_features_build_and_the_ui() {
     assert!(!lines.iter().any(|l| l.starts_with("npm")), "{lines:?}");
     assert!(quick.iter().all(|s| !s.ui));
     // Everything else is still there.
-    assert_eq!(quick.len() + 3, steps(&plugins(), false).len());
+    assert_eq!(quick.len() + 4, steps(&plugins(), false).len());
     find(&quick, "cargo test --workspace");
     find(&quick, "cargo fmt --check");
 }

@@ -11,3 +11,4 @@ CLAUDE.local.md
 .claude/usage-*.tmp
 .claude/.stop-gate-last
 .claude/runs/
+app/ui/e2e-output/

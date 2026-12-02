@@ -29,7 +29,9 @@ Implementation is delegated.
    base commit, with the acceptance criteria. Fix blockers and majors
    through `implementer`; note minors. Review again after any blocker.
 6. Gate. `cargo xtask check` (the full gate; `--quick` only when the change
-   touches neither the UI nor feature-gated code, and say so). Record the
+   touches neither the UI nor feature-gated code, and say so). For a UI
+   change, run `/ui-check` too: a flow for the new behaviour and a review
+   of the screenshots. Record the
    `D<n>` entries and update `ROADMAP.md` and `README.md` as planned.
 7. Summarize: what was built, what the tests pin down, what the reviewer
    flagged, what is left open. Offer to commit, asking whether the user

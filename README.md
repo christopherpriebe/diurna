@@ -99,6 +99,11 @@ builds have succeeded.
 - Rust (stable, with `cargo`).
 - Node.js 20.19+ (and npm) to build and run the app. The UI tests (vitest,
   jsdom) need 22.22+ or 24.15+.
+- For the browser flow tests and the screenshots, a headless Chromium: the
+  installed Google Chrome, or Playwright's (`npx --prefix app/ui playwright
+  install chromium`, once). Playwright refuses to download on Ubuntu 20.04; its
+  Ubuntu 22.04 build runs there:
+  `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu22.04-x64 npx --prefix app/ui playwright install chromium`.
 - The platform libraries Tauri needs (on macOS the Xcode command line tools;
   see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for
   Linux and Windows).
@@ -182,6 +187,22 @@ This starts its own dev server and a headless browser (installed Google
 Chrome, else Playwright's cached Chromium; nothing is downloaded) and stops
 both when done.
 
+The browser flow tests drive the same preview in headless Chromium, as a user
+would: quick-add, search, undo, todos, proposals, settings, and a layout check
+of every view at desktop, laptop, tablet and phone widths in both themes
+(nothing cut off by the window edge, the theme applied). A flow fails if the
+page logs an error.
+
+```sh
+npm --prefix app/ui run e2e
+```
+
+They live in `app/ui/e2e/`, run with vitest and Playwright, and leave
+screenshots for review in `app/ui/e2e-output/` (git-ignored; a failed flow's
+shot goes in `failed/`). They test the interface against the demo's in-memory
+backend; the Rust side of each command is covered by the IPC contract tests in
+`app/src-tauri/tests`.
+
 ### Data
 
 The database is `diurna.sqlite` in the app data directory (the identifier is
@@ -213,7 +234,8 @@ It runs, in order: `cargo fmt --check`; `cargo build --workspace`; the same with
 --workspace --all-targets -- -D warnings`; clippy for the SDK (guest code) and
 the plugins on `wasm32-wasip2`;
 `cargo doc --workspace --no-deps` with `RUSTDOCFLAGS="-D warnings"`; and the UI
-build and tests (`npm --prefix app/ui run build` / `test`). If `target/` is
+build, unit tests and browser flow tests (`npm --prefix app/ui run build` /
+`test` / `e2e`). If `target/` is
 over 25 GiB it runs `cargo clean` first and says so. There is no CI; this is
 the check.
 
@@ -403,13 +425,13 @@ and `diurna-host`).
 | `vite` ^8.3.4 | `app/ui` | Dev server (port 5173) and production bundle. |
 | `vite-plugin-solid` ^2.11.14 | `app/ui` | Compiles Solid JSX in Vite and Vitest. |
 | `typescript` ^7.0.2 | `app/ui` | Type-checking (`tsc --noEmit`) in `build` and `test`. |
-| `vitest` ^5.0.3 | `app/ui` | The test runner. |
+| `vitest` ^5.0.3 | `app/ui` | The test runner, for the unit tests and the browser flow tests (`npm run e2e`). |
 | `jsdom` ^30.1.2 | `app/ui` | The DOM the Vitest tests run in. |
 | `@solidjs/testing-library` ^0.8.10 | `app/ui` | Renders Solid components in tests. |
 | `@testing-library/user-event` ^14.6.7 | `app/ui` | Simulates typing and clicking in tests. |
 | `@testing-library/jest-dom` ^7.0.1 | `app/ui` | DOM matchers such as `toBeInTheDocument`, set up in `src/test/setup.ts`. |
 | `@tauri-apps/cli` ^2.12.2 | `app/ui` | The `tauri dev` / `tauri build` commands behind `npm run tauri`; no global `cargo-tauri` needed. |
-| `playwright` ^1.64.0 | `app/ui` | Headless browser for the design-review screenshots (`npm run shots`); no browser is downloaded. |
+| `playwright` ^1.64.0 | `app/ui` | Drives a headless browser for the design-review screenshots (`npm run shots`) and the browser flow tests (`npm run e2e`); it never downloads a browser itself. |
 
 ### Toolchain
 

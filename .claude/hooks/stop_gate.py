@@ -10,7 +10,12 @@ changes and runs only what they can break:
 - UI (``app/ui/``): ``npm --prefix app/ui test`` (``tsc`` and vitest), when
   npm is on the PATH and ``app/ui/node_modules`` exists.
 
-Docs-only or tooling-only changes run nothing. If any check fails, it
+Docs-only or tooling-only changes run nothing. When clippy fails only
+because the machine lacks a system library (a ``-sys`` build script that
+cannot find it through pkg-config, such as the WebKitGTK and D-Bus
+libraries Tauri links), the checks run again without the desktop app crate
+and a note says so; nothing in the code can fix a missing system package.
+If any check fails, it
 answers with a block decision whose reason carries the output, so Claude
 keeps working instead of ending the turn. A failure identical to the one
 reported at the previous stop lets the turn end, so a stuck turn cannot
@@ -34,6 +39,14 @@ RUST_SUFFIXES = frozenset({".rs", ".wit"})
 RUST_NAMES = frozenset({"Cargo.toml", "Cargo.lock"})
 VOLATILE = re.compile(r"\b\d+(?:\.\d+)?m?s\b|0x[0-9a-f]+")
 MAX_REPORT_CHARS = 12_000
+# The one crate that links the platform libraries Tauri needs; a machine
+# without them can still check everything else.
+DESKTOP_APP_PACKAGE = "diurna-app"
+MISSING_SYSTEM_LIBRARY = re.compile(
+    r"failed to run custom build command for `[\w-]+-sys .*?"
+    r"(?:The system library `([\w.+-]+)` required by crate|No package '([\w.+-]+)' found)",
+    re.DOTALL,
+)
 
 
 def _payload() -> dict[str, object]:
@@ -212,7 +225,39 @@ def _run(argv: list[str], project_dir: Path) -> str | None:
     return f"$ {' '.join(argv)}\n{output}"
 
 
-def _rust_checks(project_dir: Path, files: list[Path]) -> list[str]:
+def _missing_system_library(report: str) -> str | None:
+    """Name the system library whose absence broke a build, if that is the cause.
+
+    Args:
+        report: A failed command's report from :func:`_run`.
+
+    Returns:
+        The library name (``dbus-1``), or ``None`` when the failure is
+        something else.
+    """
+    match = MISSING_SYSTEM_LIBRARY.search(report)
+    if match is None:
+        return None
+    return match.group(1) or match.group(2)
+
+
+def _clippy(project_dir: Path, exclude: list[str]) -> str | None:
+    """Lint the workspace, warnings denied.
+
+    Args:
+        project_dir: The workspace root.
+        exclude: Packages to leave out.
+
+    Returns:
+        The failure report, or ``None`` when clippy passed.
+    """
+    argv = ["cargo", "clippy", "--workspace", "--all-targets", "--quiet"]
+    for package in exclude:
+        argv += ["--exclude", package]
+    return _run([*argv, "--", "-D", "warnings"], project_dir)
+
+
+def _rust_checks(project_dir: Path, files: list[Path]) -> tuple[list[str], list[str]]:
     """Format-check, lint, and test what the Rust changes touch.
 
     Args:
@@ -220,30 +265,30 @@ def _rust_checks(project_dir: Path, files: list[Path]) -> list[str]:
         files: Changed paths, relative to the root.
 
     Returns:
-        The failure reports, empty when everything passed.
+        The failure reports (empty when everything passed) and notes about
+        checks left out on this machine.
     """
     reports: list[str] = []
+    notes: list[str] = []
     fmt = _run(["cargo", "fmt", "--check"], project_dir)
     if fmt is not None:
         reports.append(fmt)
-    clippy = _run(
-        [
-            "cargo",
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--quiet",
-            "--",
-            "-D",
-            "warnings",
-        ],
-        project_dir,
-    )
+    excluded: list[str] = []
+    clippy = _clippy(project_dir, excluded)
+    library = None if clippy is None else _missing_system_library(clippy)
+    if library is not None:
+        excluded = [DESKTOP_APP_PACKAGE]
+        notes.append(
+            f"Stop gate: this machine lacks the system library `{library}`, so "
+            f"{DESKTOP_APP_PACKAGE} was not linted or tested; the rest of the workspace was. "
+            "Install the Tauri prerequisites to check it here."
+        )
+        clippy = _clippy(project_dir, excluded)
     if clippy is not None:
         reports.append(clippy)
         reports.append("cargo test skipped: clippy failed.")
-        return reports
-    packages = _owning_packages(project_dir, files)
+        return reports, notes
+    packages = [p for p in _owning_packages(project_dir, files) if p not in excluded]
     if packages:
         argv = ["cargo", "test", "--quiet"]
         for package in packages:
@@ -251,7 +296,7 @@ def _rust_checks(project_dir: Path, files: list[Path]) -> list[str]:
         tests = _run(argv, project_dir)
         if tests is not None:
             reports.append(tests)
-    return reports
+    return reports, notes
 
 
 def _ui_checks(project_dir: Path) -> list[str]:
@@ -307,12 +352,16 @@ def main() -> int:
     project_dir = _project_dir(payload)
     files = _changed_files(project_dir)
     reports: list[str] = []
+    notes: list[str] = []
     if (project_dir / "Cargo.toml").is_file() and any(map(_is_rust, files)):
-        reports += _rust_checks(project_dir, files)
+        rust_reports, notes = _rust_checks(project_dir, files)
+        reports += rust_reports
     if any(map(_is_ui, files)):
         reports += _ui_checks(project_dir)
     if not reports:
         _is_repeat(project_dir, reports)
+        if notes:
+            sys.stdout.write(json.dumps({"systemMessage": "\n".join(notes)}))
         return 0
     if _is_repeat(project_dir, reports):
         sys.stdout.write(
@@ -329,7 +378,7 @@ def main() -> int:
             {
                 "decision": "block",
                 "reason": "Stop gate failed. Fix these before finishing:\n\n"
-                + "\n\n".join(reports),
+                + "\n\n".join(notes + reports),
             }
         )
     )

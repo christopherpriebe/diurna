@@ -9,7 +9,8 @@
 //! [`CLEAN_THRESHOLD_BYTES`], and says so; the size is measured by walking the
 //! folder ([`dir_size`]).
 //!
-//! `--quick` leaves out the all-features build and the UI steps.
+//! `--quick` leaves out the all-features build and the UI steps (build, unit
+//! tests and the browser flow tests).
 
 use std::path::Path;
 use std::process::Command;
@@ -150,6 +151,7 @@ pub fn steps(plugins: &[String], quick: bool) -> Vec<Step> {
             .with_env("RUSTDOCFLAGS", "-D warnings"),
         Step::npm("UI build", "build"),
         Step::npm("UI tests", "test"),
+        Step::npm("UI flows (browser)", "e2e"),
     ];
     all.into_iter()
         .filter(|step| !(quick && step.skipped_when_quick))

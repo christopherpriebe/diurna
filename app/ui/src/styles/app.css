@@ -137,7 +137,8 @@ body { overflow: hidden; font-variant-numeric: tabular-nums; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.toolbar-end { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+/* Shrinks and wraps its buttons, like the bar it sits in, so a phone-width window doesn't cut off the last one. */
+.toolbar-end { margin-left: auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2) 10px; align-items: center; }
 .toolbar-search { padding-inline: 10px; color: var(--color-text-muted); border-color: var(--color-border); font-weight: var(--weight-normal); }
 .toolbar-keys { display: flex; gap: 2px; }
 .toolbar-nav .btn { gap: var(--space-2); }

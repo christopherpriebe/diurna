@@ -27,6 +27,7 @@ Keep the core minimal: if a feature could be a plugin, it is one.
 
 - `cargo xtask check` passes. Use `--quick` only when the change touches neither the UI nor feature-gated code; for docs-only changes no check is needed. Say which ran.
 - New behaviour has a test that fails without it.
+- A UI change passes `/ui-check`: its flows pass and its screenshots were reviewed in both themes and at narrow widths.
 - The `D<n>` entries, `ROADMAP.md` and the README's Dependencies table match the change.
 - No new dependency without saying why.
 
@@ -57,6 +58,6 @@ Agents in `.claude/agents/`: `implementer` and `refactorer` (sonnet), `reviewer`
 
 ## Rules, skills and hooks
 
-`.claude/rules/` loads per path: `rust.md`, `tests.md`, `dependencies.md`. Skills: `/plan` (design, agreed in conversation), `/feature` (implementer, refactorer, reviewer, full gate), `/fix-gate` (fmt, clippy, rustdoc), `/marathon` (a multi-hour plan with a ledger under `.claude/runs/`, a Claude-authored checkpoint commit per step, and pause-and-resume around the usage windows).
+`.claude/rules/` loads per path: `rust.md`, `tests.md`, `dependencies.md`. Skills: `/plan` (design, agreed in conversation), `/feature` (implementer, refactorer, reviewer, full gate), `/fix-gate` (fmt, clippy, rustdoc), `/ui-check` (browser flow tests and screenshot review of the UI, instead of testing it by hand), `/marathon` (a multi-hour plan with a ledger under `.claude/runs/`, a Claude-authored checkpoint commit per step, and pause-and-resume around the usage windows).
 
-Hooks: every edited `.rs` file is run through rustfmt. Ending a turn with uncommitted Rust changes runs `cargo fmt --check`, workspace clippy and the tests of the touched packages (UI changes run the UI tests when `node_modules` exists); failures come back instead of ending the turn, unless they are the same twice in a row. The reviewer's shell is limited to inspection. The status line records the usage windows to `.claude/usage.json`; the usage guard warns at 80% and allows only checkpoint actions at 92%, and the marathon driver resumes an active run's next step. Personal overrides go in `CLAUDE.local.md` and `.claude/settings.local.json` (both gitignored).
+Hooks: every edited `.rs` file is run through rustfmt. Ending a turn with uncommitted Rust changes runs `cargo fmt --check`, workspace clippy and the tests of the touched packages (UI changes run the UI tests when `node_modules` exists); failures come back instead of ending the turn, unless they are the same twice in a row. On a machine without Tauri's system libraries it leaves out `diurna-app` and says so. The reviewer's shell is limited to inspection. The status line records the usage windows to `.claude/usage.json`; the usage guard warns at 80% and allows only checkpoint actions at 92%, and the marathon driver resumes an active run's next step. Personal overrides go in `CLAUDE.local.md` and `.claude/settings.local.json` (both gitignored).

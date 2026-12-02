@@ -11,44 +11,11 @@
 import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { startDevServer } from "./shots/devServer.mjs";
+import { collectProblems, newDemoContext, openDemo } from "./shots/demoPage.mjs";
 import { launchBrowser } from "./shots/launch.mjs";
 import { SCENARIOS, START_HOUR, THEMES, scrollGridToHour } from "./shots/scenarios.mjs";
 
 const OUT_DIR = fileURLToPath(new URL("../shots/", import.meta.url));
-
-/** Text that is on screen once the demo's todo lists have loaded; the shot waits for it. */
-const LOADED_MARKER = "Renew passport";
-
-/**
- * Collect what the page reports as wrong (uncaught exceptions and console
- * errors), so a shot of a broken page fails instead of being written.
- *
- * @param {import("playwright").Page} page
- * @returns {string[]} The messages so far; it grows while the page runs.
- */
-function collectProblems(page) {
-  const problems = [];
-  page.on("pageerror", (error) => problems.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(message.text());
-  });
-  return problems;
-}
-
-/**
- * Load the demo in `theme` and wait until it has data.
- *
- * @param {import("playwright").Page} page
- * @param {string} baseUrl
- * @param {"light" | "dark"} theme
- */
-async function openDemo(page, baseUrl, theme) {
-  // The app has no favicon; answer the browser's request so it is not logged as a 404.
-  await page.route("**/favicon.ico", (route) => route.fulfill({ status: 204 }));
-  await page.goto(`${baseUrl}/?demo&theme=${theme}`);
-  // The first load of a cold dev server may reload once after optimising dependencies.
-  await page.getByText(LOADED_MARKER).first().waitFor({ state: "attached", timeout: 60_000 });
-}
 
 /**
  * Open the demo in `theme`, bring it to the state of `scenario` and write the PNG.
@@ -61,12 +28,7 @@ async function openDemo(page, baseUrl, theme) {
  * @throws If the page reported errors while it ran.
  */
 async function capture(browser, baseUrl, scenario, theme) {
-  const context = await browser.newContext({
-    viewport: scenario.viewport,
-    colorScheme: theme,
-    locale: "en-US",
-    timezoneId: "Europe/Berlin",
-  });
+  const context = await newDemoContext(browser, scenario.viewport, theme);
   try {
     const page = await context.newPage();
     const problems = collectProblems(page);

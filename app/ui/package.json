@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "tauri": "cd ../src-tauri && tauri",
     "test": "tsc --noEmit && vitest run",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "e2e": "vitest run --config e2e/vitest.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.3",
