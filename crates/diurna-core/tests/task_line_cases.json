@@ -1,0 +1,759 @@
+{
+  "description": "Shared cases for diurna_core::tasks::parse_task_line. Run by crates/diurna-core/tests/task_line_cases.rs; the TypeScript demo parser (app/ui/src/demo/taskLine.ts) runs the same file. `warnings` are the warning texts, in order. The expectations pin the core's current behaviour.",
+  "today": "2026-10-21",
+  "cases": [
+    {
+      "name": "due_friday",
+      "note": "Next such weekday; today is Wed 2026-10-21.",
+      "line": "Report due fri",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-23",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_same_weekday_is_today",
+      "note": "A weekday that is today means today.",
+      "line": "Report due wed",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-21",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_earlier_weekday_is_next_week",
+      "line": "Report due tuesday",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-27",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_today",
+      "line": "Report due today",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-21",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_tomorrow",
+      "line": "Report due tomorrow",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-22",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_tmr",
+      "line": "Report due tmr",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-22",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_month_day",
+      "note": "M/D in today's year.",
+      "line": "Report due 10/22",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-22",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_month_day_earlier_no_rollover",
+      "note": "A past M/D stays in this year (overdue).",
+      "line": "Report due 3/5",
+      "expected": {
+        "text": "Report",
+        "due": "2026-03-05",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_iso",
+      "line": "Report due 2027-01-15",
+      "expected": {
+        "text": "Report",
+        "due": "2027-01-15",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_case_and_comma",
+      "line": "Due FRI, then more",
+      "expected": {
+        "text": "then more",
+        "due": "2026-10-23",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_alone",
+      "line": "due fri",
+      "expected": {
+        "text": "",
+        "due": "2026-10-23",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "date_without_due_is_text",
+      "line": "Call mom fri",
+      "expected": {
+        "text": "Call mom fri",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_unreadable_date_warns",
+      "line": "Report due 13/45",
+      "expected": {
+        "text": "Report due 13/45",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": [
+          "Couldn't read \"13/45\" as a due date"
+        ]
+      }
+    },
+    {
+      "name": "due_estimate_is_not_a_date",
+      "note": "A word with digits but no / or - is not date-shaped: no warning, and it is read as an estimate.",
+      "line": "Report due 45m",
+      "expected": {
+        "text": "Report due",
+        "due": null,
+        "priority": null,
+        "estimate_min": 45,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_trailing_period",
+      "note": "A trailing . ; or : is removed from every word, as a comma is.",
+      "line": "Report due fri.",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-23",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_word_with_a_colon",
+      "note": "`due:` reads as `due`.",
+      "line": "Report due: fri",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-23",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_unreadable_iso_date_warns",
+      "line": "Report due 2026-13-45",
+      "expected": {
+        "text": "Report due 2026-13-45",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": [
+          "Couldn't read \"2026-13-45\" as a due date"
+        ]
+      }
+    },
+    {
+      "name": "due_before_a_plain_word_is_text",
+      "line": "Due diligence",
+      "expected": {
+        "text": "Due diligence",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "due_at_the_end_is_text",
+      "line": "Call due",
+      "expected": {
+        "text": "Call due",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "second_due_stays",
+      "line": "x due fri due mon",
+      "expected": {
+        "text": "x due mon",
+        "due": "2026-10-23",
+        "priority": null,
+        "estimate_min": null,
+        "warnings": [
+          "Already due 2026-10-23: \"due mon\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "priority_high",
+      "line": "x !high",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": "high",
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "priority_low",
+      "line": "x !low",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": "low",
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "priority_bare_bang_is_high",
+      "line": "x !",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": "high",
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "priority_case",
+      "line": "x !HIGH",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": "high",
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "priority_normal",
+      "line": "x !normal",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": "normal",
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "priority_unknown_stays",
+      "line": "x !urgent",
+      "expected": {
+        "text": "x !urgent",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "bang_inside_a_word_is_text",
+      "line": "Call mom!",
+      "expected": {
+        "text": "Call mom!",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "second_priority_stays",
+      "line": "x !low !high",
+      "expected": {
+        "text": "x !high",
+        "due": null,
+        "priority": "low",
+        "estimate_min": null,
+        "warnings": [
+          "Priority already set: \"!high\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_45m",
+      "line": "x 45m",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 45,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_90m",
+      "line": "x 90m",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_1h",
+      "line": "x 1h",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 60,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_1h30",
+      "line": "x 1h30",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_1h30m",
+      "line": "x 1h30m",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_1h_30m_two_words",
+      "line": "x 1h 30m",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_decimal_hours",
+      "line": "x 1.5h",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_hrs",
+      "line": "x 2hrs",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 120,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_two_words_min",
+      "line": "x 1h 30min",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_two_words_hrs_and_m",
+      "line": "x 2hrs 30m",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 150,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_two_words_decimal_hours",
+      "line": "x 1.5h 30m",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 120,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_two_words_then_a_third",
+      "line": "x 1h 30m 15m",
+      "expected": {
+        "text": "x 15m",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": [
+          "Estimate already set: \"15m\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_two_hours_words",
+      "note": "Only an hours word then a minutes word make two words.",
+      "line": "x 1h 2h",
+      "expected": {
+        "text": "x 2h",
+        "due": null,
+        "priority": null,
+        "estimate_min": 60,
+        "warnings": [
+          "Estimate already set: \"2h\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_combined_then_minutes",
+      "note": "1h30m is one word; 20m is a second estimate.",
+      "line": "x 1h30m 20m",
+      "expected": {
+        "text": "x 20m",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": [
+          "Estimate already set: \"20m\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_plus_sign_is_not_hours",
+      "note": "+1h is no duration, so 30m stands alone.",
+      "line": "x +1h 30m",
+      "expected": {
+        "text": "x +1h",
+        "due": null,
+        "priority": null,
+        "estimate_min": 30,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_huge_hours_are_text",
+      "note": "Too long for quick-add to read at all: plain text, no warning.",
+      "line": "x 99999999999h 30m",
+      "expected": {
+        "text": "x 99999999999h",
+        "due": null,
+        "priority": null,
+        "estimate_min": 30,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_huge_hours_alone_are_text",
+      "line": "x 99999999999h",
+      "expected": {
+        "text": "x 99999999999h",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_large_hours_two_words_stay",
+      "note": "Readable but far over the maximum: warns, as 25h 30m does.",
+      "line": "x 1000000h 30m",
+      "expected": {
+        "text": "x 1000000h 30m",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": [
+          "An estimate is 1 to 1440 minutes: \"1000000h 30m\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_units_are_lower_case",
+      "line": "Raise 3M",
+      "expected": {
+        "text": "Raise 3M",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_upper_case_hours_are_text",
+      "line": "x 1H 30M",
+      "expected": {
+        "text": "x 1H 30M",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_trailing_punctuation",
+      "line": "Plan 45m.",
+      "expected": {
+        "text": "Plan",
+        "due": null,
+        "priority": null,
+        "estimate_min": 45,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_two_words_trailing_punctuation",
+      "line": "Plan 1h 30m;",
+      "expected": {
+        "text": "Plan",
+        "due": null,
+        "priority": null,
+        "estimate_min": 90,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_minimum",
+      "line": "x 1m",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 1,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_maximum",
+      "line": "x 24h",
+      "expected": {
+        "text": "x",
+        "due": null,
+        "priority": null,
+        "estimate_min": 1440,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_zero_stays",
+      "line": "Plan 0m",
+      "expected": {
+        "text": "Plan 0m",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": [
+          "An estimate is 1 to 1440 minutes: \"0m\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_too_big_stays",
+      "line": "Plan 25h",
+      "expected": {
+        "text": "Plan 25h",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": [
+          "An estimate is 1 to 1440 minutes: \"25h\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_too_big_two_words_stay",
+      "line": "Plan 25h 30m",
+      "expected": {
+        "text": "Plan 25h 30m",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": [
+          "An estimate is 1 to 1440 minutes: \"25h 30m\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "estimate_hours_then_a_word",
+      "note": "1h is an estimate on its own when the next word is not minutes.",
+      "line": "x 1h then",
+      "expected": {
+        "text": "x then",
+        "due": null,
+        "priority": null,
+        "estimate_min": 60,
+        "warnings": []
+      }
+    },
+    {
+      "name": "estimate_bare_minutes_are_text",
+      "line": "x 1h 30",
+      "expected": {
+        "text": "x 30",
+        "due": null,
+        "priority": null,
+        "estimate_min": 60,
+        "warnings": []
+      }
+    },
+    {
+      "name": "second_estimate_stays",
+      "line": "x 30m 45m",
+      "expected": {
+        "text": "x 45m",
+        "due": null,
+        "priority": null,
+        "estimate_min": 30,
+        "warnings": [
+          "Estimate already set: \"45m\" stays in the text"
+        ]
+      }
+    },
+    {
+      "name": "everything_together",
+      "line": "45m due fri Draft the report !high",
+      "expected": {
+        "text": "Draft the report",
+        "due": "2026-10-23",
+        "priority": "high",
+        "estimate_min": 45,
+        "warnings": []
+      }
+    },
+    {
+      "name": "unknown_words_stay",
+      "line": "Pay the due invoices, Call mom! 3 people at 5 #home",
+      "expected": {
+        "text": "Pay the due invoices, Call mom! 3 people at 5 #home",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "whitespace_is_normalised",
+      "line": "  Fix   the Bug  ",
+      "expected": {
+        "text": "Fix the Bug",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "whitespace_unicode_spaces",
+      "note": "No-break and ideographic spaces split words, as in Rust's split_whitespace.",
+      "line": "Report\u00a0due\u3000fri\u2003!high",
+      "expected": {
+        "text": "Report",
+        "due": "2026-10-23",
+        "priority": "high",
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "whitespace_unicode_spaces_are_joined",
+      "line": "Fix\u00a0\u00a0the\u2009bug",
+      "expected": {
+        "text": "Fix the bug",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    },
+    {
+      "name": "only_fields_leave_no_text",
+      "line": "due fri !high 30m",
+      "expected": {
+        "text": "",
+        "due": "2026-10-23",
+        "priority": "high",
+        "estimate_min": 30,
+        "warnings": []
+      }
+    },
+    {
+      "name": "blank",
+      "line": "   ",
+      "expected": {
+        "text": "",
+        "due": null,
+        "priority": null,
+        "estimate_min": null,
+        "warnings": []
+      }
+    }
+  ]
+}

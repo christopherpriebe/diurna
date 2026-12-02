@@ -1,0 +1,40 @@
+[package]
+name = "diurna-host"
+description = "Plugin host: the PluginRuntime trait, the native runtime, output validation, the plugin registry with health tracking, and occupied-time and context building"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+diurna-core = { path = "../diurna-core" }
+diurna-sdk = { path = "../diurna-sdk" }
+diurna-store = { path = "../diurna-store" }
+thiserror.workspace = true
+# Atomic writes into the plugins folder (`plugin_files`).
+tempfile.workspace = true
+# One engine for every WASM plugin (DECISIONS D19). Features are the minimum for
+# compiling and running components; nothing here is needed by diurna-store.
+wasmtime = { version = "50", default-features = false, features = ["runtime", "cranelift", "component-model", "std"] }
+wasmtime-wasi = { version = "50", default-features = false, features = ["p2"] }
+# Named by the stdout/stderr stream trait signatures of wasmtime-wasi.
+bytes = "1"
+tokio = { version = "1", default-features = false }
+
+[dev-dependencies]
+# Builds the plugins the tests run as components.
+diurna-wasm-build = { path = "../diurna-wasm-build" }
+# The sample plugin: natively (rlib) as the reference, as a WASM component
+# (built by the tests) as the subject of tests/wasm_runtime.rs.
+diurna-sample-plugin = { path = "../../plugins/sample" }
+# The running plugin, natively (rlib) and as a WASM component, for the parity
+# tests of tests/running_parity.rs.
+diurna-running-plugin = { path = "../../plugins/running" }
+# Lets tests write a component as text (a deliberately bad one).
+wasmtime = { version = "50", default-features = false, features = ["wat"] }
+# Builds the smallest 0.2 plugins (a manifest and nothing else) for the tests
+# that need a component with a given set of exports; wit-component and wit-parser
+# are the lines wasmtime itself uses.
+wit-component = "0.261"
+wit-parser.workspace = true
+wat = "1"

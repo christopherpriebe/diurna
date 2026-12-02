@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="_ds/ultra-minimal-design-system-f1f29a9e-4b3a-480e-8b39-970b125eab1f/styles.css">
+<script>document.documentElement.dataset.theme='light'</script>
+<script src="_ds/ultra-minimal-design-system-f1f29a9e-4b3a-480e-8b39-970b125eab1f/_ds_bundle.js"></script>
+<style>body{margin:0;background:#ecebe6;font-family:system-ui,sans-serif}a{color:#1a1a1a}a:hover{color:#555}.dv-turn{padding:48px 56px 40px;border-bottom:1px solid rgba(0,0,0,.08);scroll-margin-top:16px}.dv-thd{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin:0 0 14px}.dv-tname{line-height:1.8!important}.dv-oid{display:inline-block;line-height:1.2}.dv-tid{font:600 10px ui-monospace,Menlo,monospace;padding:3px 7px;background:#1a1a1a;color:#fff;border-radius:4px;text-decoration:none}.dv-tname{font:600 15px/1.2 system-ui,sans-serif;color:#1a1a1a}.dv-intro{font:13px/1.55 system-ui,sans-serif;color:rgba(0,0,0,.6);max-width:820px;margin:0 0 32px}.dv-opts{display:flex;flex-direction:column;gap:64px}.dv-opt{display:flex;flex-direction:column;gap:12px;scroll-margin-top:16px}.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:rgba(0,0,0,.08);color:#1a1a1a;border-radius:5px;text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:10px;font:600 14px/1.3 system-ui,sans-serif;color:#1a1a1a}.dv-odesc{font:13px/1.55 system-ui,sans-serif;color:rgba(0,0,0,.6);max-width:900px;margin:0}.dv-pair{display:flex;gap:32px}.dv-card{flex:none;border:1px solid rgba(0,0,0,.1);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.06);overflow:hidden;width:1440px;height:900px}.dv-opt:target .dv-oid{background:#2a78d6;color:#fff}.dv-next{margin:40px 0 0;font:13px/1.5 system-ui,sans-serif;color:rgba(0,0,0,.55)}</style>
+</helmet>
+<section class="dv-turn" id="t2">
+  <div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">Ink, built out: <a class="dv-oid" href="#1b">1b</a> with the overhead hatch from <a class="dv-oid" href="#1a">1a</a></span></div>
+  <p class="dv-intro">Every screen keeps the same rule: an outline is a plan and solid ink is what happened. Proposals are dashed because they aren't plans yet. Everything here is reachable from the keyboard, and the shortcuts are shown where you use them.</p>
+  <div class="dv-opts">
+    <div class="dv-opt" id="2a">
+      <div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Week</div>
+      <p class="dv-odesc">The 1b week with diagonal-hatch overhead. The command line at the bottom holds a half-typed run, previewed on Saturday.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="week" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="week" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+    <div class="dv-opt" id="2b">
+      <div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Item detail with plugin fields</div>
+      <p class="dv-odesc">Tuesday's run is selected. Core time and the running plugin's fields share one plan/actual grid: plan cells are outlined and actual cells are solid ink, with the difference written in. Type is plan-only and effort is actual-only, as the manifest declares. Overhead shows the full occupied chain, labelled with the plugin that owns it.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="detail" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="detail" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+    <div class="dv-opt" id="2c">
+      <div class="dv-olabel"><a class="dv-oid" href="#2c">2c</a>Ghost proposals</div>
+      <p class="dv-odesc">Running proposes Saturday's long run and a Sunday easy run as dashed ghosts. G steps through them, and the focused one opens a card with the plugin's reason, its fields and Accept / Edit / Dismiss on A, E and X. A strip under the toolbar counts pending proposals and flags the stale one left by the paused Geometry Dash plugin.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="ghosts" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="ghosts" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+    <div class="dv-opt" id="2d">
+      <div class="dv-olabel"><a class="dv-oid" href="#2d">2d</a>Command palette</div>
+      <p class="dv-odesc">⌘K. Commands are labelled with the plugin they come from, and the selected one previews its result before you run it. Items and proposals match too, using the same outline and dashed glyphs as the grid.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="palette" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="palette" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+    <div class="dv-opt" id="2e">
+      <div class="dv-olabel"><a class="dv-oid" href="#2e">2e</a>Plugins settings, with a degraded plugin</div>
+      <p class="dv-odesc">Geometry Dash has been paused after three timeouts. Its row explains what happened, shows the log and offers Retry, and states that its data is safe. Running is selected on the right, with settings drawn from its manifest, what it provides and its permissions. Built-ins are listed with their call times.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="plugins" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaApp" screen="plugins" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+  </div>
+  <p class="dv-next">Try next: "detail panel for a recurring item with scope controls" · "show <a class="dv-oid" href="#2c">2c</a> for next week, with all of it proposed" · "month view in Ink"</p>
+</section>
+<section class="dv-turn" id="t1">
+  <div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Week view: three directions</span></div>
+  <p class="dv-intro">Same week in each (Mon Oct 12 – Sun 18, now Wed 2:20pm), shown light and dark. Plan is the outline, actual is the solid fill, so late starts and overruns show as fill spilling past the outline. Overhead (commute, warm-up, shower) is striped and attached above and below. Three items cut into sleep: Thursday's tempo run warm-up, the concert's commute home, and Friday's late call. The quick-add bar holds a half-typed run, and its dashed preview sits on Saturday morning, where it already flags the sleep conflict.</p>
+  <div class="dv-opts">
+    <div class="dv-opt" id="1a">
+      <div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Ledger</div>
+      <p class="dv-odesc">The by-the-book version. Sleep is a dotted sunken band, actual is a soft ink tint inside a hairline outline, and overhead is a diagonal hatch. Conflicts get a red hatch over exactly the minutes that land in sleep. Quick-add sits at the top and shows its parse as chips.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaWeek" direction="a" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaWeek" direction="a" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+    <div class="dv-opt" id="1b">
+      <div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Ink</div>
+      <p class="dv-odesc">High contrast. Whatever actually happened is solid ink, so the past half of the week reads dark and the future stays open. Sleep is one continuous tinted band with a ruled bedtime and wake line. Overhead uses horizontal pinstripes. Quick-add is a terminal-style command line at the bottom with Tab to cycle through other parser readings.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaWeek" direction="b" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaWeek" direction="b" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+    <div class="dv-opt" id="1c">
+      <div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Night</div>
+      <p class="dv-odesc">Sleep is the frame: nights are a solid dark field that runs through the hour gutter, so anything crossing into it is obvious. The conflicting minutes turn solid red with the amount written in. Future plans are dashed, done ones are filled cards, and overhead tapers into a narrower striped tail. Quick-add floats as a pill and highlights each token it understood.</p>
+      <div class="dv-pair">
+        <div class="dv-card"><dc-import name="DiurnaWeek" direction="c" theme="light" hint-size="1440px,900px"></dc-import></div>
+        <div class="dv-card"><dc-import name="DiurnaWeek" direction="c" theme="dark" hint-size="1440px,900px"></dc-import></div>
+      </div>
+    </div>
+  </div>
+  <p class="dv-next">Try next: "go with <a class="dv-oid" href="#1b">1b</a>" · "<a class="dv-oid" href="#1a">1a</a> grid with the night band from <a class="dv-oid" href="#1c">1c</a>" · "quick-add from <a class="dv-oid" href="#1c">1c</a> on <a class="dv-oid" href="#1b">1b</a>"</p>
+</section>
+</x-dc>
+</body>
+</html>

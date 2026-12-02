@@ -1,0 +1,1366 @@
+{
+  "description": "Shared cases for FieldDef::check (crates/diurna-sdk/tests/field_check_cases.rs) and the UI's valueProblem (app/ui/src/lib/fieldInput.ts). `kind` and `value` are the serde shapes of FieldKind and FieldValue; `expected` is whether the value fits. The two do not share messages. A case with a `scope` runs on one side only, for the `reason` given: `ui_only` cases are skipped by Rust, `host_only` ones by TypeScript. Rows fields have their own checks and are not covered here. The expectations pin the current behaviour of both sides.",
+  "cases": [
+    {
+      "name": "number_unbounded",
+      "kind": {
+        "number": {}
+      },
+      "value": {
+        "number": -1000000000.0
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_at_min",
+      "kind": {
+        "number": {
+          "min": 0,
+          "max": 10
+        }
+      },
+      "value": {
+        "number": 0
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_at_max",
+      "kind": {
+        "number": {
+          "min": 0,
+          "max": 10
+        }
+      },
+      "value": {
+        "number": 10
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_below_min",
+      "kind": {
+        "number": {
+          "min": 0,
+          "max": 10
+        }
+      },
+      "value": {
+        "number": -0.5
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_above_max",
+      "kind": {
+        "number": {
+          "min": 0,
+          "max": 10
+        }
+      },
+      "value": {
+        "number": 10.5
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_only_min",
+      "kind": {
+        "number": {
+          "min": 1
+        }
+      },
+      "value": {
+        "number": 0.99
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_only_max",
+      "kind": {
+        "number": {
+          "max": 1
+        }
+      },
+      "value": {
+        "number": 1.01
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_step_on_the_grid",
+      "kind": {
+        "number": {
+          "step": 0.5
+        }
+      },
+      "value": {
+        "number": 2.5
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_step_off_the_grid",
+      "kind": {
+        "number": {
+          "step": 0.5
+        }
+      },
+      "value": {
+        "number": 2.3
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_step_counts_from_min",
+      "kind": {
+        "number": {
+          "min": 1,
+          "max": 9,
+          "step": 2
+        }
+      },
+      "value": {
+        "number": 5
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_step_from_min_off_the_grid",
+      "kind": {
+        "number": {
+          "min": 1,
+          "max": 9,
+          "step": 2
+        }
+      },
+      "value": {
+        "number": 4
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_step_without_min_counts_from_zero",
+      "kind": {
+        "number": {
+          "step": 5
+        }
+      },
+      "value": {
+        "number": 15
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_step_without_min_off_the_grid",
+      "kind": {
+        "number": {
+          "step": 5
+        }
+      },
+      "value": {
+        "number": 12
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_step_negative_value_on_the_grid",
+      "kind": {
+        "number": {
+          "step": 5
+        }
+      },
+      "value": {
+        "number": -10
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_step_float_noise_is_tolerated",
+      "note": "0.1 + 0.2: off the grid by far less than STEP_TOLERANCE (1e-9).",
+      "kind": {
+        "number": {
+          "step": 0.1
+        }
+      },
+      "value": {
+        "number": 0.30000000000000004
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_step_within_the_tolerance",
+      "note": "5e-10 off the grid.",
+      "kind": {
+        "number": {
+          "step": 1
+        }
+      },
+      "value": {
+        "number": 1.0000000005
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_step_beyond_the_tolerance",
+      "note": "2e-9 off the grid.",
+      "kind": {
+        "number": {
+          "step": 1
+        }
+      },
+      "value": {
+        "number": 1.000000002
+      },
+      "expected": "error"
+    },
+    {
+      "name": "number_step_zero_is_ignored",
+      "kind": {
+        "number": {
+          "step": 0
+        }
+      },
+      "value": {
+        "number": 1.234
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_step_negative_is_ignored",
+      "kind": {
+        "number": {
+          "step": -1
+        }
+      },
+      "value": {
+        "number": 1.5
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "number_unit_does_not_matter",
+      "kind": {
+        "number": {
+          "unit": "km",
+          "min": 0
+        }
+      },
+      "value": {
+        "number": 3.25
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "duration_zero",
+      "kind": {
+        "duration": {}
+      },
+      "value": {
+        "duration": 0
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "duration_u32_max",
+      "note": "MAX_DURATION_SECONDS.",
+      "kind": {
+        "duration": {}
+      },
+      "value": {
+        "duration": 4294967295
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "duration_beyond_u32",
+      "kind": {
+        "duration": {}
+      },
+      "value": {
+        "duration": 4294967296
+      },
+      "expected": "error",
+      "scope": "ui_only",
+      "reason": "The host's value is a u32, so a larger one cannot be sent; the input field must refuse it."
+    },
+    {
+      "name": "duration_at_min",
+      "kind": {
+        "duration": {
+          "min": 60,
+          "max": 3600
+        }
+      },
+      "value": {
+        "duration": 60
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "duration_at_max",
+      "kind": {
+        "duration": {
+          "min": 60,
+          "max": 3600
+        }
+      },
+      "value": {
+        "duration": 3600
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "duration_below_min",
+      "kind": {
+        "duration": {
+          "min": 60,
+          "max": 3600
+        }
+      },
+      "value": {
+        "duration": 59
+      },
+      "expected": "error"
+    },
+    {
+      "name": "duration_above_max",
+      "kind": {
+        "duration": {
+          "min": 60,
+          "max": 3600
+        }
+      },
+      "value": {
+        "duration": 3601
+      },
+      "expected": "error"
+    },
+    {
+      "name": "duration_only_max",
+      "kind": {
+        "duration": {
+          "max": 100
+        }
+      },
+      "value": {
+        "duration": 101
+      },
+      "expected": "error"
+    },
+    {
+      "name": "duration_minutes_precision_is_not_checked_here",
+      "note": "Whole minutes are the input field's rule, not the value check's.",
+      "kind": {
+        "duration": {
+          "precision": "minutes"
+        }
+      },
+      "value": {
+        "duration": 90
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "text_empty",
+      "kind": {
+        "text": {
+          "multiline": false
+        }
+      },
+      "value": {
+        "text": ""
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "text_multiline",
+      "kind": {
+        "text": {
+          "multiline": true
+        }
+      },
+      "value": {
+        "text": "a\nb"
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "text_at_the_limit",
+      "note": "MAX_TEXT_BYTES is 4096.",
+      "kind": {
+        "text": {
+          "multiline": false
+        }
+      },
+      "value": {
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "text_over_the_limit",
+      "kind": {
+        "text": {
+          "multiline": false
+        }
+      },
+      "value": {
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "text_limit_counts_bytes_not_characters",
+      "note": "1366 euro signs are 4098 bytes.",
+      "kind": {
+        "text": {
+          "multiline": false
+        }
+      },
+      "value": {
+        "text": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "text_multibyte_within_the_limit",
+      "note": "1365 euro signs are 4095 bytes.",
+      "kind": {
+        "text": {
+          "multiline": false
+        }
+      },
+      "value": {
+        "text": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€"
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "choice_an_option",
+      "kind": {
+        "choice": [
+          "a",
+          "b"
+        ]
+      },
+      "value": {
+        "choice": "b"
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "choice_not_an_option",
+      "kind": {
+        "choice": [
+          "a",
+          "b"
+        ]
+      },
+      "value": {
+        "choice": "c"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "choice_is_case_sensitive",
+      "kind": {
+        "choice": [
+          "a",
+          "b"
+        ]
+      },
+      "value": {
+        "choice": "A"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "choice_without_options",
+      "kind": {
+        "choice": []
+      },
+      "value": {
+        "choice": ""
+      },
+      "expected": "error"
+    },
+    {
+      "name": "choices_none",
+      "kind": {
+        "choices": [
+          "a",
+          "b"
+        ]
+      },
+      "value": {
+        "choices": []
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "choices_some",
+      "kind": {
+        "choices": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "value": {
+        "choices": [
+          "c",
+          "a"
+        ]
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "choices_not_an_option",
+      "kind": {
+        "choices": [
+          "a",
+          "b"
+        ]
+      },
+      "value": {
+        "choices": [
+          "a",
+          "z"
+        ]
+      },
+      "expected": "error"
+    },
+    {
+      "name": "choices_twice",
+      "kind": {
+        "choices": [
+          "a",
+          "b"
+        ]
+      },
+      "value": {
+        "choices": [
+          "a",
+          "a"
+        ]
+      },
+      "expected": "error"
+    },
+    {
+      "name": "flag",
+      "kind": "flag",
+      "value": {
+        "flag": false
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "day",
+      "kind": "day",
+      "value": {
+        "day": "2026-10-14"
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "time_midnight",
+      "kind": "time",
+      "value": {
+        "time": 0
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "time_noon",
+      "kind": "time",
+      "value": {
+        "time": 720
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "time_end_of_day",
+      "note": "24:00.",
+      "kind": "time",
+      "value": {
+        "time": 1440
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "time_negative",
+      "kind": "time",
+      "value": {
+        "time": -1
+      },
+      "expected": "error"
+    },
+    {
+      "name": "time_past_the_end_of_day",
+      "kind": "time",
+      "value": {
+        "time": 1441
+      },
+      "expected": "error"
+    },
+    {
+      "name": "ref_a_key",
+      "kind": {
+        "ref": "levels"
+      },
+      "value": {
+        "ref": "lvl-1"
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "ref_empty",
+      "kind": {
+        "ref": "levels"
+      },
+      "value": {
+        "ref": ""
+      },
+      "expected": "error"
+    },
+    {
+      "name": "ref_at_the_limit",
+      "kind": {
+        "ref": "levels"
+      },
+      "value": {
+        "ref": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "ref_over_the_limit",
+      "kind": {
+        "ref": "levels"
+      },
+      "value": {
+        "ref": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "segments_none",
+      "kind": "segments",
+      "value": {
+        "segments": []
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "segments_one",
+      "kind": "segments",
+      "value": {
+        "segments": [
+          {
+            "label": "Shower",
+            "minutes": 10
+          }
+        ]
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "segments_blank_label_and_zero_minutes",
+      "note": "What a user can type into a form.",
+      "kind": "segments",
+      "value": {
+        "segments": [
+          {
+            "label": "",
+            "minutes": 0
+          }
+        ]
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "segments_at_the_count_limit",
+      "kind": "segments",
+      "value": {
+        "segments": [
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          }
+        ]
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "segments_over_the_count_limit",
+      "kind": "segments",
+      "value": {
+        "segments": [
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          },
+          {
+            "label": "a",
+            "minutes": 1
+          }
+        ]
+      },
+      "expected": "error"
+    },
+    {
+      "name": "segments_a_day_long",
+      "kind": "segments",
+      "value": {
+        "segments": [
+          {
+            "label": "a",
+            "minutes": 1440
+          }
+        ]
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "segments_longer_than_a_day",
+      "kind": "segments",
+      "value": {
+        "segments": [
+          {
+            "label": "a",
+            "minutes": 1441
+          }
+        ]
+      },
+      "expected": "error"
+    },
+    {
+      "name": "segments_label_over_the_limit",
+      "kind": "segments",
+      "value": {
+        "segments": [
+          {
+            "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "minutes": 1
+          }
+        ]
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_number_for_a_flag",
+      "kind": "flag",
+      "value": {
+        "number": 1
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_text_for_a_duration",
+      "kind": {
+        "duration": {}
+      },
+      "value": {
+        "text": "1h"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_text_for_a_number",
+      "kind": {
+        "number": {}
+      },
+      "value": {
+        "text": "1"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_number_for_a_text",
+      "kind": {
+        "text": {
+          "multiline": false
+        }
+      },
+      "value": {
+        "number": 1
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_choice_for_choices",
+      "kind": {
+        "choices": [
+          "a"
+        ]
+      },
+      "value": {
+        "choice": "a"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_choices_for_a_choice",
+      "kind": {
+        "choice": [
+          "a"
+        ]
+      },
+      "value": {
+        "choices": [
+          "a"
+        ]
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_time_for_a_duration",
+      "kind": {
+        "duration": {}
+      },
+      "value": {
+        "time": 10
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_duration_for_a_time",
+      "kind": "time",
+      "value": {
+        "duration": 10
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_text_for_a_ref",
+      "kind": {
+        "ref": "levels"
+      },
+      "value": {
+        "text": "lvl-1"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_text_for_segments",
+      "kind": "segments",
+      "value": {
+        "text": "x"
+      },
+      "expected": "error"
+    },
+    {
+      "name": "wrong_kind_text_for_a_day",
+      "kind": "day",
+      "value": {
+        "text": "2026-10-14"
+      },
+      "expected": "error"
+    }
+  ]
+}

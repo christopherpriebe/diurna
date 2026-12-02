@@ -1,0 +1,334 @@
+/* App shell. Sizes are measured from docs/design/DiurnaApp.dc.html (Ink direction). */
+
+html, body, #root { height: 100%; }
+body { overflow: hidden; font-variant-numeric: tabular-nums; }
+
+/* Isolated, so its fixed layers (detail sheet, drawer, scrim) stay below the Settings overlay. */
+.app { display: flex; height: 100%; min-height: 0; background: var(--color-bg); isolation: isolate; }
+
+/* ---- Sidebar: 248px, hairline right edge -------------------------------- */
+.sidebar {
+  width: 248px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: var(--border-width) solid var(--color-border);
+  background: var(--color-bg);
+}
+.sb-top { display: flex; align-items: center; justify-content: space-between; padding-right: var(--space-2); }
+.sb-close { display: none; }
+.sb-brand {
+  padding: 16px 18px 6px;
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+.sb-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.sb-section { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Mono eyebrow label: 10.5px, 0.08em tracking. */
+.sb-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: var(--weight-normal);
+  line-height: var(--leading-snug);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.sb-label-warn { color: var(--color-warning); }
+
+.sb-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.sb-empty { padding-left: 26px; font-size: 12px; color: var(--color-text-muted); }
+.sb-error {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-radius: var(--radius-md);
+}
+
+.sb-stats {
+  padding: 14px 18px;
+  border-top: var(--border-width) solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sb-stat-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  font-size: var(--text-sm);
+}
+.sb-stat-grid dt { color: var(--color-text-muted); }
+.sb-stat-grid dd { margin: 0; font-family: var(--font-mono); font-size: 12px; text-align: right; }
+.sb-stat-grid dd[data-stale="true"] { opacity: 0.65; font-style: italic; }
+
+/* Key to the grid's fills: the same outline and ink as the items (week.css `.wk-item`, `.wk-fill`). */
+.sb-key {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.sb-key li { margin: 0; display: flex; align-items: center; gap: var(--space-2); }
+.sb-sw { width: 14px; height: 10px; flex: none; border-radius: 3px; box-sizing: border-box; }
+.sb-sw-plan { border: 1.5px solid var(--color-text); }
+.sb-sw-actual { background: var(--color-text); }
+/* Overhead: the hatch of the grid (week.css `.wk-ovh`, 135deg border-strong lines). */
+.sb-sw-overhead { background: repeating-linear-gradient(135deg, var(--color-border-strong) 0 1px, transparent 1px 5px); }
+
+.sb-footer {
+  padding: 10px 18px;
+  border-top: var(--border-width) solid var(--color-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-subtle);
+}
+/* Kept whole: when the footer is too narrow for both notes the degraded one drops to its own line. */
+.sb-degraded { color: var(--color-danger); white-space: nowrap; }
+
+/* ---- Main column --------------------------------------------------------- */
+.column {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+}
+
+/* Toolbar: 56px tall, 16px side padding. `.toolbar` is a size container for the calendar column's width (not the window's: the
+   detail panel docks beside the calendar and takes room), `.toolbar-bar` is the row inside it, which wraps instead of clipping. */
+.toolbar { flex: none; container: toolbar / inline-size; }
+.toolbar-bar {
+  min-height: 56px;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: 0 var(--space-4);
+}
+.toolbar-nav { display: flex; gap: var(--space-1); align-items: center; }
+.toolbar-title {
+  font-size: 17px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toolbar-end { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.toolbar-search { padding-inline: 10px; color: var(--color-text-muted); border-color: var(--color-border); font-weight: var(--weight-normal); }
+.toolbar-keys { display: flex; gap: 2px; }
+.toolbar-nav .btn { gap: var(--space-2); }
+.toolbar-key { padding-block: 0; font-size: 10px; }
+
+/* Not much room: the key hints go (the buttons keep their shortcuts in `aria-keyshortcuts` and tooltips). */
+@container toolbar (max-width: 900px) {
+  .toolbar-key, .toolbar-keys, .toolbar-end .segmented .kbd { display: none; }
+  .toolbar-bar { padding-block: var(--space-2); }
+}
+/* Narrow: the title wraps below the buttons, as in the prototype. */
+@container toolbar (max-width: 760px) {
+  .toolbar-title { order: 9; flex-basis: 100%; font-size: 15px; }
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+/* Command line: 46px, mono 13px, on the page background. */
+.cmdline {
+  position: relative;
+  height: 46px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  border-top: var(--border-width) solid var(--color-border);
+  background: var(--color-bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+/* The readings of the line, above it: the selected one is what Enter adds. */
+.cmdline-alts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  max-height: 168px;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border-top: var(--border-width) solid var(--color-border);
+  z-index: 5;
+}
+.cmdline-alt {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 4px var(--space-4);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.cmdline-alt:hover { background: var(--color-surface-sunken); }
+.cmdline-alt-active, .cmdline-alt-active:hover { background: var(--color-accent-soft); color: var(--color-text); }
+.cmdline-alt-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdline-alt-plugin { flex: none; margin-left: auto; font-size: 11.5px; color: var(--color-text-subtle); }
+.cmdline-prompt { font-weight: var(--weight-semibold); color: var(--color-text-subtle); }
+.cmdline:focus-within .cmdline-prompt { color: var(--color-text); }
+.cmdline-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  text-overflow: ellipsis;  /* a narrow line (the panel is open) cuts the placeholder with an ellipsis, not mid-word */
+}
+.cmdline-input::placeholder { color: var(--color-text-subtle); }
+.cmdline-input:focus-visible { outline-offset: -2px; }  /* base outline, kept inside the 46px row */
+.cmdline-hints {
+  min-width: 0;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--color-text-subtle);
+  white-space: nowrap;
+}
+.cmdline-hint { flex: none; display: flex; align-items: center; gap: 5px; }
+.cmdline-hint .kbd + .kbd { margin-left: -3px; }
+
+/* Quick-add readout: summary, error and key hints share the right-hand side. */
+.cmdline-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+/* A colour dot for an item type: in the command list, the chip and the type picker. Nothing without a colour: a ring in the muted text colour. */
+.type-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-text-subtle);
+}
+.type-dot[style] { box-shadow: none; }
+/* The command list: /name, the dot, what it does, and the plugin on the right. */
+.cmdline-cmd { align-items: center; }
+.cmdline-cmd-name { flex: none; min-width: 9ch; color: var(--color-text); font-weight: var(--weight-semibold); }
+/* The type chip at the start of the summary: a quiet pill that opens the type picker. */
+.type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 var(--space-2);
+  font: inherit;
+  color: var(--color-text);
+  background: transparent;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  vertical-align: middle;
+}
+.type-chip:hover, .type-chip[aria-expanded="true"] { background: var(--color-surface-sunken); }
+.type-chip-caret { font-size: 9px; color: var(--color-text-subtle); }
+.cmdline-habit { flex: none; color: var(--color-text-muted); font-style: italic; }
+/* The type picker, above the line at its right end. */
+.type-picker {
+  position: absolute;
+  right: var(--space-4);
+  bottom: 100%;
+  min-width: 260px;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  max-height: 280px;
+  overflow-y: auto;
+  z-index: 6;
+}
+.type-picker:focus-visible { outline-offset: 2px; }
+.type-picker-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 5px var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.type-picker-option[aria-selected="true"] { color: var(--color-text); font-weight: var(--weight-semibold); }
+.type-picker-option-active { background: var(--color-accent-soft); color: var(--color-text); }
+.type-picker-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.type-picker-name { flex: none; font-size: 11.5px; color: var(--color-text-subtle); }
+.cmdline-warning { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-warning); }
+.cmdline-error { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-danger); }
+
+/* The calendar region takes focus (not a tab stop) when the item that had it is gone. */
+.main:focus { outline: none; }
+
+.app { --drawer-ms: 180ms; }
+
+/* Narrow window (keep in step with NARROW_MAX_PX): the sidebar is a drawer over the calendar, as in the prototype. */
+.scrim { display: none; }
+@media (max-width: 760px) {
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 70; /* above the detail sheet (`.dp`, 50) and the scrim */
+    width: min(320px, 88%);
+    transform: translateX(-102%);
+    visibility: hidden;
+    /* Closing: stay visible until the slide ends. */
+    transition: transform var(--drawer-ms) ease, visibility 0s linear var(--drawer-ms);
+  }
+  /* Opening: become visible at once, so focus can move in before the slide ends. */
+  .sidebar.open { transform: none; visibility: visible; transition: transform var(--drawer-ms) ease, visibility 0s; }
+  .sb-close { display: inline-flex; }
+  .scrim { display: block; position: fixed; inset: 0; z-index: 60; background: var(--color-overlay); }
+}

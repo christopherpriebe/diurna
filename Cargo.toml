@@ -1,0 +1,111 @@
+[workspace]
+resolver = "2"
+members = ["crates/diurna-core", "crates/diurna-store", "crates/diurna-sdk", "crates/diurna-host", "crates/diurna-wasm-build", "crates/diurna-builtin", "plugins/sample", "plugins/running", "plugins/geometry-dash", "plugins/climbing", "app/src-tauri", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.40", features = ["bundled"] }
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+# Matches wasmtime 50's wit-parser. The guest wit-bindgen brings its own,
+# which is fine (D19, "Upgrading wasmtime" in docs/design-notes.md).
+wit-parser = { version = "0.261.0", default-features = false, features = ["std"] }
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+
+# What plugins are built with (`cargo xtask build-plugins`, `diurna_wasm_build::build_plugin`):
+# small and stripped, the same everywhere.
+[profile.plugin]
+inherits = "release"
+strip = true
+lto = true
+opt-level = "s"
+
+# Disk space is tight (DECISIONS D4): no debug info keeps target/ small.
+[profile.dev]
+debug = 0
+
+# The wasmtime engine compiles every plugin component with cranelift each time
+# a Db is opened; unoptimised, that took minutes in the test binaries.
+# Cargo needs one entry per package, so the hot crates are named here.
+[profile.dev.package.cranelift-assembler-x64]
+opt-level = 3
+
+[profile.dev.package.cranelift-bforest]
+opt-level = 3
+
+[profile.dev.package.cranelift-bitset]
+opt-level = 3
+
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+
+[profile.dev.package.cranelift-control]
+opt-level = 3
+
+[profile.dev.package.cranelift-entity]
+opt-level = 3
+
+[profile.dev.package.cranelift-frontend]
+opt-level = 3
+
+[profile.dev.package.cranelift-native]
+opt-level = 3
+
+[profile.dev.package.regalloc2]
+opt-level = 3
+
+[profile.dev.package.wasmtime]
+opt-level = 3
+
+[profile.dev.package.wasmtime-environ]
+opt-level = 3
+
+[profile.dev.package.wasmtime-internal-cranelift]
+opt-level = 3
+
+[profile.dev.package.wasmtime-internal-core]
+opt-level = 3
+
+[profile.dev.package.wasmtime-internal-fiber]
+opt-level = 3
+
+[profile.dev.package.wasmtime-internal-unwinder]
+opt-level = 3
+
+[profile.dev.package.pulley-interpreter]
+opt-level = 3
+
+[profile.dev.package.wasmparser]
+opt-level = 3
+
+[profile.dev.package.wasmprinter]
+opt-level = 3
+
+[profile.dev.package.wasm-encoder]
+opt-level = 3
+
+[profile.dev.package.wit-component]
+opt-level = 3
+
+[profile.dev.package.wit-parser]
+opt-level = 3
+
+[profile.dev.package.object]
+opt-level = 3
+
+[profile.dev.package.gimli]
+opt-level = 3
+
+[profile.dev.package.target-lexicon]
+opt-level = 3

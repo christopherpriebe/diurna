@@ -1,0 +1,1502 @@
+{
+  "description": "Shared cases for diurna_core::slash::{table, resolve}. Run by crates/diurna-core/tests/slash_cases.rs; the TypeScript demo twin runs the same file. Each table gives the item types and the plugins' parse keywords (`types`, `plugins`), the expected entries in order (`type_id` null is /todo) and dropped parse keywords, and lines to resolve. A `command` result gives the entry's primary name and the rest of the line; an `unknown` one gives the name and the warning; `plain` is a line with no leading slash. `reason` is reserved, contested or no_type (the plugin has no item type command). A lone `/` or `/` followed by a space is plain.",
+  "tables": [
+    {
+      "name": "shipped_plugins",
+      "types": [
+        {
+          "id": "core/event",
+          "label": "Event",
+          "plugin": "core"
+        },
+        {
+          "id": "core/block",
+          "label": "Task block",
+          "plugin": "core"
+        },
+        {
+          "id": "core-sleep/night",
+          "label": "Sleep",
+          "plugin": "core-sleep"
+        },
+        {
+          "id": "running/run",
+          "label": "Run",
+          "plugin": "running"
+        },
+        {
+          "id": "climbing/session",
+          "label": "Climbing session",
+          "plugin": "climbing"
+        },
+        {
+          "id": "geometry-dash/practice",
+          "label": "GD session",
+          "plugin": "geometry-dash"
+        },
+        {
+          "id": "sample/task",
+          "label": "Sample task",
+          "plugin": "sample"
+        }
+      ],
+      "plugins": [
+        {
+          "plugin": "core-sleep",
+          "keywords": [],
+          "parse": true
+        },
+        {
+          "plugin": "sample",
+          "keywords": [
+            "sample"
+          ],
+          "parse": true
+        }
+      ],
+      "entries": [
+        {
+          "name": "event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "core/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "block",
+          "aliases": [
+            "task"
+          ],
+          "keywords": [],
+          "type_id": "core/block",
+          "label": "Task block",
+          "parse": false
+        },
+        {
+          "name": "todo",
+          "aliases": [],
+          "keywords": [],
+          "type_id": null,
+          "label": "Todo",
+          "parse": false
+        },
+        {
+          "name": "sleep",
+          "aliases": [
+            "night",
+            "core-sleep/night"
+          ],
+          "keywords": [],
+          "type_id": "core-sleep/night",
+          "label": "Sleep",
+          "parse": true
+        },
+        {
+          "name": "run",
+          "aliases": [
+            "running/run"
+          ],
+          "keywords": [],
+          "type_id": "running/run",
+          "label": "Run",
+          "parse": false
+        },
+        {
+          "name": "climbing",
+          "aliases": [
+            "session",
+            "climbing/session"
+          ],
+          "keywords": [],
+          "type_id": "climbing/session",
+          "label": "Climbing session",
+          "parse": false
+        },
+        {
+          "name": "gd",
+          "aliases": [
+            "practice",
+            "geometry-dash/practice"
+          ],
+          "keywords": [],
+          "type_id": "geometry-dash/practice",
+          "label": "GD session",
+          "parse": false
+        },
+        {
+          "name": "sample",
+          "aliases": [
+            "sample/task"
+          ],
+          "keywords": [],
+          "type_id": "sample/task",
+          "label": "Sample task",
+          "parse": true
+        }
+      ],
+      "dropped_keywords": [],
+      "lines": [
+        {
+          "line": "/sleep 11pm 7am",
+          "expected": {
+            "kind": "command",
+            "name": "sleep",
+            "rest": "11pm 7am"
+          }
+        },
+        {
+          "line": "/Sleep, 11pm 7am",
+          "expected": {
+            "kind": "command",
+            "name": "sleep",
+            "rest": "11pm 7am"
+          }
+        },
+        {
+          "line": "/SLEEP",
+          "expected": {
+            "kind": "command",
+            "name": "sleep",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/night 11pm",
+          "expected": {
+            "kind": "command",
+            "name": "sleep",
+            "rest": "11pm"
+          }
+        },
+        {
+          "line": "/core-sleep/night 11pm",
+          "expected": {
+            "kind": "command",
+            "name": "sleep",
+            "rest": "11pm"
+          }
+        },
+        {
+          "line": "/event standup 9am",
+          "expected": {
+            "kind": "command",
+            "name": "event",
+            "rest": "standup 9am"
+          }
+        },
+        {
+          "line": "/block essay 9-11am",
+          "expected": {
+            "kind": "command",
+            "name": "block",
+            "rest": "essay 9-11am"
+          }
+        },
+        {
+          "line": "/task essay",
+          "expected": {
+            "kind": "command",
+            "name": "block",
+            "rest": "essay"
+          }
+        },
+        {
+          "line": "/todo Draft report due fri !high 45m",
+          "expected": {
+            "kind": "command",
+            "name": "todo",
+            "rest": "Draft report due fri !high 45m"
+          }
+        },
+        {
+          "line": "  /run   5k  ",
+          "expected": {
+            "kind": "command",
+            "name": "run",
+            "rest": "5k  "
+          }
+        },
+        {
+          "line": "/running/run 5k",
+          "expected": {
+            "kind": "command",
+            "name": "run",
+            "rest": "5k"
+          }
+        },
+        {
+          "line": "/climbing",
+          "expected": {
+            "kind": "command",
+            "name": "climbing",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/session",
+          "expected": {
+            "kind": "command",
+            "name": "climbing",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/gd",
+          "expected": {
+            "kind": "command",
+            "name": "gd",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/practice 3 levels",
+          "expected": {
+            "kind": "command",
+            "name": "gd",
+            "rest": "3 levels"
+          }
+        },
+        {
+          "line": "/sample foo",
+          "expected": {
+            "kind": "command",
+            "name": "sample",
+            "rest": "foo"
+          }
+        },
+        {
+          "line": "/sample/task foo",
+          "expected": {
+            "kind": "command",
+            "name": "sample",
+            "rest": "foo"
+          }
+        },
+        {
+          "line": "/sleep /block",
+          "expected": {
+            "kind": "command",
+            "name": "sleep",
+            "rest": "/block"
+          }
+        },
+        {
+          "line": "/slep 11pm 7am",
+          "expected": {
+            "kind": "unknown",
+            "name": "slep",
+            "warning": "No command /slep; added as an event"
+          }
+        },
+        {
+          "line": "/sle",
+          "expected": {
+            "kind": "unknown",
+            "name": "sle",
+            "warning": "No command /sle; added as an event"
+          }
+        },
+        {
+          "line": "/sleepy 11pm",
+          "expected": {
+            "kind": "unknown",
+            "name": "sleepy",
+            "warning": "No command /sleepy; added as an event"
+          }
+        },
+        {
+          "line": "/b essay",
+          "expected": {
+            "kind": "unknown",
+            "name": "b",
+            "warning": "No command /b; added as an event"
+          }
+        },
+        {
+          "line": "/go tomorrow",
+          "expected": {
+            "kind": "unknown",
+            "name": "go",
+            "warning": "No command /go; added as an event"
+          }
+        },
+        {
+          "line": "/note x",
+          "expected": {
+            "kind": "unknown",
+            "name": "note",
+            "warning": "No command /note; added as an event"
+          }
+        },
+        {
+          "line": "/log",
+          "expected": {
+            "kind": "unknown",
+            "name": "log",
+            "warning": "No command /log; added as an event"
+          }
+        },
+        {
+          "line": "/help",
+          "expected": {
+            "kind": "unknown",
+            "name": "help",
+            "warning": "No command /help; added as an event"
+          }
+        },
+        {
+          "line": "/Nope, x",
+          "expected": {
+            "kind": "unknown",
+            "name": "nope",
+            "warning": "No command /nope; added as an event"
+          }
+        },
+        {
+          "line": "sleep 11pm 7am",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "block essay 9-11am",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "write /sleep",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "x/y",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "   ",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": " / ",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/ foo",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/, foo",
+          "expected": {
+            "kind": "plain"
+          }
+        }
+      ]
+    },
+    {
+      "name": "contested_and_reserved",
+      "types": [
+        {
+          "id": "a/session",
+          "label": "Alpha",
+          "plugin": "a"
+        },
+        {
+          "id": "b/session",
+          "label": "Beta",
+          "plugin": "b"
+        },
+        {
+          "id": "p/event",
+          "label": "Event",
+          "plugin": "p"
+        },
+        {
+          "id": "p/log",
+          "label": "Log",
+          "plugin": "p"
+        },
+        {
+          "id": "q/night",
+          "label": "Sleep night",
+          "plugin": "q"
+        },
+        {
+          "id": "r/nap",
+          "label": "Sleep nap",
+          "plugin": "r"
+        },
+        {
+          "id": "s/log",
+          "label": "Sleep log",
+          "plugin": "s"
+        }
+      ],
+      "plugins": [
+        {
+          "plugin": "a",
+          "keywords": [
+            "shared",
+            "mine",
+            "go"
+          ],
+          "parse": true
+        },
+        {
+          "plugin": "b",
+          "keywords": [
+            "shared",
+            "alpha",
+            "task"
+          ],
+          "parse": true
+        },
+        {
+          "plugin": "p",
+          "keywords": [
+            "nope"
+          ],
+          "parse": false
+        }
+      ],
+      "entries": [
+        {
+          "name": "event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "core/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "block",
+          "aliases": [
+            "task"
+          ],
+          "keywords": [],
+          "type_id": "core/block",
+          "label": "Task block",
+          "parse": false
+        },
+        {
+          "name": "todo",
+          "aliases": [],
+          "keywords": [],
+          "type_id": null,
+          "label": "Todo",
+          "parse": false
+        },
+        {
+          "name": "alpha",
+          "aliases": [
+            "a/session"
+          ],
+          "keywords": [
+            "mine"
+          ],
+          "type_id": "a/session",
+          "label": "Alpha",
+          "parse": true
+        },
+        {
+          "name": "beta",
+          "aliases": [
+            "b/session"
+          ],
+          "keywords": [],
+          "type_id": "b/session",
+          "label": "Beta",
+          "parse": true
+        },
+        {
+          "name": "p/event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "p/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "p/log",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "p/log",
+          "label": "Log",
+          "parse": false
+        },
+        {
+          "name": "night",
+          "aliases": [
+            "q/night"
+          ],
+          "keywords": [],
+          "type_id": "q/night",
+          "label": "Sleep night",
+          "parse": false
+        },
+        {
+          "name": "nap",
+          "aliases": [
+            "r/nap"
+          ],
+          "keywords": [],
+          "type_id": "r/nap",
+          "label": "Sleep nap",
+          "parse": false
+        },
+        {
+          "name": "sleep-log",
+          "aliases": [
+            "s/log"
+          ],
+          "keywords": [],
+          "type_id": "s/log",
+          "label": "Sleep log",
+          "parse": false
+        }
+      ],
+      "dropped_keywords": [
+        {
+          "plugin": "a",
+          "word": "shared",
+          "reason": "contested"
+        },
+        {
+          "plugin": "a",
+          "word": "go",
+          "reason": "reserved"
+        },
+        {
+          "plugin": "b",
+          "word": "shared",
+          "reason": "contested"
+        },
+        {
+          "plugin": "b",
+          "word": "alpha",
+          "reason": "contested"
+        },
+        {
+          "plugin": "b",
+          "word": "task",
+          "reason": "reserved"
+        }
+      ],
+      "lines": [
+        {
+          "line": "/alpha x",
+          "expected": {
+            "kind": "command",
+            "name": "alpha",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/mine x",
+          "expected": {
+            "kind": "command",
+            "name": "alpha",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/a/session x",
+          "expected": {
+            "kind": "command",
+            "name": "alpha",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/b/session x",
+          "expected": {
+            "kind": "command",
+            "name": "beta",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/night x",
+          "expected": {
+            "kind": "command",
+            "name": "night",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/nap",
+          "expected": {
+            "kind": "command",
+            "name": "nap",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/sleep-log",
+          "expected": {
+            "kind": "command",
+            "name": "sleep-log",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/p/event x",
+          "expected": {
+            "kind": "command",
+            "name": "p/event",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/session x",
+          "expected": {
+            "kind": "unknown",
+            "name": "session",
+            "warning": "No command /session; added as an event"
+          }
+        },
+        {
+          "line": "/shared x",
+          "expected": {
+            "kind": "unknown",
+            "name": "shared",
+            "warning": "No command /shared; added as an event"
+          }
+        },
+        {
+          "line": "/sleep x",
+          "expected": {
+            "kind": "unknown",
+            "name": "sleep",
+            "warning": "No command /sleep; added as an event"
+          }
+        },
+        {
+          "line": "/go x",
+          "expected": {
+            "kind": "unknown",
+            "name": "go",
+            "warning": "No command /go; added as an event"
+          }
+        },
+        {
+          "line": "/nope x",
+          "expected": {
+            "kind": "unknown",
+            "name": "nope",
+            "warning": "No command /nope; added as an event"
+          }
+        }
+      ]
+    },
+    {
+      "name": "label_slugs_and_fallbacks",
+      "types": [
+        {
+          "id": "a/x",
+          "label": "5K Run!",
+          "plugin": "a"
+        },
+        {
+          "id": "b/yoga",
+          "label": "Éé",
+          "plugin": "b"
+        },
+        {
+          "id": "c/blank",
+          "label": "",
+          "plugin": "c"
+        },
+        {
+          "id": "d/go",
+          "label": "Go",
+          "plugin": "d"
+        },
+        {
+          "id": "f/log",
+          "label": "Sleep log",
+          "plugin": "f"
+        },
+        {
+          "id": "g/rest",
+          "label": "Sleep rest",
+          "plugin": "g"
+        }
+      ],
+      "plugins": [],
+      "entries": [
+        {
+          "name": "event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "core/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "block",
+          "aliases": [
+            "task"
+          ],
+          "keywords": [],
+          "type_id": "core/block",
+          "label": "Task block",
+          "parse": false
+        },
+        {
+          "name": "todo",
+          "aliases": [],
+          "keywords": [],
+          "type_id": null,
+          "label": "Todo",
+          "parse": false
+        },
+        {
+          "name": "5k",
+          "aliases": [
+            "x",
+            "a/x"
+          ],
+          "keywords": [],
+          "type_id": "a/x",
+          "label": "5K Run!",
+          "parse": false
+        },
+        {
+          "name": "yoga",
+          "aliases": [
+            "b/yoga"
+          ],
+          "keywords": [],
+          "type_id": "b/yoga",
+          "label": "Éé",
+          "parse": false
+        },
+        {
+          "name": "blank",
+          "aliases": [
+            "c/blank"
+          ],
+          "keywords": [],
+          "type_id": "c/blank",
+          "label": "",
+          "parse": false
+        },
+        {
+          "name": "d/go",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "d/go",
+          "label": "Go",
+          "parse": false
+        },
+        {
+          "name": "sleep-log",
+          "aliases": [
+            "f/log"
+          ],
+          "keywords": [],
+          "type_id": "f/log",
+          "label": "Sleep log",
+          "parse": false
+        },
+        {
+          "name": "rest",
+          "aliases": [
+            "g/rest"
+          ],
+          "keywords": [],
+          "type_id": "g/rest",
+          "label": "Sleep rest",
+          "parse": false
+        }
+      ],
+      "dropped_keywords": [],
+      "lines": [
+        {
+          "line": "/5k easy",
+          "expected": {
+            "kind": "command",
+            "name": "5k",
+            "rest": "easy"
+          }
+        },
+        {
+          "line": "/x easy",
+          "expected": {
+            "kind": "command",
+            "name": "5k",
+            "rest": "easy"
+          }
+        },
+        {
+          "line": "/YOGA",
+          "expected": {
+            "kind": "command",
+            "name": "yoga",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/blank",
+          "expected": {
+            "kind": "command",
+            "name": "blank",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/d/go",
+          "expected": {
+            "kind": "command",
+            "name": "d/go",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/sleep-log x",
+          "expected": {
+            "kind": "command",
+            "name": "sleep-log",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/rest",
+          "expected": {
+            "kind": "command",
+            "name": "rest",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/go",
+          "expected": {
+            "kind": "unknown",
+            "name": "go",
+            "warning": "No command /go; added as an event"
+          }
+        },
+        {
+          "line": "/log",
+          "expected": {
+            "kind": "unknown",
+            "name": "log",
+            "warning": "No command /log; added as an event"
+          }
+        },
+        {
+          "line": "/sleep",
+          "expected": {
+            "kind": "unknown",
+            "name": "sleep",
+            "warning": "No command /sleep; added as an event"
+          }
+        },
+        {
+          "line": "/5K!",
+          "expected": {
+            "kind": "unknown",
+            "name": "5k!",
+            "warning": "No command /5k!; added as an event"
+          }
+        }
+      ]
+    },
+    {
+      "name": "rounds_do_not_depend_on_the_order_a",
+      "types": [
+        {
+          "id": "a/x",
+          "label": "Run",
+          "plugin": "a"
+        },
+        {
+          "id": "b/run",
+          "label": "Sleep fast",
+          "plugin": "b"
+        },
+        {
+          "id": "c/z",
+          "label": "Sleep slow",
+          "plugin": "c"
+        }
+      ],
+      "plugins": [],
+      "entries": [
+        {
+          "name": "event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "core/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "block",
+          "aliases": [
+            "task"
+          ],
+          "keywords": [],
+          "type_id": "core/block",
+          "label": "Task block",
+          "parse": false
+        },
+        {
+          "name": "todo",
+          "aliases": [],
+          "keywords": [],
+          "type_id": null,
+          "label": "Todo",
+          "parse": false
+        },
+        {
+          "name": "run",
+          "aliases": [
+            "x",
+            "a/x"
+          ],
+          "keywords": [],
+          "type_id": "a/x",
+          "label": "Run",
+          "parse": false
+        },
+        {
+          "name": "sleep-fast",
+          "aliases": [
+            "b/run"
+          ],
+          "keywords": [],
+          "type_id": "b/run",
+          "label": "Sleep fast",
+          "parse": false
+        },
+        {
+          "name": "z",
+          "aliases": [
+            "c/z"
+          ],
+          "keywords": [],
+          "type_id": "c/z",
+          "label": "Sleep slow",
+          "parse": false
+        }
+      ],
+      "dropped_keywords": [],
+      "lines": [
+        {
+          "line": "/run 5k",
+          "expected": {
+            "kind": "command",
+            "name": "run",
+            "rest": "5k"
+          }
+        },
+        {
+          "line": "/sleep-fast",
+          "expected": {
+            "kind": "command",
+            "name": "sleep-fast",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/z",
+          "expected": {
+            "kind": "command",
+            "name": "z",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/sleep",
+          "expected": {
+            "kind": "unknown",
+            "name": "sleep",
+            "warning": "No command /sleep; added as an event"
+          }
+        },
+        {
+          "line": "run",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/ run",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/b/run",
+          "expected": {
+            "kind": "command",
+            "name": "sleep-fast",
+            "rest": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "rounds_do_not_depend_on_the_order_b",
+      "types": [
+        {
+          "id": "c/z",
+          "label": "Sleep slow",
+          "plugin": "c"
+        },
+        {
+          "id": "b/run",
+          "label": "Sleep fast",
+          "plugin": "b"
+        },
+        {
+          "id": "a/x",
+          "label": "Run",
+          "plugin": "a"
+        }
+      ],
+      "plugins": [],
+      "entries": [
+        {
+          "name": "event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "core/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "block",
+          "aliases": [
+            "task"
+          ],
+          "keywords": [],
+          "type_id": "core/block",
+          "label": "Task block",
+          "parse": false
+        },
+        {
+          "name": "todo",
+          "aliases": [],
+          "keywords": [],
+          "type_id": null,
+          "label": "Todo",
+          "parse": false
+        },
+        {
+          "name": "z",
+          "aliases": [
+            "c/z"
+          ],
+          "keywords": [],
+          "type_id": "c/z",
+          "label": "Sleep slow",
+          "parse": false
+        },
+        {
+          "name": "sleep-fast",
+          "aliases": [
+            "b/run"
+          ],
+          "keywords": [],
+          "type_id": "b/run",
+          "label": "Sleep fast",
+          "parse": false
+        },
+        {
+          "name": "run",
+          "aliases": [
+            "x",
+            "a/x"
+          ],
+          "keywords": [],
+          "type_id": "a/x",
+          "label": "Run",
+          "parse": false
+        }
+      ],
+      "dropped_keywords": [],
+      "lines": [
+        {
+          "line": "/run 5k",
+          "expected": {
+            "kind": "command",
+            "name": "run",
+            "rest": "5k"
+          }
+        },
+        {
+          "line": "/sleep-fast",
+          "expected": {
+            "kind": "command",
+            "name": "sleep-fast",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/z",
+          "expected": {
+            "kind": "command",
+            "name": "z",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/sleep",
+          "expected": {
+            "kind": "unknown",
+            "name": "sleep",
+            "warning": "No command /sleep; added as an event"
+          }
+        },
+        {
+          "line": "run",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/ run",
+          "expected": {
+            "kind": "plain"
+          }
+        },
+        {
+          "line": "/b/run",
+          "expected": {
+            "kind": "command",
+            "name": "sleep-fast",
+            "rest": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "parse_keywords",
+      "types": [
+        {
+          "id": "s/task",
+          "label": "Sample task",
+          "plugin": "s"
+        },
+        {
+          "id": "s/other",
+          "label": "Other thing",
+          "plugin": "s"
+        },
+        {
+          "id": "t/x",
+          "label": "Tee",
+          "plugin": "t"
+        }
+      ],
+      "plugins": [
+        {
+          "plugin": "s",
+          "keywords": [
+            "Demo",
+            "demo",
+            "other",
+            "sample"
+          ],
+          "parse": true
+        },
+        {
+          "plugin": "nothing",
+          "keywords": [
+            "orphan"
+          ],
+          "parse": true
+        },
+        {
+          "plugin": "t",
+          "keywords": [
+            "tea"
+          ],
+          "parse": false
+        }
+      ],
+      "entries": [
+        {
+          "name": "event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "core/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "block",
+          "aliases": [
+            "task"
+          ],
+          "keywords": [],
+          "type_id": "core/block",
+          "label": "Task block",
+          "parse": false
+        },
+        {
+          "name": "todo",
+          "aliases": [],
+          "keywords": [],
+          "type_id": null,
+          "label": "Todo",
+          "parse": false
+        },
+        {
+          "name": "sample",
+          "aliases": [
+            "s/task"
+          ],
+          "keywords": [
+            "demo"
+          ],
+          "type_id": "s/task",
+          "label": "Sample task",
+          "parse": true
+        },
+        {
+          "name": "other",
+          "aliases": [
+            "s/other"
+          ],
+          "keywords": [],
+          "type_id": "s/other",
+          "label": "Other thing",
+          "parse": true
+        },
+        {
+          "name": "tee",
+          "aliases": [
+            "x",
+            "t/x"
+          ],
+          "keywords": [],
+          "type_id": "t/x",
+          "label": "Tee",
+          "parse": false
+        }
+      ],
+      "dropped_keywords": [
+        {
+          "plugin": "s",
+          "word": "other",
+          "reason": "contested"
+        },
+        {
+          "plugin": "nothing",
+          "word": "orphan",
+          "reason": "no_type"
+        }
+      ],
+      "lines": [
+        {
+          "line": "/Demo 1",
+          "expected": {
+            "kind": "command",
+            "name": "sample",
+            "rest": "1"
+          }
+        },
+        {
+          "line": "/sample",
+          "expected": {
+            "kind": "command",
+            "name": "sample",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/other",
+          "expected": {
+            "kind": "command",
+            "name": "other",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/s/other x",
+          "expected": {
+            "kind": "command",
+            "name": "other",
+            "rest": "x"
+          }
+        },
+        {
+          "line": "/orphan",
+          "expected": {
+            "kind": "unknown",
+            "name": "orphan",
+            "warning": "No command /orphan; added as an event"
+          }
+        },
+        {
+          "line": "/tea",
+          "expected": {
+            "kind": "unknown",
+            "name": "tea",
+            "warning": "No command /tea; added as an event"
+          }
+        },
+        {
+          "line": "/task",
+          "expected": {
+            "kind": "command",
+            "name": "block",
+            "rest": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "duplicate_type_id_first_wins",
+      "types": [
+        {
+          "id": "a/x",
+          "label": "Alpha",
+          "plugin": "a"
+        },
+        {
+          "id": "a/x",
+          "label": "Beta",
+          "plugin": "a"
+        },
+        {
+          "id": "b/y",
+          "label": "Gamma",
+          "plugin": "b"
+        }
+      ],
+      "plugins": [],
+      "entries": [
+        {
+          "name": "event",
+          "aliases": [],
+          "keywords": [],
+          "type_id": "core/event",
+          "label": "Event",
+          "parse": false
+        },
+        {
+          "name": "block",
+          "aliases": [
+            "task"
+          ],
+          "keywords": [],
+          "type_id": "core/block",
+          "label": "Task block",
+          "parse": false
+        },
+        {
+          "name": "todo",
+          "aliases": [],
+          "keywords": [],
+          "type_id": null,
+          "label": "Todo",
+          "parse": false
+        },
+        {
+          "name": "alpha",
+          "aliases": [
+            "x",
+            "a/x"
+          ],
+          "keywords": [],
+          "type_id": "a/x",
+          "label": "Alpha",
+          "parse": false
+        },
+        {
+          "name": "gamma",
+          "aliases": [
+            "y",
+            "b/y"
+          ],
+          "keywords": [],
+          "type_id": "b/y",
+          "label": "Gamma",
+          "parse": false
+        }
+      ],
+      "dropped_keywords": [],
+      "lines": [
+        {
+          "line": "/alpha one",
+          "expected": {
+            "kind": "command",
+            "name": "alpha",
+            "rest": "one"
+          }
+        },
+        {
+          "line": "/x",
+          "expected": {
+            "kind": "command",
+            "name": "alpha",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/a/x two",
+          "expected": {
+            "kind": "command",
+            "name": "alpha",
+            "rest": "two"
+          }
+        },
+        {
+          "line": "/gamma",
+          "expected": {
+            "kind": "command",
+            "name": "gamma",
+            "rest": ""
+          }
+        },
+        {
+          "line": "/beta one",
+          "expected": {
+            "kind": "unknown",
+            "name": "beta",
+            "warning": "No command /beta; added as an event"
+          }
+        }
+      ]
+    }
+  ]
+}

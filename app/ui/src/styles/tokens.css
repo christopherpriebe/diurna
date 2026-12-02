@@ -1,0 +1,195 @@
+/* =====================================================================
+   Ultra-Minimal Design System — Design Tokens
+   Direction: "Ink on paper" — Swiss / editorial minimalism.
+   Monochrome by default (the accent IS the ink); flat, hairline-ruled,
+   type-forward. Status hues are the only color, kept earthy.
+   ---------------------------------------------------------------------
+   Theme resolution:
+     :root                        → light / "paper" (default)
+     @media (prefers-color-scheme: dark) :root:not([data-theme=light])
+                                  → dark / "ink", following the OS
+     [data-theme="dark"]          → force dark
+     [data-theme="light"]         → force light (beats the OS)
+   ===================================================================== */
+
+:root {
+  /* ---- Typography --------------------------------------------------- */
+  /* System stacks keep the system drop-in and dependency-free; the
+     editorial character comes from the scale, tracking, and the mono
+     utility face used for labels/numerals/metadata. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+               Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas,
+               "Liberation Mono", monospace;
+
+  --text-xs:      0.75rem;    /* 12px — labels, badges       */
+  --text-sm:      0.8125rem;  /* 13px — captions, help       */
+  --text-base:    1rem;       /* 16px — body                 */
+  --text-md:      1.0625rem;  /* 17px — lede / large body    */
+  --text-lg:      1.25rem;    /* 20px                        */
+  --text-xl:      1.625rem;   /* 26px                        */
+  --text-2xl:     2.125rem;   /* 34px                        */
+  --text-3xl:     clamp(2.5rem, 1.6rem + 4vw, 3.75rem);  /* section display */
+  --text-display: clamp(2.75rem, 1.2rem + 7vw, 5.5rem);  /* hero */
+
+  --leading-tight:   1.05;
+  --leading-snug:    1.3;
+  --leading-normal:  1.6;
+  --leading-relaxed: 1.72;
+
+  --weight-normal:   400;
+  --weight-medium:   500;
+  --weight-semibold: 600;
+  --weight-bold:     700;
+
+  --tracking-tighter: -0.03em;
+  --tracking-tight:   -0.018em;
+  --tracking-wide:     0.08em;
+  --tracking-eyebrow:  0.14em;
+
+  /* ---- Spacing (4px base) ------------------------------------------- */
+  --space-0: 0;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --space-9: 6rem;
+  --space-10: 8rem;
+
+  /* ---- Radii (soft & rounded — smooth, inviting) -------------------- */
+  --radius-sm:   0.375rem;  /* 6px  — small controls, kbd, code         */
+  --radius-md:   0.625rem;  /* 10px — buttons, inputs, alerts, toasts   */
+  --radius-lg:   0.875rem;  /* 14px — cards, menus, tables              */
+  --radius-xl:   1.25rem;   /* 20px — modals, large panels              */
+  --radius-full: 9999px;    /* pills, avatars, switch                   */
+
+  /* ---- Borders / rings / motion ------------------------------------- */
+  --border-width: 1px;
+  --ring-width:   2px;
+  --transition-fast: 110ms ease;
+  --transition:      180ms cubic-bezier(0.2, 0.6, 0.2, 1);
+
+  /* ---- Layout ------------------------------------------------------- */
+  --container-max: 64rem;
+
+  /* =================================================================
+     SEMANTIC TOKENS — LIGHT ("paper")
+     ================================================================= */
+  color-scheme: light;
+
+  --color-bg:             #f6f4ee;  /* warm paper */
+  --color-surface:        #fefdfb;  /* lifts off paper by value, not shadow */
+  --color-surface-sunken: #efece4;  /* wells: code, table head, footers */
+  --color-overlay:        rgba(32, 30, 24, 0.42);
+
+  --color-border:         #e5e1d7;  /* hairline */
+  --color-border-strong:  #d3cec1;
+
+  --color-text:         #201e18;  /* ink */
+  --color-text-muted:   #6a6558;
+  --color-text-subtle:  #9a9486;
+  --color-text-inverse: #f6f4ee;
+
+  /* Accent == ink. Override these four to brand the whole system. */
+  --color-accent:        #201e18;
+  --color-accent-hover:  #34312a;
+  --color-accent-active: #46433b;
+  --color-accent-soft:   #edeae1;
+  --color-on-accent:     #faf9f5;
+
+  --color-success:       #4e6b4a;
+  --color-success-soft:  #e9eee3;
+  --color-warning:       #8a5a1e;
+  --color-warning-soft:  #f4ead5;
+  --color-danger:        #9e392c;
+  --color-danger-hover:  #86301f;
+  --color-danger-soft:   #f3e0da;
+
+  --color-focus-ring: color-mix(in srgb, var(--color-accent) 30%, transparent);
+
+  /* Shadows are reserved for true overlays (menu/modal/toast). Surfaces
+     stay flat — separation comes from value + hairline rules. */
+  --shadow-sm: 0 1px 2px rgba(32, 30, 24, 0.08);
+  --shadow-md: 0 6px 18px -6px rgba(32, 30, 24, 0.16);
+  --shadow-lg: 0 18px 44px -12px rgba(32, 30, 24, 0.26);
+}
+
+/* =====================================================================
+   SEMANTIC TOKENS — DARK ("ink")
+   ===================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-bg:             #15140f;
+    --color-surface:        #1c1b15;
+    --color-surface-sunken: #110f0b;
+    --color-overlay:        rgba(0, 0, 0, 0.62);
+
+    --color-border:         #302d26;
+    --color-border-strong:  #45413a;
+
+    --color-text:         #ece9df;
+    --color-text-muted:   #a39e90;
+    --color-text-subtle:  #726d61;
+    --color-text-inverse: #15140f;
+
+    --color-accent:        #ece9df;  /* near-white ink */
+    --color-accent-hover:  #ffffff;
+    --color-accent-active: #cfccc0;
+    --color-accent-soft:   #272520;
+    --color-on-accent:     #15140f;
+
+    --color-success:       #8fb086;
+    --color-success-soft:  #1b2417;
+    --color-warning:       #d6a65f;
+    --color-warning-soft:  #2a2111;
+    --color-danger:        #d98a7c;
+    --color-danger-hover:  #e7a79b;
+    --color-danger-soft:   #2c1712;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-md: 0 8px 22px -6px rgba(0, 0, 0, 0.6);
+    --shadow-lg: 0 22px 50px -12px rgba(0, 0, 0, 0.72);
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg:             #15140f;
+  --color-surface:        #1c1b15;
+  --color-surface-sunken: #110f0b;
+  --color-overlay:        rgba(0, 0, 0, 0.62);
+
+  --color-border:         #302d26;
+  --color-border-strong:  #45413a;
+
+  --color-text:         #ece9df;
+  --color-text-muted:   #a39e90;
+  --color-text-subtle:  #726d61;
+  --color-text-inverse: #15140f;
+
+  --color-accent:        #ece9df;
+  --color-accent-hover:  #ffffff;
+  --color-accent-active: #cfccc0;
+  --color-accent-soft:   #272520;
+  --color-on-accent:     #15140f;
+
+  --color-success:       #8fb086;
+  --color-success-soft:  #1b2417;
+  --color-warning:       #d6a65f;
+  --color-warning-soft:  #2a2111;
+  --color-danger:        #d98a7c;
+  --color-danger-hover:  #e7a79b;
+  --color-danger-soft:   #2c1712;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 22px -6px rgba(0, 0, 0, 0.6);
+  --shadow-lg: 0 22px 50px -12px rgba(0, 0, 0, 0.72);
+}
+

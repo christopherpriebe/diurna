@@ -1,0 +1,401 @@
+package diurna:plugin@0.2.0;
+
+interface types {
+  /// Local calendar date, "YYYY-MM-DD".
+  type date = string;
+  /// Minutes from local midnight of the item's date; may exceed 1440 or go negative.
+  type minutes = s32;
+
+  record span { start: minutes, end: minutes }
+  record segment { label: string, minutes: u32 }
+
+  /// Which phase of an item a field belongs to.
+  enum phase { plan, actual, both }
+
+  /// A value in one cell of a row. Same cases as `field-value` without `rows`.
+  variant cell-value {
+    number(f64),
+    text(string),
+    /// Seconds.
+    duration(u32),
+    choice(string),
+    choices(list<string>),
+    flag(bool),
+    day(date),
+    /// Minutes from midnight, 0 to 1440.
+    time(minutes),
+    segments(list<segment>),
+    /// The key of a collection entry.
+    ref(string),
+  }
+  record cell { key: string, value: cell-value }
+  /// A column without a cell is empty.
+  record row { cells: list<cell> }
+
+  variant field-value {
+    number(f64),
+    text(string),
+    /// Seconds.
+    duration(u32),
+    choice(string),
+    choices(list<string>),
+    flag(bool),
+    day(date),
+    /// Minutes from midnight, 0 to 1440.
+    time(minutes),
+    segments(list<segment>),
+    /// The key of a collection entry.
+    ref(string),
+    /// A list of flat rows; replaced whole on every write.
+    rows(list<row>),
+  }
+  record field { key: string, value: field-value }
+
+  /// Field values a plugin stores on an item, under its own namespace.
+  record plugin-data {
+    plugin: string,
+    plan: list<field>,
+    actual: list<field>,
+  }
+
+  record item {
+    id: string,
+    /// "running/run", "core/event".
+    type-id: string,
+    title: string,
+    date: date,
+    planned: span,
+    actual: option<span>,
+    /// The planned span plus every extension's attached time, plus the logged
+    /// actual (time really spent is busy). An actual that overlaps or touches
+    /// the plan joins it; one apart from the plan replaces it and takes the
+    /// attachments with it, since the plan was not kept.
+    occupied: span,
+    data: list<plugin-data>,
+    /// The proposal key this item was accepted from.
+    source: option<string>,
+  }
+
+  /// One entry of a plugin collection.
+  record entry { key: string, fields: list<field> }
+  /// A snapshot of a collection; `complete` is false if it was truncated.
+  record collection { id: string, entries: list<entry>, complete: bool }
+
+  /// What the host passes to every hook that works on items.
+  record context {
+    today: date,
+    now: minutes,
+    horizon-end: date,
+    /// `plan`: the history request. `check`: every plugin's items in the visible window plus the plugin's own history request. `summarize`: the history request plus the requested types over the view. Occupied spans are filled in.
+    items: list<item>,
+    /// Stored values merged over the declared defaults.
+    settings: list<field>,
+    /// `plan` only: the plugin's own proposal keys dismissed in the history window, newest first.
+    dismissed: list<string>,
+    /// The plugin's own collections plus the ones it reads.
+    collections: list<collection>,
+  }
+}
+
+interface manifest {
+  use types.{phase, cell-value, field-value};
+
+  enum layer { block, background, marker }
+
+  /// A hook a plugin provides. Each needs the interface of the same name: timing is `extension`, plan is `planner`, check is `rules`, summarize is `stats`, parse is `parser`, command is `commands`, validate is `validator`, upgrade is `migrate`.
+  enum hook { timing, plan, check, summarize, parse, command, validate, upgrade }
+
+  record number-spec {
+    unit: option<string>,
+    min: option<f64>,
+    max: option<f64>,
+    /// Valid values are min (or 0) plus a whole number of steps.
+    step: option<f64>,
+  }
+  /// `seconds` shows "5:40", `minutes` shows "1h 20m" or "45m".
+  enum duration-precision { seconds, minutes }
+  record duration-spec {
+    unit: option<string>,
+    min: option<u32>,
+    max: option<u32>,
+    precision: duration-precision,
+  }
+  record text-spec { multiline: bool }
+
+  record column-def {
+    key: string,
+    label: string,
+    kind: cell-kind,
+    required: bool,
+    help: option<string>,
+    placeholder: option<string>,
+    /// Prefill for new rows in the editor only.
+    default: option<cell-value>,
+  }
+  record rows-spec {
+    columns: list<column-def>,
+    max-rows: option<u32>,
+    /// Column keys whose values must differ between rows.
+    unique: list<string>,
+  }
+
+  /// What one cell of a row holds. Same cases as `field-kind` without `rows`.
+  variant cell-kind {
+    number(number-spec),
+    text(text-spec),
+    duration(duration-spec),
+    choice(list<string>),
+    choices(list<string>),
+    flag,
+    day,
+    time,
+    segments,
+    /// The id of the collection the key refers to.
+    ref(string),
+  }
+  variant field-kind {
+    number(number-spec),
+    text(text-spec),
+    duration(duration-spec),
+    choice(list<string>),
+    choices(list<string>),
+    flag,
+    day,
+    time,
+    segments,
+    /// The id of the collection the key refers to.
+    ref(string),
+    rows(rows-spec),
+  }
+  record field-def {
+    key: string,
+    label: string,
+    kind: field-kind,
+    phase: phase,
+    help: option<string>,
+    placeholder: option<string>,
+    /// Settings only in 0.2.0; merged into `context.settings` when unset.
+    default: option<field-value>,
+  }
+
+  record item-type {
+    id: string,
+    label: string,
+    color: string,
+    layer: layer,
+    default-minutes: u32,
+    fields: list<field-def>,
+  }
+
+  record extension-def {
+    id: string,
+    /// Type ids, or "*" for all.
+    applies-to: list<string>,
+    fields: list<field-def>,
+  }
+
+  /// Items of these types, from `days-back` days before today to `days-ahead` after it; "*" means every type.
+  record history-range { type-ids: list<string>, days-back: u32, days-ahead: u32 }
+  /// Which items the host passes to `plan` and `summarize`; at most 8 ranges.
+  record history-request { ranges: list<history-range> }
+
+  /// A collection the plugin owns.
+  record collection-def {
+    id: string,
+    label: string,
+    /// The phase of the fields is ignored.
+    fields: list<field-def>,
+    /// The field shown in pickers and `ref` cells.
+    title: string,
+    /// Field keys that identify an entry, e.g. a level id.
+    unique: list<string>,
+    /// At most 10 000.
+    max-entries: u32,
+  }
+
+  enum command-target { none, item, day }
+  /// A command in the palette.
+  record command-def {
+    id: string,
+    label: string,
+    keywords: list<string>,
+    target: command-target,
+  }
+
+  record info {
+    id: string,
+    name: string,
+    /// The plugin's own version, not the contract version.
+    version: string,
+    item-types: list<item-type>,
+    extensions: list<extension-def>,
+    settings: list<field-def>,
+    history: history-request,
+    permissions: list<string>,
+    /// The hooks the plugin provides; the host checks them against the exports.
+    hooks: list<hook>,
+    collections: list<collection-def>,
+    /// Ids of other plugins' collections the plugin wants to read.
+    reads: list<string>,
+    /// Lower case words; `parse` is called only when the quick-add line starts
+    /// with `/<keyword>` or with the slash name of one of the plugin's item
+    /// types. `text` is still the line as typed.
+    parse-keywords: list<string>,
+    commands: list<command-def>,
+  }
+
+  describe: func() -> info;
+}
+
+interface extension {
+  use types.{item, span, field};
+  record attachment { label: string, span: span }
+  /// Time attached to each item, e.g. a commute before it; result[i] is for items[i].
+  timing: func(extension-id: string, items: list<item>, settings: list<field>) -> list<list<attachment>>;
+}
+
+interface planner {
+  use types.{date, span, field, context};
+
+  enum mode { ghost, standing }
+
+  record proposal {
+    /// Stable across recomputes, e.g. "run:2026-W43:long".
+    key: string,
+    type-id: string,
+    title: string,
+    date: date,
+    planned: span,
+    plan: list<field>,
+    /// Shown to the user: "Last week 31 km of 32 planned, +10%".
+    reason: string,
+    mode: mode,
+  }
+
+  plan: func(ctx: context) -> result<list<proposal>, string>;
+}
+
+interface rules {
+  use types.{date, context};
+
+  enum severity { info, warn, conflict }
+  /// What a warning is about: an item in the context, a day, or the plugin itself.
+  variant subject { item(string), day(date), plugin }
+  /// A field of the item, and the row of a rows field.
+  record field-ref { key: string, row: option<u32> }
+  record warning { subject: subject, field: option<field-ref>, severity: severity, message: string }
+
+  /// Sees every plugin's items in the window, not just its own.
+  check: func(ctx: context) -> list<warning>;
+}
+
+interface stats {
+  use types.{date, context};
+
+  record stat { label: string, value: string }
+  enum view-kind { day, week, month }
+  /// The range on screen, inclusive.
+  record view { kind: view-kind, start: date, end: date }
+
+  summarize: func(ctx: context, view: view) -> list<stat>;
+}
+
+interface validator {
+  use types.{field};
+
+  variant owner { item-type(string), extension(string), setting, collection(string) }
+  record problem { row: option<u32>, column: option<string>, message: string }
+
+  /// Called on app writes of the plugin's own fields and settings, after the host's own checks.
+  validate: func(owner: owner, field: field) -> list<problem>;
+}
+
+interface migrate {
+  use types.{field-value};
+  use validator.{owner};
+
+  record stored { owner: owner, key: string, value: field-value }
+
+  /// Values whose stored kind no longer matches the declaration; result[i] is for values[i]; none keeps it.
+  upgrade: func(values: list<stored>) -> list<option<field-value>>;
+}
+
+interface parser {
+  use types.{date, minutes, span, field};
+
+  record core-reading { date: date, planned: option<span>, words: list<string> }
+  record parse-input {
+    text: string,
+    today: date,
+    now: minutes,
+    selected: date,
+    core: core-reading,
+    settings: list<field>,
+  }
+  record reading {
+    score: f32,
+    type-id: string,
+    title: string,
+    date: date,
+    planned: option<span>,
+    plan: list<field>,
+    summary: string,
+  }
+
+  parse: func(input: parse-input) -> list<reading>;
+}
+
+interface commands {
+  use types.{item, date, field, span, phase, context};
+  use planner.{proposal};
+
+  record invocation {
+    command: string,
+    item: option<item>,
+    day: option<date>,
+    ctx: context,
+  }
+  record field-edit { item-id: string, phase: phase, field: field }
+  record field-clear { item-id: string, phase: phase, key: string }
+  record entry-put { collection: string, key: option<string>, fields: list<field> }
+  record entry-delete { collection: string, key: string }
+  record actual-edit { item-id: string, actual: span }
+  variant edit {
+    set-field(field-edit),
+    clear-field(field-clear),
+    set-setting(field),
+    clear-setting(string),
+    put-entry(entry-put),
+    delete-entry(entry-delete),
+    create-item(proposal),
+    log-actual(actual-edit),
+  }
+  record prepared { summary: string, details: list<string>, edits: list<edit> }
+
+  /// One pure step serves the palette preview and the run.
+  prepare: func(inv: invocation) -> result<prepared, string>;
+}
+
+interface host {
+  enum level { debug, info, warn, error }
+  log: func(level: level, message: string);
+}
+
+/// The smallest valid plugin. Other languages can `include` it and add only what they implement.
+world base {
+  import host;
+  export manifest;
+}
+
+/// What the Rust SDK targets. Only `manifest` is required; every other export is optional.
+world plugin {
+  include base;
+  export extension;
+  export planner;
+  export rules;
+  export stats;
+  export parser;
+  export commands;
+  export validator;
+  export migrate;
+}

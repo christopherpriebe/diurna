@@ -1,0 +1,20 @@
+[package]
+name = "diurna-geometry-dash-plugin"
+description = "Geometry Dash plugin for Diurna: practice sessions sized from your recent progress on a level, plus progress stats"
+# Its own version, not the workspace's.
+version = "0.2.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib: the WASM component (wasm32-wasip2). rlib: native unit tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+diurna-sdk = { path = "../../crates/diurna-sdk" }
+
+[dev-dependencies]
+diurna-wasm-build = { path = "../../crates/diurna-wasm-build" }
+# Runs the host's output validation over the plugin's own output.
+diurna-host = { path = "../../crates/diurna-host" }

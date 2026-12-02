@@ -1,0 +1,53 @@
+[package]
+name = "diurna-app"
+description = "Diurna desktop app: Tauri commands over the core and the store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+name = "diurna_app"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "diurna-app"
+path = "src/main.rs"
+
+[features]
+# Makes `api::parse` public so the IPC contract test can read an argument the
+# way the commands do. Enabled for tests by the self dev-dependency below;
+# never enable it in application code.
+test-support = []
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+diurna-builtin = { path = "../../crates/diurna-builtin" }
+diurna-core = { path = "../../crates/diurna-core" }
+diurna-host = { path = "../../crates/diurna-host" }
+diurna-sdk = { path = "../../crates/diurna-sdk" }
+diurna-store = { path = "../../crates/diurna-store" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+diurna-app = { path = ".", features = ["test-support"] }
+# Assembles the WAT stubs the tests install.
+wat = "1"
+# Builds the sample plugin the tests install.
+diurna-wasm-build = { path = "../../crates/diurna-wasm-build" }
+# `test` adds `tauri::test` (mock runtime, `get_ipc_response`) for the IPC
+# contract test; `test-support` exposes `Store::conn` to seed fixed ids.
+diurna-store = { path = "../../crates/diurna-store", features = ["test-support"] }
+tauri = { workspace = true, features = ["test"] }
+# Traces the DTOs for the IPC contract test, which checks nullability by type.
+serde-reflection = "0.6.0"

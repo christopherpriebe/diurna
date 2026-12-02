@@ -1,0 +1,20 @@
+[package]
+name = "diurna-running-plugin"
+description = "Running plugin for Diurna: sizes next week from what you ran last week and proposes the runs in free time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib: the WASM component (wasm32-wasip2). rlib: native unit tests and the
+# native side of the parity tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+diurna-sdk = { path = "../../crates/diurna-sdk" }
+
+[dev-dependencies]
+diurna-wasm-build = { path = "../../crates/diurna-wasm-build" }
+# Loads the built component the way the app does.
+diurna-host = { path = "../../crates/diurna-host" }

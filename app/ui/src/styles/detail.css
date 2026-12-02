@@ -1,0 +1,410 @@
+/* Item detail panel (screen 2b of the Ink direction): 384px aside, hairline left edge, page background. */
+
+.dp {
+  width: 384px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: var(--border-width) solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.dp-top { padding: 16px 20px 0; display: flex; align-items: center; gap: var(--space-2); }
+/* The heading is the focus target on open (tabindex -1); keep its ring clear of the label. */
+.dp-kind {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--weight-normal);
+  text-transform: none;
+  color: var(--color-text-muted);
+}
+/* The "Logged" badge keeps its size between the heading and the close button. */
+.dp-top .badge { flex: none; }
+.dp-kind:focus-visible { outline-offset: 4px; }
+.dp-close { margin-left: auto; padding-inline: var(--space-1); min-height: 1.5rem; }
+
+.dp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.dp-error {
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-radius: var(--radius-md);
+}
+
+.dp-head { display: flex; flex-direction: column; gap: 4px; }
+.dp-title {
+  width: 100%;
+  padding: 0;
+  font-size: 22px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.015em;
+  line-height: var(--leading-tight);
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+.dp-title::placeholder { color: var(--color-text-subtle); }
+.dp-sub { font-size: var(--text-sm); color: var(--color-text-muted); }
+
+/* Scope selector and the "changed from its series" banner. */
+.dp-scope { display: flex; flex-direction: column; gap: 6px; }
+.dp-scope-seg { width: 100%; }
+.dp-scope-seg button { flex: 1; justify-content: center; }
+/* The Type row: the label, the chip, and the picker opening under it. */
+.dp-type { position: relative; display: flex; align-items: center; gap: var(--space-2); }
+.dp-type-label { font-size: var(--text-sm); color: var(--color-text-muted); }
+.dp-type .type-picker { top: calc(100% + 4px); bottom: auto; left: 0; right: auto; width: max-content; min-width: min(260px, 100%); max-width: 100%; }
+.dp-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* Core fields. */
+.dp-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas: "date repeat" "start end" "until .";
+  gap: 12px 8px;
+}
+.dp-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dp-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.dp-control { min-height: 2rem; padding-block: var(--space-1); }
+.dp-hint { font-size: var(--text-xs); color: var(--color-text-subtle); }
+/* The weekday a time falls on when it is not the occurrence's own day. */
+.dp-daytag { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); }
+/* The night an actual is logged on (D52). */
+.dp-night { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; color: var(--color-text-muted); }
+
+.dp-section { display: flex; flex-direction: column; gap: 8px; }
+.dp-sublabel { font-size: var(--text-xs); color: var(--color-text-muted); }
+.dp-row { display: flex; align-items: center; gap: var(--space-2); }
+
+/* Plan/actual grid (screen 2b): plan cells outlined, actual cells solid ink with the difference written in. */
+.pa { border-collapse: separate; border-spacing: 8px 6px; margin: -6px -8px; width: calc(100% + 16px); table-layout: fixed; }
+.pa th, .pa td { padding: 0; font-weight: var(--weight-normal); text-align: left; }
+.pa-corner { width: 72px; }
+/* Column headers: "Plan" over the plan cells, "Actual" over the actual cells. */
+.pa thead th {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.pa-label { font-size: var(--text-sm); color: var(--color-text-muted); }
+.pa-cell {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.pa-plan { border: 1.5px solid var(--color-text); }
+.pa-actual { color: var(--color-text-inverse); background: var(--color-text); }
+.pa-diff { opacity: 0.7; }
+.pa-none { color: var(--color-text-subtle); border: 1.5px dashed var(--color-border-strong); }
+
+.dp-stats { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); color: var(--color-text-muted); }
+
+/* Warnings of the plugins' rules (prototype `.warn`): the plugin's own sentence, toned by severity; stale ones are quieter. */
+.dp-warnings { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); }
+.dp-warning--conflict { color: var(--color-danger); }
+.dp-warning--warn { color: var(--color-warning); }
+.dp-warning--info { color: var(--color-text-muted); }
+.dp-warning[data-stale="true"] { opacity: 0.65; font-style: italic; }
+
+/* Timer. */
+.dp-running {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--color-surface-sunken);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.dp-actual-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 8px; }
+
+/* Notes. */
+.dp-section .textarea { min-height: 4.5rem; }
+.dp-dup { display: flex; align-items: flex-end; gap: var(--space-2); }
+.dp-dup .dp-field { flex: 1; }
+
+/* Actions: a fixed footer below the scrolling body, ending the scroll area at its hairline. */
+.dp-foot {
+  flex: none;
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--color-bg);
+  border-top: var(--border-width) solid var(--color-border);
+}
+.dp-foot-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-subtle); }
+.dp-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+.dp-confirm span { flex-basis: 100%; }
+
+/* Up to 1180px (the prototype's breakpoint) the panel floats over the calendar instead of squeezing it.
+   There is no scrim and no outside-click close, as in the prototype: Esc or the close button close it. */
+@media (max-width: 1180px) {
+  .dp {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(380px, 100%);
+    z-index: 50;
+    box-shadow: -12px 0 32px color-mix(in srgb, var(--color-text) 18%, transparent);
+  }
+}
+
+/* Up to 760px it is a bottom sheet. */
+@media (max-width: 760px) {
+  .dp {
+    inset: auto 0 0 0;
+    width: 100%;
+    height: 82%;
+    border-left: none;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -12px 32px color-mix(in srgb, var(--color-text) 20%, transparent);
+  }
+}
+
+/* Plugin fields in the plan/actual grid: the cell is the same outline / ink, the control inside it is bare. */
+.pa-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pa-cell:has(.pa-input) { gap: 4px; }
+.pa-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  -moz-appearance: textfield;
+}
+.pa-input::-webkit-outer-spin-button, .pa-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pa-input:focus-visible { outline: none; }
+.pa-cell:focus-within { box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 3.5px var(--color-focus-ring); }
+.pa-actual .pa-input::placeholder, .pa-none .pa-input::placeholder, .pa-plan .pa-input::placeholder { color: var(--color-text-subtle); opacity: 1; }
+.pa-actual .pa-input option { color: var(--color-text); background: var(--color-surface); }
+.pa-check { accent-color: var(--color-text); }
+.pa-unit { opacity: 0.7; }
+/* Segmented control and scale inside a cell (2b): the cell keeps its outline or ink, the segments sit flat in it. */
+.pa-control { padding: 0 3px; }
+.pa-segments.segmented { flex: 1; min-width: 0; padding: 0; gap: 2px; background: transparent; border: 0; border-radius: 0; }
+.pa-segments.segmented button { flex: 1; min-width: 0; justify-content: center; min-height: 24px; padding: 0 var(--space-2); color: inherit; opacity: 0.75; border-radius: var(--radius-sm); }
+.pa-segments.segmented button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pa-segments.segmented button:hover { opacity: 1; color: inherit; }
+.pa-segments.segmented button:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
+.pa-segments.segmented button:disabled { cursor: default; }
+/* The chosen segment is ink in an outlined (plan) cell and paper in an ink (actual) cell. */
+.pa-plan .pa-segments.segmented:not(.segmented-scale) button[aria-checked="true"] { opacity: 1; color: var(--color-text-inverse); background: var(--color-text); box-shadow: none; }
+.pa-actual .pa-segments.segmented:not(.segmented-scale) button[aria-checked="true"] { opacity: 1; color: var(--color-text); background: var(--color-bg); box-shadow: none; }
+/* A scale is the design's row of steps: filled ink up to the chosen one, outlined after it; it draws its own steps, so the cell is bare. */
+.pa-control:has(.segmented-scale) { padding: 0; border: 0; background: transparent; color: var(--color-text); }
+.pa-control:has(.segmented-scale).pa-none { border: 0; }
+.pa-segments.segmented-scale { gap: var(--space-1); }
+.pa-segments.segmented-scale button { height: 28px; min-height: 0; padding: 0; font-size: 11.5px; opacity: 1; color: var(--color-text-subtle); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.pa-segments.segmented-scale button[data-reached="true"] { color: var(--color-text-inverse); background: var(--color-text); border-color: var(--color-text); }
+.pa-segments.segmented-scale button:hover { color: var(--color-text); }
+.pa-segments.segmented-scale button[data-reached="true"]:hover { color: var(--color-text-inverse); }
+.pa-segments.segmented-scale button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 3.5px var(--color-text); }
+.pa-locked { opacity: 0.6; }
+.pa-na { display: block; height: 32px; }
+.pa-error { font-size: var(--text-xs); color: var(--color-danger); white-space: normal; }
+.pa-note { margin-top: 2px; }
+.pa-origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.pa-link { padding: 0; border: 0; background: none; font: inherit; color: var(--color-text); text-decoration: underline; cursor: pointer; }
+.pa-link:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.oh-origin { margin: 0; }
+
+/* The overhead chain: steps before, the item, steps after. */
+.oh-head { display: flex; justify-content: space-between; align-items: baseline; }
+.oh-owner { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-subtle); }
+.oh-chain { display: flex; flex-direction: column; gap: 4px; }
+.oh-steps { display: flex; flex-direction: column; gap: 4px; }
+.oh-step { display: grid; grid-template-columns: 1fr 64px 28px 28px; gap: 4px; align-items: center; }
+.oh-step .input { min-height: 30px; padding-block: 4px; font-size: var(--text-sm); }
+.oh-minutes { text-align: right; font-family: var(--font-mono); }
+.oh-add { justify-content: flex-start; align-self: flex-start; }
+.oh-core, .oh-other {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.oh-core { border: 1.5px solid var(--color-text); font-weight: 600; }
+.oh-core .mono { font-weight: 400; font-size: 12px; }
+.oh-other { background: repeating-linear-gradient(135deg, var(--color-border-strong) 0 1px, transparent 1px 5px); }
+.oh-from { color: var(--color-text-muted); font-size: var(--text-xs); }
+.oh-presets { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.oh-preset-pick { grid-column: 1 / -1; }
+
+/* Choice chips (a `choices` field) and the read-only view of a value in an old format. */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.chip {
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+}
+.chip:hover:not(:disabled) { color: var(--color-text); border-color: var(--color-text-subtle); }
+.chip[aria-pressed="true"] { color: var(--color-text-inverse); background: var(--color-text); border-color: var(--color-text); }
+.chip:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
+.chip:disabled { cursor: default; opacity: 0.6; }
+.pa-control:has(.chips) { padding: 2px 0; border: 0; background: transparent; color: var(--color-text); }
+.pa-control:has(.chips).pa-none { border: 0; }
+
+.legacy { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: var(--space-1) var(--space-2); background: var(--color-surface-sunken); border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); }
+.legacy-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.legacy-text { margin: 0; font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--color-text-muted); }
+.legacy-empty { font-style: italic; }
+.pa-help { font-size: var(--text-xs); color: var(--color-text-subtle); white-space: normal; }
+.pa-cell:has(textarea) { height: auto; align-items: flex-start; padding-block: 6px; white-space: normal; }
+textarea.pa-input { height: auto; min-height: 4.5rem; resize: vertical; line-height: var(--leading-snug); }
+.pa-cell:has(.chips) { height: auto; min-height: 32px; white-space: normal; }
+.dp-warnings--field { margin-top: 2px; }
+
+/* The row editor of a `rows` field: a table, a row per entry, errors under the cell. */
+.re { display: flex; flex-direction: column; gap: 6px; min-width: 0; container: re / inline-size; }
+.re-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: auto; font-size: var(--text-sm); }
+.re-table th {
+  padding: 0 8px 4px 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: var(--weight-normal);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.re-unit { text-transform: none; letter-spacing: 0; opacity: 0.8; }
+.re-row td { padding: 0 3px 6px 0; vertical-align: top; min-width: 0; }
+.re-row td:last-child { padding-right: 0; }
+.re-table .re-input { min-height: 30px; padding-block: 4px; font-size: var(--text-sm); min-width: 2.8rem; }
+.re-table textarea.re-input { min-height: 3.5rem; }
+.re-input[aria-invalid="true"] { border-color: var(--color-danger); }
+.re-actions { width: 1.75rem; }
+.re-actions .btn { min-width: 1.5rem; width: 1.5rem; padding: 0; }
+.re-problems { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.re-error { margin: 0; font-size: var(--text-xs); color: var(--color-danger); white-space: normal; overflow-wrap: anywhere; }
+.re-col { font-weight: var(--weight-medium); }
+.re-pending { font-size: var(--text-xs); color: var(--color-text-muted); }
+.re-table-error { display: block; margin-top: 2px; }
+.re-table .re-input { padding-inline: 6px; }
+.re-row td[data-width="narrow"] .re-input { min-width: 2.5rem; }
+.re-row td[data-width="mid"] .re-input { min-width: 3.7rem; }
+.re-row td[data-width="wide"] .re-input { min-width: 4.8rem; }
+.re-row td[data-width="text"] .re-input { min-width: 5.6rem; }
+.re-notes td { padding: 0 0 6px; }
+.re-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.re-table .oh-steps { min-width: 190px; }
+.re-table .oh-step { grid-template-columns: 1fr 52px 24px 24px; }
+.re-scroll { overflow-x: auto; }
+
+/* A table with step-list columns does not fit a narrow pane (the settings detail): stack each row. The first line has the
+   text cells and the row's remove button, then each other column is a labelled block. Tables without step lists stay tables. */
+@container re (max-width: 640px) {
+  .re[data-steps] .re-scroll { overflow-x: visible; }
+  .re[data-steps] .re-table, .re[data-steps] .re-table tbody, .re[data-steps] .re-table tr, .re[data-steps] .re-table td { display: block; }
+  .re[data-steps] .re-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .re[data-steps] .re-row { padding: 8px 0 2px; border-top: 1px solid var(--color-border); }
+  .re[data-steps] .re-row:first-of-type { border-top: 0; padding-top: 0; }
+  .re[data-steps] .re-row > tr:first-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; }
+  .re[data-steps] .re-row td { padding: 0 0 6px; min-width: 0; }
+  .re[data-steps] .re-row td.re-actions { grid-area: 1 / 2; width: auto; padding: 0; }
+  .re[data-steps] .re-row td[data-kind="segments"] { grid-column: 1 / -1; }
+  .re[data-steps] .re-row td:not([data-kind="text"], .re-actions)::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 3px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .re[data-steps] .re-table .oh-steps { min-width: 0; }
+  .re[data-steps] .re-table .oh-step { grid-template-columns: minmax(0, 1fr) 64px 28px 28px; }
+}
+
+/* The live region of a start's note stays in place; while it is empty it takes no room, so the text can change in it. */
+.night-note:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* On the proposal card the note keeps two lines: the card is placed once, by its height, and must not grow past the screen when the note appears. */
+.pc-actual .night-note:empty { position: static; width: auto; clip-path: none; }
+.pc-actual .night-note { min-height: 2.8em; }
+
+/* The picker of a `ref` field or cell: a button with the entry's title that opens a searchable list. */
+.rp { position: relative; min-width: 0; display: flex; flex-direction: column; flex: 1; }
+.rp-button { text-align: start; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-table .rp-button { min-height: 30px; padding-block: 4px; padding-inline: 6px 20px; }
+.rp-button { position: relative; padding-inline-end: 20px; }
+.rp-button::after { content: "\25BE"; position: absolute; inset-inline-end: 7px; top: 50%; transform: translateY(-50%); font-size: var(--text-xs); color: var(--color-text-subtle); pointer-events: none; }
+.pa-cell .rp-button { padding-inline-end: 16px; }
+.rp-button.rp-empty { color: var(--color-text-subtle); }
+.rp-button.rp-missing { color: var(--color-danger); border-color: var(--color-danger); font-style: italic; }
+.rp-panel {
+  position: absolute; z-index: 5; top: calc(100% + 2px); inset-inline-start: 0; inset-inline-end: 0; min-width: 11rem; width: max-content; max-width: min(22rem, 80vw);
+  display: flex; flex-direction: column; gap: 6px; padding: 6px;
+  background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+}
+.rp-search { min-height: 30px; padding-block: 4px; font-size: var(--text-sm); }
+.rp-list { margin: 0; padding: 0; list-style: none; max-height: 12rem; overflow-y: auto; display: flex; flex-direction: column; }
+.rp-option { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: start; padding: 5px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+/* `aria-selected` is the active option (the one Enter picks), not the stored value. */
+.rp-option:hover, .rp-option[aria-selected="true"] { background: var(--color-surface-sunken); outline: none; }
+.rp-current { flex-shrink: 0; font-size: var(--text-xs); color: var(--color-text-muted); }
+.rp-secondary { color: var(--color-text-muted); font-size: var(--text-xs); }
+.rp-panel .ef { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--color-border); }
+.rp-note { margin: 0; padding: 2px 8px; font-size: var(--text-xs); color: var(--color-text-muted); }
+.rp-clear { width: 100%; text-align: start; margin-top: 2px; padding: 6px 8px 2px; border: 0; border-top: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.rp-clear:hover, .rp-clear:focus-visible { color: var(--color-text); outline: none; }
+
+/* In the plan/actual grid the cell already draws the outline. */
+.pa-cell .rp-button { border: 0; background: transparent; box-shadow: none; padding-inline: 0; }
+.pa-actual .rp-button { color: inherit; }

@@ -1,0 +1,138 @@
+/* Month view in the Ink language (the design export has no month screen):
+   hairline-ruled cells, plan = outline dot, actual = solid ink dot. Colours
+   only through tokens. */
+
+.mo { --mo-row-min: 92px; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.mo--narrow { --mo-row-min: 58px; }
+/* At least as tall as its rows, so the sticky header spans the whole scroll area. */
+.mo-grid { flex: 1 0 auto; display: grid; }
+.mo-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+
+.mo-row--head { position: sticky; top: 0; z-index: 2; background: var(--color-surface); }
+
+.mo-dow {
+  padding: 10px 10px 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.mo-cell {
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  cursor: pointer;
+  border-right: var(--border-width) solid var(--color-border);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.mo-cell:last-child { border-right: 0; }
+.mo-cell--out { background: var(--color-surface-sunken); }
+.mo-cell--sel { box-shadow: inset 0 0 0 2px var(--color-text); }
+
+/* Day number on the left (its auto margin pushes what follows to the right), then the sleep logged that night (prototype `.msl`) and the warning dot. */
+.mo-head { display: flex; align-items: center; gap: 4px; }
+.mo-sleep {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+  padding-right: 3px;
+  white-space: nowrap;
+}
+.mo--narrow .mo-sleep { display: none; }
+
+/* A day a plugin warns about (D49): the week header's dot, here at the right end of the cell header, toned by the worst severity. */
+.mo-warn {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 0 0;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+}
+.mo-warn--conflict { background: var(--color-danger); }
+.mo-warn--warn { background: var(--color-warning); }
+.mo-warn[data-stale="true"] { opacity: 0.55; }
+
+.mo-num {
+  align-self: flex-start;
+  margin-right: auto;
+  min-width: 24px;
+  height: 24px;
+  margin-bottom: 2px;
+  padding: 0 5px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+.mo-num:hover { background: var(--color-surface-sunken); }
+.mo-cell--out .mo-num { color: var(--color-text-subtle); }
+.mo-cell--today .mo-num { background: var(--color-text); color: var(--color-text-inverse); }
+
+.mo-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 1px 4px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+.mo-item:hover { background: var(--color-surface-sunken); }
+.mo-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1.5px solid var(--color-text);
+}
+.mo-item--done .mo-dot { background: var(--color-text); }
+.mo-text { overflow: hidden; text-overflow: ellipsis; }
+.mo-time { font-family: var(--font-mono); font-size: 10.5px; color: var(--color-text-muted); }
+/* A plan that ended with nothing logged reads quieter, as in the week grid. */
+.mo-item--missed { color: var(--color-text-muted); }
+.mo-item--missed .mo-dot { border-color: var(--color-border-strong); }
+
+.mo-more {
+  padding: 0 4px;
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+}
+.mo-more:hover { color: var(--color-text); }
+/* Inset the rings: .mo-cell clips its overflow, which would cut an outset ring. */
+.mo-item:focus-visible, .mo-more:focus-visible, .mo-num:focus-visible { outline-offset: -2px; }
+/* Today's number is filled with the accent colour: an inverse ring stays visible on it. */
+.mo-cell--today .mo-num:focus-visible { outline-color: var(--color-text-inverse); }
+
+
+/* Narrow window (compact month, after the prototype): dots only, wrapped in a row. */
+.mo--narrow .mo-cell { padding: 3px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 3px; }
+.mo--narrow .mo-head { width: 100%; }
+.mo--narrow .mo-text, .mo--narrow .mo-more { display: none; }
+.mo--narrow .mo-item { padding: 0; }
+
+/* The occurrence open in the detail panel. */
+.mo-item--selected { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1.5px var(--color-text); }

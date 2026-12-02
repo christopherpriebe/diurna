@@ -1,0 +1,1559 @@
+{
+  "description": "Shared cases for the quick-add reader: diurna_core::quick::parse_argument (crates/diurna-core/tests/quick_cases.rs, first reading only) and the demo twin app/ui/src/demo/quickLine.ts. `now_min` and `commands` come from the case when it sets them, else from `context`; `today`, `selected` and `presets` are always the context's. `start` and `dur` are minutes. The alternative readings of a bare hour are not shared. The expectations pin the core's current behaviour.",
+  "context": {
+    "today": "2026-10-14",
+    "now_min": 860,
+    "selected": "2026-10-16",
+    "presets": [
+      "Gym",
+      "commute"
+    ],
+    "commands": []
+  },
+  "types": {
+    "event": {
+      "type_id": "core/event",
+      "label": "Event",
+      "default_minutes": 60,
+      "night": false
+    },
+    "block": {
+      "type_id": "core/block",
+      "label": "Task block",
+      "default_minutes": 90,
+      "night": false
+    },
+    "night": {
+      "type_id": "core-sleep/night",
+      "label": "Sleep",
+      "default_minutes": 480,
+      "night": true
+    }
+  },
+  "cases": [
+    {
+      "name": "plain_title",
+      "type": "event",
+      "line": "dentist",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Dentist",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "title_keeps_the_case_of_later_words",
+      "type": "event",
+      "line": "pick up Sam",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Pick up Sam",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "title_equal_to_preset_selects_it",
+      "note": "The title equals a preset name, ignoring case.",
+      "type": "event",
+      "line": "gym",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "shouting_is_read_like_lower_case",
+      "type": "event",
+      "line": "GYM TUE 6PM",
+      "expected": {
+        "type_id": "core/event",
+        "title": "GYM",
+        "date": "2026-10-20",
+        "start": 1080,
+        "dur": 60,
+        "recur": null,
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "plus_preset",
+      "type": "event",
+      "line": "walk +commute",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Walk",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": "commute",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "plus_preset_ignores_case",
+      "type": "event",
+      "line": "walk +COMMUTE",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Walk",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": "commute",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "unknown_plus_word_stays_in_the_title",
+      "type": "event",
+      "line": "walk +nothing",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Walk +nothing",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "time_12h_pm",
+      "type": "event",
+      "line": "dinner 6pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Dinner",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "time_24h",
+      "type": "event",
+      "line": "dinner 18:00",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Dinner",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "time_with_minutes_and_one_letter",
+      "type": "event",
+      "line": "call 9:15a",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-16",
+        "start": 555,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "time_noon",
+      "type": "event",
+      "line": "lunch 12pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Lunch",
+        "date": "2026-10-16",
+        "start": 720,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "time_midnight",
+      "type": "event",
+      "line": "party 12am",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Party",
+        "date": "2026-10-16",
+        "start": 0,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "time_12h_with_minutes",
+      "type": "event",
+      "line": "call 6:30pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-16",
+        "start": 1110,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "bare_number_is_no_time",
+      "note": "The alternative readings of a bare hour are not shared; the first reading keeps it in the title.",
+      "type": "event",
+      "line": "standup 9",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Standup 9",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "hour_past_24_is_no_time",
+      "type": "event",
+      "line": "room 25:00",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Room 25:00",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "minutes_past_59_is_no_time",
+      "type": "event",
+      "line": "room 9:75",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Room 9:75",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "hour_13_with_pm_is_no_time",
+      "type": "event",
+      "line": "room 13pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Room 13pm",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "space_before_pm_is_no_time",
+      "note": "A time is one token.",
+      "type": "event",
+      "line": "dinner 6 pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Dinner 6 pm",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "range_takes_the_end_marker",
+      "type": "event",
+      "line": "meeting 9-11am",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Meeting",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 120,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "range_flips_when_the_pm_start_would_follow_the_end",
+      "type": "event",
+      "line": "lunch 11-1pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Lunch",
+        "date": "2026-10-16",
+        "start": 660,
+        "dur": 120,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "range_across_midnight",
+      "type": "event",
+      "line": "party 11pm-1am",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Party",
+        "date": "2026-10-16",
+        "start": 1380,
+        "dur": 120,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "range_24h",
+      "type": "event",
+      "line": "work 09:00-17:30",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Work",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 510,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "range_with_both_markers",
+      "type": "event",
+      "line": "gym 6pm-7:30pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 90,
+        "recur": null,
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "two_times_end_the_span_across_midnight",
+      "type": "event",
+      "line": "sleep 11:30pm 7am",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Sleep",
+        "date": "2026-10-16",
+        "start": 1410,
+        "dur": 450,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "second_time_beats_a_length",
+      "type": "event",
+      "line": "work 9am 11am 3h",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Work",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 120,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_hours_and_minutes",
+      "type": "event",
+      "line": "read 1h30m",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Read",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 90,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_a_full_day",
+      "note": "The longest length an item can have: 24h is 1440 minutes.",
+      "type": "event",
+      "line": "run 24h",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 1440,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_over_a_day_is_a_word",
+      "note": "Longer than a day is not read as a length (the store refuses it); the token stays in the title and the type's default length applies.",
+      "type": "event",
+      "line": "run 25h",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run 25h",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_over_a_day_in_minutes_is_a_word",
+      "note": "Same for minutes: 1441m is over a day.",
+      "type": "event",
+      "line": "run 1441m",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run 1441m",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_minutes",
+      "type": "event",
+      "line": "run 45m",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 45,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_decimal_hours",
+      "type": "event",
+      "line": "run 1.5h",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 90,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_hrs",
+      "type": "event",
+      "line": "run 2hrs",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 120,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_min",
+      "type": "event",
+      "line": "run 45min",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 45,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_hours_word",
+      "type": "event",
+      "line": "run 2hours",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 120,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_zero",
+      "type": "event",
+      "line": "run 0m",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Run",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 0,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_last_one_wins",
+      "type": "event",
+      "line": "read 1h 30m",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Read",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 30,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_after_a_space_is_no_duration",
+      "type": "event",
+      "line": "read 90 min",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Read 90 min",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "duration_without_unit_is_no_duration",
+      "type": "event",
+      "line": "read 1h30",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Read 1h30",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_tue_is_the_next_tuesday",
+      "note": "Today is Wed 2026-10-14.",
+      "type": "event",
+      "line": "dentist tue",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Dentist",
+        "date": "2026-10-20",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_fri",
+      "type": "event",
+      "line": "review fri",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Review",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_name_in_full",
+      "type": "event",
+      "line": "call tuesday",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-20",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_same_weekday_is_today_and_starts_next_hour",
+      "note": "Now is 14:20, so an item today starts at 15:00.",
+      "type": "event",
+      "line": "review wed",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Review",
+        "date": "2026-10-14",
+        "start": 900,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_today",
+      "type": "event",
+      "line": "call today",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-14",
+        "start": 900,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_tomorrow",
+      "type": "event",
+      "line": "call tomorrow",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-15",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_tmr",
+      "type": "event",
+      "line": "call tmr",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-15",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_month_day",
+      "type": "event",
+      "line": "trip 12/25",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Trip",
+        "date": "2026-12-25",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_month_day_not_real",
+      "type": "event",
+      "line": "trip 2/30",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Trip 2/30",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_iso",
+      "type": "event",
+      "line": "trip 2027-01-05",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Trip",
+        "date": "2027-01-05",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_iso_not_real",
+      "type": "event",
+      "line": "trip 2027-02-30",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Trip 2027-02-30",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_iso_year_below_100",
+      "note": "Years 0 to 99 are real years (JavaScript's Date.UTC would map them to 1900 to 1999).",
+      "type": "event",
+      "line": "trip 0050-01-01",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Trip",
+        "date": "0050-01-01",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_with_time_and_length_and_repeat",
+      "type": "event",
+      "line": "gym tue 6pm 1h daily",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-20",
+        "start": 1080,
+        "dur": 60,
+        "recur": "daily",
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "repeat_everyday",
+      "type": "event",
+      "line": "stretch everyday",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Stretch",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "daily",
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "repeat_weekdays",
+      "type": "event",
+      "line": "standup weekdays 9:30am",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Standup",
+        "date": "2026-10-16",
+        "start": 570,
+        "dur": 60,
+        "recur": "weekdays",
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "repeat_weekly",
+      "type": "event",
+      "line": "review weekly",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Review",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "weekly",
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "filler_before_a_time_is_dropped",
+      "type": "event",
+      "line": "call at 6pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "filler_before_a_day_is_dropped",
+      "type": "event",
+      "line": "meet on tue",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Meet",
+        "date": "2026-10-20",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "filler_before_a_date_is_kept",
+      "note": "A date is not a data token for filler purposes.",
+      "type": "event",
+      "line": "meet on 3/5",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Meet on",
+        "date": "2026-03-05",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "filler_at_the_end_is_kept",
+      "type": "event",
+      "line": "go to",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Go to",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "trailing_comma_is_removed_for_classification",
+      "type": "event",
+      "line": "call mom, 6pm,",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call mom,",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "default_start_today_is_the_next_hour",
+      "type": "event",
+      "line": "call today",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-14",
+        "start": 900,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "default_start_today_after_the_hour_is_capped",
+      "type": "event",
+      "now_min": 1439,
+      "line": "call today",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-14",
+        "start": 1380,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "default_start_today_at_midnight",
+      "type": "event",
+      "now_min": 0,
+      "line": "call today",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-14",
+        "start": 0,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "default_start_today_on_the_hour",
+      "type": "event",
+      "now_min": 600,
+      "line": "call today",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-14",
+        "start": 600,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "block_defaults",
+      "type": "block",
+      "line": "",
+      "expected": {
+        "type_id": "core/block",
+        "title": "Task block",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 90,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "block_with_words",
+      "type": "block",
+      "line": "essay 9-11am",
+      "expected": {
+        "type_id": "core/block",
+        "title": "Essay",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 120,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "block_plus_todos_opens_it",
+      "type": "block",
+      "line": "essay +todos",
+      "expected": {
+        "type_id": "core/block",
+        "title": "Essay",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 90,
+        "recur": null,
+        "preset": null,
+        "open": true,
+        "warnings": []
+      }
+    },
+    {
+      "name": "event_plus_todos_is_ignored_with_a_warning",
+      "type": "event",
+      "line": "essay +todos",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Essay",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": [
+          "Only a block can be open for todos, so +todos was ignored"
+        ]
+      }
+    },
+    {
+      "name": "night_defaults",
+      "type": "night",
+      "line": "",
+      "expected": {
+        "type_id": "core-sleep/night",
+        "title": "Sleep",
+        "date": "2026-10-16",
+        "start": 1380,
+        "dur": 480,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "night_with_a_length",
+      "type": "night",
+      "line": "6h",
+      "expected": {
+        "type_id": "core-sleep/night",
+        "title": "Sleep",
+        "date": "2026-10-16",
+        "start": 1380,
+        "dur": 360,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "night_with_words",
+      "type": "night",
+      "line": "bad night",
+      "expected": {
+        "type_id": "core-sleep/night",
+        "title": "Bad night",
+        "date": "2026-10-16",
+        "start": 1380,
+        "dur": 480,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "night_with_times",
+      "type": "night",
+      "line": "11:30pm 7am",
+      "expected": {
+        "type_id": "core-sleep/night",
+        "title": "Sleep",
+        "date": "2026-10-16",
+        "start": 1410,
+        "dur": 450,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "night_with_a_day",
+      "type": "night",
+      "line": "tue",
+      "expected": {
+        "type_id": "core-sleep/night",
+        "title": "Sleep",
+        "date": "2026-10-20",
+        "start": 1380,
+        "dur": 480,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "night_today_still_starts_at_bedtime",
+      "type": "night",
+      "line": "today",
+      "expected": {
+        "type_id": "core-sleep/night",
+        "title": "Sleep",
+        "date": "2026-10-14",
+        "start": 1380,
+        "dur": 480,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "night_with_a_preset",
+      "type": "night",
+      "line": "+commute",
+      "expected": {
+        "type_id": "core-sleep/night",
+        "title": "Sleep",
+        "date": "2026-10-16",
+        "start": 1380,
+        "dur": 480,
+        "recur": null,
+        "preset": "commute",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "later_command_warns_and_stays_in_the_title",
+      "type": "event",
+      "commands": [
+        "todo",
+        "block",
+        "sleep"
+      ],
+      "line": "call /todo later",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call /todo later",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": [
+          "Put /todo first to use it"
+        ]
+      }
+    },
+    {
+      "name": "later_command_warns_once",
+      "type": "event",
+      "commands": [
+        "todo",
+        "block",
+        "sleep"
+      ],
+      "line": "/todo and /todo,",
+      "expected": {
+        "type_id": "core/event",
+        "title": "/todo and /todo,",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": [
+          "Put /todo first to use it"
+        ]
+      }
+    },
+    {
+      "name": "later_commands_warn_in_order",
+      "type": "event",
+      "commands": [
+        "todo",
+        "block",
+        "sleep"
+      ],
+      "line": "/sleep /block",
+      "expected": {
+        "type_id": "core/event",
+        "title": "/sleep /block",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": [
+          "Put /sleep first to use it",
+          "Put /block first to use it"
+        ]
+      }
+    },
+    {
+      "name": "later_unknown_command_does_not_warn",
+      "type": "event",
+      "commands": [
+        "todo"
+      ],
+      "line": "call /foo",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call /foo",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "later_command_with_no_names_does_not_warn",
+      "type": "event",
+      "line": "call /todo",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call /todo",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "warnings_come_open_first",
+      "type": "event",
+      "commands": [
+        "todo"
+      ],
+      "line": "essay +todos /todo",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Essay /todo",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": [
+          "Only a block can be open for todos, so +todos was ignored",
+          "Put /todo first to use it"
+        ]
+      }
+    },
+    {
+      "name": "until_weekday_ends_the_series",
+      "note": "`fri` after `until` is the last day, not the start; here the start is that Friday too.",
+      "type": "event",
+      "line": "standup weekdays 9am until fri",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Standup",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "weekdays",
+        "until": "2026-10-16",
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_weekday_counts_from_the_start",
+      "note": "A weekday after `until` is the next such day on or after the start, so the Friday of the start's week.",
+      "type": "event",
+      "line": "standup weekdays mon 9am until fri",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Standup",
+        "date": "2026-10-19",
+        "start": 540,
+        "dur": 60,
+        "recur": "weekdays",
+        "until": "2026-10-23",
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_month_day",
+      "note": "`until` is not part of the title.",
+      "type": "event",
+      "line": "gym daily until 12/5",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "daily",
+        "until": "2026-12-05",
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_iso_date",
+      "type": "event",
+      "line": "gym weekly until 2026-12-31",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "weekly",
+        "until": "2026-12-31",
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_tomorrow",
+      "type": "event",
+      "line": "gym today daily until tomorrow",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-14",
+        "start": 900,
+        "dur": 60,
+        "recur": "daily",
+        "until": "2026-10-15",
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_without_a_repeat_is_ignored",
+      "note": "The date is not the start either.",
+      "type": "event",
+      "line": "dentist until fri",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Dentist",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "until": null,
+        "preset": null,
+        "open": false,
+        "warnings": [
+          "Only a repeating item can have an end date, so until was ignored"
+        ]
+      }
+    },
+    {
+      "name": "until_before_the_start_is_ignored",
+      "note": "An ISO date does not roll into another year, so one before the start is ignored (an M/D rolls: see until_month_day_before_the_start_rolls_into_next_year).",
+      "type": "event",
+      "line": "gym daily until 2026-03-05",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "daily",
+        "until": null,
+        "preset": "Gym",
+        "open": false,
+        "warnings": [
+          "The end date is before the start, so until was ignored"
+        ]
+      }
+    },
+    {
+      "name": "until_month_day_before_the_start_rolls_into_next_year",
+      "note": "The start is 12/20 and 1/15 of this year is before it, so the end is 15 Jan of the next year. Only `until` rolls; the start's own M/D stays in this year.",
+      "type": "event",
+      "line": "gym daily 12/20 until 1/15",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-12-20",
+        "start": 540,
+        "dur": 60,
+        "recur": "daily",
+        "until": "2027-01-15",
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_month_day_on_the_start_day_does_not_roll",
+      "note": "An until on the start day is allowed, so it stays in this year.",
+      "type": "event",
+      "line": "gym daily 12/20 until 12/20",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-12-20",
+        "start": 540,
+        "dur": 60,
+        "recur": "daily",
+        "until": "2026-12-20",
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_before_a_time_is_still_filler",
+      "type": "event",
+      "line": "gym daily until 6pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 60,
+        "recur": "daily",
+        "until": null,
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_before_a_word_stays_in_the_title",
+      "type": "event",
+      "line": "work daily until further notice",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Work until further notice",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "daily",
+        "until": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[package]
+name = "diurna-sdk"
+description = "SDK for Diurna plugin authors: native types mirroring the WIT contract, the Plugin trait, builders and a log facade"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+diurna-core = { path = "../diurna-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+wit-bindgen = { version = "0.63", default-features = false, features = ["macros"], optional = true }
+
+[dev-dependencies]
+wit-parser.workspace = true
+
+# The guest bindings are always on for wasm32 (a plugin never names a feature);
+# on the host they are opt-in so the store and host builds never compile them
+# (DECISIONS D23). `--features guest` lets the conversions be tested natively.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = { version = "0.63", default-features = false, features = ["macros", "realloc"] }
+
+[features]
+guest = ["dep:wit-bindgen"]

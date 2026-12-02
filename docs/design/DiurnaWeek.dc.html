@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="_ds/ultra-minimal-design-system-f1f29a9e-4b3a-480e-8b39-970b125eab1f/_ds_bundle.css">
+  <link rel="stylesheet" href="_ds/ultra-minimal-design-system-f1f29a9e-4b3a-480e-8b39-970b125eab1f/styles.css">
+  <script src="_ds/ultra-minimal-design-system-f1f29a9e-4b3a-480e-8b39-970b125eab1f/_ds_bundle.js"></script>
+</helmet>
+<div data-theme="{{ theme }}" style="width:1440px;height:900px;display:flex;flex-direction:column;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);overflow:hidden;position:relative;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums">
+  <div style="height:36px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--color-border);background:var(--color-bg);position:relative">
+    <div style="width:12px;height:12px;border-radius:50%;background:var(--color-border-strong)"></div>
+    <div style="width:12px;height:12px;border-radius:50%;background:var(--color-border-strong)"></div>
+    <div style="width:12px;height:12px;border-radius:50%;background:var(--color-border-strong)"></div>
+    <div style="position:absolute;left:0;right:0;text-align:center;font-size:12px;color:var(--color-text-muted);pointer-events:none">Diurna</div>
+  </div>
+  <div style="flex:1;display:flex;min-height:0">
+    <aside style="width:248px;flex:none;border-right:1px solid var(--color-border);display:flex;flex-direction:column;background:var(--color-bg)">
+      <div style="padding:16px 18px 6px;font-size:15px;font-weight:600;letter-spacing:-0.01em">Diurna</div>
+      <div style="flex:1;overflow:hidden;padding:8px 18px;display:flex;flex-direction:column;gap:22px">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;color:var(--color-warning)">Carried over</div>
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <x-import component-from-global-scope="UltraMinimal.Checkbox" label="Outline section 3" hint-size="100%,20px"></x-import>
+            <div style="padding-left:26px;font-size:12px;color:var(--color-text-muted)">Missed in Deep work, Tue</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;color:var(--color-text-muted)">Inbox</div>
+          <x-import component-from-global-scope="UltraMinimal.Checkbox" label="Reply to review comments" hint-size="100%,20px"></x-import>
+          <x-import component-from-global-scope="UltraMinimal.Checkbox" label="Book physio" hint-size="100%,20px"></x-import>
+          <div style="font-size:13px;color:var(--color-text-subtle);padding-left:26px">Add a todo</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;color:var(--color-text-muted)">Scheduled</div>
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <x-import component-from-global-scope="UltraMinimal.Checkbox" label="Essay: intro pass" hint-size="100%,20px"></x-import>
+            <div style="padding-left:26px;font-size:12px;color:var(--color-text-muted)">Essay draft, Wed 2pm</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:2px">
+            <x-import component-from-global-scope="UltraMinimal.Checkbox" label="Expense report" hint-size="100%,20px"></x-import>
+            <div style="padding-left:26px;font-size:12px;color:var(--color-text-muted)">Deep work, Fri 9am</div>
+          </div>
+        </div>
+      </div>
+      <div style="padding:14px 18px;border-top:1px solid var(--color-border);display:flex;flex-direction:column;gap:10px">
+        <div style="font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.08em;text-transform:uppercase;color:var(--color-text-muted)">This week</div>
+        <div style="display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:13px">
+          <span style="color:var(--color-text-muted)">Sleep, avg</span><span style="font-family:var(--font-mono);font-size:12px">6h 58m / 7h 30m</span>
+          <span style="color:var(--color-text-muted)">Running</span><span style="font-family:var(--font-mono);font-size:12px">6 / 27 km</span>
+          <span style="color:var(--color-text-muted)">Task blocks</span><span style="font-family:var(--font-mono);font-size:12px">5h 15m / 9h 30m</span>
+        </div>
+      </div>
+      <div style="padding:10px 18px;border-top:1px solid var(--color-border);font-family:var(--font-mono);font-size:11px;color:var(--color-text-subtle)">Saved locally · 6 plugins</div>
+    </aside>
+    <main style="{{ mainStyle }}">
+      <div style="height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px">
+        <div style="display:flex;gap:4px;align-items:center">
+          <x-import component-from-global-scope="UltraMinimal.Button" variant="secondary" size="sm" hint-size="32px,32px">‹</x-import>
+          <x-import component-from-global-scope="UltraMinimal.Button" variant="secondary" size="sm" hint-size="60px,32px">Today</x-import>
+          <x-import component-from-global-scope="UltraMinimal.Button" variant="secondary" size="sm" hint-size="32px,32px">›</x-import>
+        </div>
+        <div style="font-size:17px;font-weight:600;letter-spacing:-0.01em">Oct 12 – 18, 2026</div>
+        <div style="margin-left:auto;display:flex;gap:10px;align-items:center">
+          <x-import component-from-global-scope="UltraMinimal.Segmented" label="View" value="week" options="{{ viewOpts }}" on-change="{{ noop }}" hint-size="190px,32px"></x-import>
+          <div style="display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--color-border);border-radius:var(--radius-md);font-size:13px;color:var(--color-text-muted)">
+            <span>Search</span>
+            <div style="display:flex;gap:2px">
+              <x-import component-from-global-scope="UltraMinimal.Kbd" hint-size="18px,18px">⌘</x-import>
+              <x-import component-from-global-scope="UltraMinimal.Kbd" hint-size="18px,18px">K</x-import>
+            </div>
+          </div>
+        </div>
+      </div>
+      <sc-if value="{{ isA }}" hint-placeholder-val="{{ false }}">
+        <div style="padding:0 16px 12px;flex:none">
+          <div style="height:42px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-md)">
+            <span style="font-family:var(--font-mono);font-size:14px;color:var(--color-text-subtle)">+</span>
+            <span style="font-size:15px;white-space:nowrap;flex:none">run 8k easy sat 7am</span>
+            <span style="width:1.5px;height:18px;background:var(--color-text);margin-left:-8px"></span>
+            <div style="margin-left:auto;display:flex;gap:6px;align-items:center;font-family:var(--font-mono);font-size:11px">
+              <span style="color:var(--color-text-subtle)">running</span>
+              <span style="padding:3px 7px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">Run · easy</span>
+              <span style="padding:3px 7px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">8 km</span>
+              <span style="padding:3px 7px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">Sat 17</span>
+              <span style="padding:3px 7px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">7:00–7:50am</span>
+              <span style="padding:3px 7px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">+25m overhead</span>
+              <span style="padding:3px 7px;border-radius:var(--radius-sm);background:var(--color-danger-soft);color:var(--color-danger)">Cuts sleep 1h 10m</span>
+              <x-import component-from-global-scope="UltraMinimal.Kbd" hint-size="20px,18px">↵</x-import>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+      <div style="{{ headRowStyle }}">
+        <div style="width:52px;flex:none"></div>
+        <sc-for list="{{ heads }}" as="h" hint-placeholder-count="7">
+          <div style="{{ h.st }}"><span style="{{ h.s1 }}">{{ h.dn }}</span><span style="{{ h.s2 }}">{{ h.dd }}</span></div>
+        </sc-for>
+      </div>
+      <div style="flex:1;min-height:0;overflow:hidden;position:relative">
+        <div style="display:flex;height:684px;position:relative">
+          <div style="width:52px;flex:none;position:relative;height:684px">
+            <sc-for list="{{ gutter }}" as="g" hint-placeholder-count="0">
+              <div style="{{ g.st }}">{{ g.t }}</div>
+            </sc-for>
+          </div>
+          <sc-for list="{{ cols }}" as="col" hint-placeholder-count="7">
+            <div style="{{ col.st }}">
+              <sc-for list="{{ col.els }}" as="el" hint-placeholder-count="0">
+                <div style="{{ el.st }}"><div style="{{ el.s1 }}">{{ el.t1 }}</div><div style="{{ el.s2 }}">{{ el.t2 }}</div><div style="{{ el.s3 }}">{{ el.t3 }}</div></div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ isC }}" hint-placeholder-val="{{ false }}">
+          <div style="position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:760px;height:52px;display:flex;align-items:center;gap:12px;padding:0 10px 0 20px;background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-full);box-shadow:var(--shadow-lg);z-index:20">
+            <div style="display:flex;align-items:center;gap:5px;font-size:15px">
+              <span style="padding:2px 6px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">run</span>
+              <span style="padding:2px 6px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">8k</span>
+              <span style="padding:2px 6px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">easy</span>
+              <span style="padding:2px 6px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">sat</span>
+              <span style="padding:2px 6px;border-radius:var(--radius-sm);background:var(--color-surface-sunken)">7am</span>
+              <span style="width:1.5px;height:18px;background:var(--color-text)"></span>
+            </div>
+            <div style="margin-left:auto;display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:11.5px">
+              <span style="color:var(--color-text-muted)">Sat 7:00–7:50am</span>
+              <span style="display:flex;align-items:center;gap:5px;color:var(--color-danger)"><span style="width:7px;height:7px;border-radius:50%;background:var(--color-danger)"></span>−1h 10m sleep</span>
+              <div style="display:flex;align-items:center;gap:4px;height:34px;padding:0 14px;border-radius:var(--radius-full);background:var(--color-text);color:var(--color-text-inverse);font-family:var(--font-sans);font-size:13px;font-weight:500">Add ↵</div>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+      <sc-if value="{{ isB }}" hint-placeholder-val="{{ false }}">
+        <div style="height:46px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;border-top:1px solid var(--color-border);background:var(--color-bg);font-family:var(--font-mono);font-size:13px">
+          <span style="font-weight:600">›</span>
+          <span>run 8k easy sat 7am</span>
+          <span style="width:7px;height:16px;background:var(--color-text);margin-left:-8px"></span>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:14px;font-size:11.5px">
+            <span style="color:var(--color-text-muted)">Run · easy 8 km · Sat 17 · 7:00–7:50am · +25m</span>
+            <span style="color:var(--color-danger)">−1h 10m sleep</span>
+            <span style="display:flex;align-items:center;gap:5px;color:var(--color-text-subtle)"><x-import component-from-global-scope="UltraMinimal.Kbd" hint-size="28px,18px">Tab</x-import>2 more readings</span>
+            <span style="display:flex;align-items:center;gap:5px;color:var(--color-text-subtle)"><x-import component-from-global-scope="UltraMinimal.Kbd" hint-size="20px,18px">↵</x-import>add</span>
+          </div>
+        </div>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1440,&quot;height&quot;:900},&quot;direction&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;,&quot;c&quot;],&quot;default&quot;:&quot;a&quot;,&quot;tsType&quot;:&quot;'a'|'b'|'c'&quot;},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;'light'|'dark'&quot;}}">
+class Component extends DCLogic {
+  renderVals() {
+    const dir = this.props.direction ?? 'a';
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const H = 36, T0 = 360, T1 = 1500, NOW = 860, TODAY = 2;
+    const y = m => (m - T0) / 60 * H;
+    const pad = n => String(n).padStart(2, '0');
+    const ft = m => { m = Math.round(m); m = ((m % 1440) + 1440) % 1440; let h = Math.floor(m / 60), mm = m % 60; const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + (mm ? ':' + pad(mm) : '') + ap; };
+    const fr = (a, b) => { const A = ft(a), B = ft(b); return (A.slice(-2) === B.slice(-2) ? A.slice(0, -2) : A) + '–' + B; };
+    const fd = m => { const h = Math.floor(m / 60), mm = m % 60; return h ? h + 'h' + (mm ? ' ' + mm + 'm' : '') : mm + 'm'; };
+    const ov = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+
+    const INK = 'var(--color-text)', MUTED = 'var(--color-text-muted)', INV = 'var(--color-text-inverse)', DANGER = 'var(--color-danger)';
+    const mEnd = [420, 420, 420, 420, 420, 480, 480], eStart = [1410, 1410, 1410, 1410, 1440, 1440, 1410];
+    const sAm = { 0: 410, 1: 405, 2: 425 }, sPm = { 0: 1430, 1: 1420 };
+    const gymPre = [['Pack bag', 10], ['Commute', 20]], gymPost = [['Shower', 20], ['Commute', 20]];
+    const items = [
+      { d: 0, t: 'Deep work', ps: 540, pe: 660, as: 550, ae: 680 },
+      { d: 0, t: 'Gym', ps: 1080, pe: 1140, as: 1085, ae: 1150, pre: gymPre, post: gymPost },
+      { d: 1, t: 'Easy run · 6 km', ps: 450, pe: 495, as: 455, ae: 500, pre: [['Warm-up', 10]], post: [['Shower', 15]] },
+      { d: 1, t: 'Deep work', ps: 540, pe: 690, as: 545, ae: 660 },
+      { d: 1, t: 'Lunch with Maya', ps: 750, pe: 810, as: 755, ae: 825, pre: [['Commute', 20]], post: [['Commute', 20]] },
+      { d: 1, t: 'Design review', ps: 900, pe: 960, as: 905, ae: 950 },
+      { d: 2, t: 'Deep work', ps: 540, pe: 660, as: 545, ae: 650 },
+      { d: 2, t: '1:1 with Sam', ps: 780, pe: 810, as: 780, ae: 815 },
+      { d: 2, t: 'Essay draft', ps: 840, pe: 960, as: 842, ae: NOW, live: true },
+      { d: 2, t: 'Gym', ps: 1080, pe: 1140, pre: gymPre, post: gymPost },
+      { d: 3, t: 'Tempo run · 7 km', ps: 420, pe: 470, pre: [['Warm-up', 10]], post: [['Shower', 15]] },
+      { d: 3, t: 'Dentist', ps: 600, pe: 645, pre: [['Commute', 25]], post: [['Commute', 25]] },
+      { d: 3, t: 'Deep work', ps: 780, pe: 900 },
+      { d: 3, t: 'Concert', ps: 1290, pe: 1410, pre: [['Commute', 30]], post: [['Commute', 40]] },
+      { d: 4, t: 'Deep work', ps: 540, pe: 720 },
+      { d: 4, t: 'Team lunch', ps: 750, pe: 810 },
+      { d: 4, t: 'GD practice', ps: 1200, pe: 1260 },
+      { d: 4, t: 'Call with Tokyo', ps: 1410, pe: 1455 },
+      { d: 5, t: 'Run · easy 8 km', ps: 420, pe: 470, pre: [['Warm-up', 10]], post: [['Shower', 15]], preview: true },
+      { d: 5, t: 'Long run · 14 km', ps: 540, pe: 630, pre: [['Warm-up', 10]], post: [['Stretch', 15], ['Shower', 15]] },
+      { d: 5, t: 'Climbing', ps: 900, pe: 1020, pre: [['Commute', 30]], post: [['Commute', 30]] },
+      { d: 5, t: "Dinner at Ana's", ps: 1200, pe: 1350, post: [['Commute', 30]] },
+      { d: 6, t: 'Groceries', ps: 660, pe: 720 },
+      { d: 6, t: 'Weekly review', ps: 1080, pe: 1110 },
+    ];
+
+    const nightBg = dark ? 'color-mix(in srgb, var(--color-surface-sunken), black 45%)' : 'var(--color-text)';
+    const nightTx = dark ? 'var(--color-text-subtle)' : 'color-mix(in srgb, var(--color-text-inverse) 72%, transparent)';
+    const inset = { a: 3, b: 4, c: 6 }[dir];
+    const box = (a, b, ins, extra) => {
+      a = Math.max(a, T0); b = Math.min(b, T1); if (b <= a) return null;
+      return Object.assign({ position: 'absolute', top: y(a), height: y(b) - y(a), left: ins, right: ins, boxSizing: 'border-box' }, extra);
+    };
+    const ttl = c => ({ fontSize: 12, fontWeight: 600, lineHeight: '15px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: c });
+    const sub = c => ({ fontFamily: 'var(--font-mono)', fontSize: 10.5, lineHeight: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: c });
+    const mono10 = c => ({ fontFamily: 'var(--font-mono)', fontSize: 10, lineHeight: '13px', whiteSpace: 'nowrap', overflow: 'hidden', color: c });
+    const E = (st, t1 = '', s1 = {}, t2 = '', s2 = {}, t3 = '', s3 = {}) => ({ st, t1, s1, t2, s2, t3, s3 });
+
+    const cols = [0, 1, 2, 3, 4, 5, 6].map(d => {
+      const els = [];
+      const nights = [[T0 - 600, mEnd[d], 'am'], [eStart[d], eStart[d] + 600, 'pm']];
+      // sleep band
+      for (const [a, b, w] of nights) {
+        let st;
+        if (dir === 'a') st = box(a, b, 0, { background: 'var(--color-surface-sunken)', backgroundImage: 'radial-gradient(color-mix(in srgb, var(--color-text) 20%, transparent) 0.7px, transparent 1px)', backgroundSize: '6px 6px', zIndex: 0, padding: '4px 6px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-end' });
+        if (dir === 'b') st = box(a, b, 0, { background: 'color-mix(in srgb, var(--color-text) 7%, transparent)', [w === 'pm' ? 'borderTop' : 'borderBottom']: '1px solid var(--color-text)', zIndex: 0, padding: '4px 6px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-end' });
+        if (dir === 'c') st = box(a, b, -1, { background: nightBg, zIndex: 0, padding: '5px 8px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: w === 'pm' ? 'flex-end' : 'flex-start' });
+        if (!st) continue;
+        const lab = w === 'pm' ? (dir === 'b' ? 'bed ' + ft(a) : 'Sleep · ' + ft(a)) : (dir === 'c' ? 'wake ' + ft(b) : '');
+        const lc = dir === 'c' ? nightTx : MUTED;
+        els.push(E(st, lab, Object.assign(mono10(lc), { position: 'relative', zIndex: 1 })));
+      }
+      // logged sleep
+      const acts = [];
+      if (sAm[d] != null) acts.push([T0 - 600, sAm[d]]);
+      if (sPm[d] != null) acts.push([sPm[d], sPm[d] + 600]);
+      for (const [a, b] of acts) {
+        let st;
+        if (dir === 'a') st = box(a, b, 0, { background: 'color-mix(in srgb, var(--color-text) 11%, transparent)', zIndex: 0 });
+        if (dir === 'b') st = box(a, b, 0, { background: 'color-mix(in srgb, var(--color-text) 13%, transparent)', zIndex: 0 });
+        if (dir === 'c') st = box(a, b, 4, { background: dark ? 'color-mix(in srgb, var(--color-text) 10%, transparent)' : 'color-mix(in srgb, var(--color-text-inverse) 16%, var(--color-text))', borderRadius: 6, zIndex: 0 });
+        if (st) els.push(E(st));
+      }
+      // items
+      for (const it of items.filter(i => i.d === d)) {
+        const pre = it.pre || [], post = it.post || [];
+        const os = it.ps - pre.reduce((t, s) => t + s[1], 0), oe = it.pe + post.reduce((t, s) => t + s[1], 0);
+        const conflict = ov(os, oe, T0 - 600, mEnd[d]) + ov(os, oe, eStart[d], eStart[d] + 600);
+        const has = it.as != null;
+        const segs = []; let cur = os;
+        for (const s of pre) { segs.push([cur, cur + s[1], s[0]]); cur += s[1]; }
+        cur = it.pe;
+        for (const s of post) { segs.push([cur, cur + s[1], s[0]]); cur += s[1]; }
+        for (const [a, b, l] of segs) {
+          let st, ls;
+          const hh = y(b) - y(a);
+          if (dir === 'a') { st = box(a, b, inset, { background: 'repeating-linear-gradient(135deg, var(--color-border-strong) 0 1px, transparent 1px 5px)', borderRadius: 3, zIndex: 1, padding: '0 6px', display: 'flex', alignItems: 'center' }); ls = mono10(MUTED); }
+          if (dir === 'b') { st = box(a, b, inset + 6, { background: 'repeating-linear-gradient(0deg, color-mix(in srgb, var(--color-text) 38%, transparent) 0 1px, transparent 1px 4px)', borderRadius: 3, zIndex: 1, padding: '0 4px', display: 'flex', alignItems: 'center' }); ls = Object.assign(mono10(MUTED), { background: 'var(--color-surface)', padding: '0 3px', borderRadius: 2 }); }
+          if (dir === 'c') { st = box(a, b, inset + 10, { background: 'repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-text) 24%, transparent) 0 1px, transparent 1px 4px)', borderRadius: 5, zIndex: 1, padding: '0 6px', display: 'flex', alignItems: 'center' }); ls = Object.assign(mono10(MUTED), { background: 'var(--color-bg)', padding: '0 3px', borderRadius: 2 }); }
+          if (st) els.push(E(st, hh >= 11 ? l + ' ' + (b - a) + 'm' : '', ls));
+        }
+        // base
+        const rad = { a: 6, b: 8, c: 9 }[dir];
+        els.push(E(box(it.ps, it.pe, inset, { background: 'var(--color-surface)', borderRadius: rad, zIndex: 2 })));
+        // actual fill
+        if (has) {
+          let bg;
+          if (dir === 'a') bg = it.live ? 'repeating-linear-gradient(180deg, color-mix(in srgb, var(--color-text) 14%, transparent) 0 4px, color-mix(in srgb, var(--color-text) 6%, transparent) 4px 8px)' : 'color-mix(in srgb, var(--color-text) 12%, transparent)';
+          if (dir === 'b') bg = it.live ? 'repeating-linear-gradient(180deg, var(--color-text) 0 5px, color-mix(in srgb, var(--color-text) 72%, transparent) 5px 10px)' : 'var(--color-text)';
+          if (dir === 'c') bg = it.live ? 'repeating-linear-gradient(180deg, color-mix(in srgb, var(--color-text) 18%, var(--color-surface)) 0 4px, color-mix(in srgb, var(--color-text) 8%, var(--color-surface)) 4px 8px)' : 'color-mix(in srgb, var(--color-text) 15%, var(--color-surface))';
+          els.push(E(box(it.as, it.ae, inset, { background: bg, borderRadius: dir === 'a' ? 4 : rad, zIndex: 3 })));
+        }
+        // outline + text
+        const h = y(it.pe) - y(it.ps);
+        const short = h < 34;
+        let border;
+        if (it.preview) border = '1.5px dashed var(--color-text)';
+        else if (dir === 'a') border = '1px solid ' + (conflict ? DANGER : INK);
+        else if (dir === 'b') border = '1.5px solid ' + (conflict ? DANGER : INK);
+        else border = has ? '1px solid color-mix(in srgb, var(--color-text) 40%, transparent)' : '1px dashed ' + (conflict ? DANGER : 'var(--color-text-muted)');
+        let inv = false, padTop = 4;
+        if (dir === 'b' && has) {
+          if (short) inv = it.as - it.ps <= 6 && it.ae >= it.pe - 6;
+          else if (y(it.ae) - y(Math.max(it.as, it.ps)) >= 30) { inv = true; padTop = it.as > it.ps ? y(it.as) - y(it.ps) + 3 : 4; }
+          else padTop = y(it.ae) - y(it.ps) + 3;
+        }
+        const tc = inv ? INV : INK, sc = inv ? 'color-mix(in srgb, var(--color-text-inverse) 75%, transparent)' : MUTED;
+        const st = box(it.ps, it.pe, inset, { border, borderRadius: rad, zIndex: 4, padding: short ? '0 7px' : padTop + 'px 7px 3px', overflow: 'hidden', display: 'flex', flexDirection: short ? 'row' : 'column', alignItems: short ? 'center' : 'stretch', gap: short ? 6 : 1 });
+        const time = it.live ? fr(it.ps, it.pe) + ' · live ' + fd(NOW - it.as) : it.preview ? 'Preview · ↵ to add' : fr(it.ps, it.pe);
+        const warn = conflict ? 'Cuts sleep ' + fd(conflict) : '';
+        let t2 = time, t3 = '';
+        if (warn) { if (h >= 46) t3 = warn; else t2 = warn; }
+        if (short && !warn) t2 = ft(it.ps);
+        els.push(E(st, it.t, ttl(tc), t2, sub(t2 === warn && warn ? DANGER : sc), t3, sub(DANGER)));
+        // conflict overlay
+        if (conflict) for (const [a, b] of nights) {
+          const ca = Math.max(a, os), cb = Math.min(b, oe);
+          if (cb <= ca) continue;
+          let o;
+          if (dir === 'a') o = box(ca, cb, inset, { background: 'repeating-linear-gradient(135deg, var(--color-danger) 0 1.5px, transparent 1.5px 5px)', borderRadius: 3, zIndex: 3, opacity: 0.85 });
+          if (dir === 'b') o = box(ca, cb, inset, { background: 'color-mix(in srgb, var(--color-danger) 22%, transparent)', borderTop: '1.5px solid var(--color-danger)', borderBottom: '1.5px solid var(--color-danger)', zIndex: 3 });
+          if (dir === 'c') o = box(ca, cb, inset, { background: 'color-mix(in srgb, var(--color-danger) 20%, var(--color-surface))', borderLeft: '3px solid var(--color-danger)', borderRadius: 6, zIndex: 3, display: 'flex', alignItems: 'flex-end', justifyContent: 'flex-end', padding: '0 6px 2px' });
+          if (o) els.push(E(o, dir === 'c' && y(cb) - y(ca) >= 11 ? '−' + fd(conflict) : '', Object.assign(mono10('var(--color-danger)'), { fontWeight: 600 })));
+        }
+      }
+      // now line
+      if (d === TODAY) {
+        const w = dir === 'b' ? 2 : 1.5;
+        els.push(E({ position: 'absolute', left: 0, right: 0, top: y(NOW) - w / 2, height: w, background: INK, zIndex: 9 }));
+        els.push(E({ position: 'absolute', left: -4, top: y(NOW) - 4, width: 8, height: 8, borderRadius: '50%', background: INK, zIndex: 9 }));
+      }
+      const st = { position: 'relative', flex: '1 1 0', minWidth: 0, height: 684, borderLeft: '1px solid var(--color-border)' };
+      if (dir === 'a') { st.backgroundImage = 'repeating-linear-gradient(to bottom, var(--color-border) 0 1px, transparent 1px ' + H + 'px)'; if (d === TODAY) st.backgroundColor = 'color-mix(in srgb, var(--color-surface) 70%, transparent)'; }
+      if (dir === 'b') st.backgroundImage = 'repeating-linear-gradient(to bottom, color-mix(in srgb, var(--color-border) 75%, transparent) 0 1px, transparent 1px ' + H + 'px)';
+      if (dir === 'c') { st.backgroundImage = 'repeating-linear-gradient(to bottom, color-mix(in srgb, var(--color-border) 55%, transparent) 0 1px, transparent 1px ' + H + 'px)'; if (d === TODAY) st.backgroundColor = 'color-mix(in srgb, var(--color-surface) 70%, transparent)'; }
+      return { st, els };
+    });
+
+    const gutter = [];
+    if (dir === 'c') for (const [a, b] of [[T0 - 600, 420], [1410, 2000]]) gutter.push({ t: '', st: box(a, b, 0, { background: nightBg }) });
+    for (let h = 7; h <= 24; h++) {
+      const m = h * 60, night = m <= 420 || m >= 1410;
+      gutter.push({ t: ft(m), st: { position: 'absolute', right: 8, top: y(m) - 7, fontFamily: 'var(--font-mono)', fontSize: 10, lineHeight: '14px', color: dir === 'c' && night ? nightTx : 'var(--color-text-subtle)' } });
+    }
+    if (dir !== 'a') gutter.push({ t: ft(NOW).replace('pm', ''), st: { position: 'absolute', right: 4, top: y(NOW) - 8, fontFamily: 'var(--font-mono)', fontSize: 10, lineHeight: '16px', padding: '0 4px', borderRadius: 4, background: INK, color: INV, zIndex: 3 } });
+
+    const DN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const heads = DN.map((dn, i) => {
+      const today = i === TODAY;
+      const st = { flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 6, padding: '0 10px', borderLeft: '1px solid transparent', boxSizing: 'border-box' };
+      let s1 = { fontSize: 12, color: MUTED }, s2 = { fontSize: 17, fontWeight: 600 };
+      if (dir === 'a') { st.alignItems = 'center'; if (today) s2 = Object.assign(s2, { background: INK, color: INV, borderRadius: 6, padding: '0 6px' }); }
+      if (dir === 'b') { st.flexDirection = 'column'; st.justifyContent = 'center'; st.gap = 0; s1 = { fontFamily: 'var(--font-mono)', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: MUTED }; s2 = { fontSize: 18, fontWeight: 600, lineHeight: '22px' }; if (today) { st.background = INK; s1.color = 'color-mix(in srgb, var(--color-text-inverse) 70%, transparent)'; s2.color = INV; } }
+      if (dir === 'c') { st.alignItems = 'center'; st.justifyContent = 'flex-start'; if (today) { st.boxShadow = 'inset 0 -3px 0 var(--color-text)'; s1.color = INK; s1.fontWeight = 600; } }
+      return { dn: dir === 'b' ? dn : dn, dd: String(12 + i), st, s1, s2 };
+    });
+
+    return {
+      theme: dark ? 'dark' : 'light',
+      isA: dir === 'a', isB: dir === 'b', isC: dir === 'c',
+      viewOpts: [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }],
+      noop: () => {},
+      mainStyle: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: dir === 'b' ? 'var(--color-surface)' : 'var(--color-bg)' },
+      headRowStyle: { display: 'flex', height: dir === 'b' ? 48 : 40, flex: 'none', borderBottom: '1px solid var(--color-border)', borderTop: dir === 'a' ? 'none' : '1px solid var(--color-border)' },
+      heads, cols, gutter,
+    };
+  }
+}
+</script>
+</body>
+</html>

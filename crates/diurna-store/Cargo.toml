@@ -1,0 +1,29 @@
+[package]
+name = "diurna-store"
+description = "SQLite schema and queries"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Exposes `Store::conn` so this crate's own tests can seed and inspect tables
+# directly. Enabled for tests by the self dev-dependency below; never enable
+# it in application code.
+test-support = []
+
+[dependencies]
+diurna-core = { path = "../diurna-core" }
+diurna-sdk = { path = "../diurna-sdk" }
+rusqlite.workspace = true
+# `float_roundtrip`: a stored number must read back as exactly the same f64.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# `trace` lets a test count the statements a query runs.
+rusqlite = { workspace = true, features = ["trace"] }
+serde.workspace = true
+tempfile.workspace = true
+diurna-store = { path = ".", features = ["test-support"] }

@@ -1,0 +1,234 @@
+/* Settings screen (2e). Sizes are measured from docs/design/DiurnaApp.dc.html (plugins screen). */
+
+/* Over the calendar, which stays mounted (and keeps its scroll and drafts) underneath. */
+.settings { position: fixed; inset: 0; z-index: 40; display: flex; min-height: 0; background: var(--color-bg); }
+
+/* ---- Nav: 220px, hairline right edge ------------------------------------ */
+.st-nav {
+  width: 220px;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 18px 12px;
+  border-right: var(--border-width) solid var(--color-border);
+  font-size: 14px;
+}
+.st-nav-title { margin: 0; padding: 0 10px 14px; font-size: 15px; font-weight: var(--weight-semibold); }
+.st-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--color-text-muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.st-nav-item:hover { color: var(--color-text); }
+.st-nav-item.is-current { color: var(--color-text); font-weight: var(--weight-semibold); background: var(--color-surface-sunken); }
+.st-back { margin-top: var(--space-4); }
+.st-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-danger); }
+.st-version { margin-top: auto; padding: 0 10px; font-size: 11px; color: var(--color-text-subtle); }
+
+.st-main { flex: 1; min-width: 0; display: flex; background: var(--color-surface); }
+.st-mono { font-family: var(--font-mono); font-size: 11px; }
+.st-muted { color: var(--color-text-muted); }
+.st-subtle { color: var(--color-text-subtle); }
+.st-eyebrow {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: var(--weight-normal);
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.st-head { display: flex; flex-direction: column; gap: 6px; padding: 32px 36px; }
+.st-plugins-main .st-head { padding: 0; }
+.st-title { margin: 0; font-size: 26px; font-weight: var(--weight-semibold); letter-spacing: -0.02em; }
+.st-lead { margin: 0; max-width: 52ch; font-size: 14px; color: var(--color-text-muted); text-wrap: pretty; }
+
+/* ---- General, Keyboard, Data and backup: a scrolling page of rows and blocks ---- */
+.st-page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; padding: 32px 36px; overflow-y: auto; align-items: flex-start; }
+.st-page > * { width: 100%; max-width: 720px; box-sizing: border-box; }
+.st-page .st-head { padding: 0; }
+.st-pref { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; font-size: 14px; }
+.st-pref + .st-pref { border-top: var(--border-width) solid var(--color-border); }
+.st-pref-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.st-keys { display: flex; align-items: center; gap: 8px; flex: none; }
+.st-combo { display: inline-flex; gap: 4px; }
+.st-or { font-size: 12px; color: var(--color-text-subtle); }
+.st-facts-wide { grid-template-columns: 96px 1fr; }
+.st-done { margin: 0; font-size: 12px; color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+/* ---- Plugins: the list and the detail ----------------------------------- */
+.st-plugins { flex: 1; min-width: 0; display: flex; }
+.st-plugins-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 32px 36px;
+  overflow-y: auto;
+}
+.st-lists { display: flex; flex-direction: column; gap: 22px; }
+.st-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.st-item + .st-item { border-top: var(--border-width) solid var(--color-border); }
+.st-builtin { display: flex; flex-direction: column; gap: 10px; }
+.st-row {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.st-row:hover { background: var(--color-surface-sunken); }
+.st-rowline { display: flex; align-items: center; }
+.st-rowline.is-selected { box-shadow: inset 3px 0 0 var(--color-text); }
+.st-rowline > .st-row { flex: 1; min-width: 0; width: auto; }
+.st-switch-cell { flex: none; padding-right: 18px; }
+.st-head-row { display: flex; align-items: flex-start; gap: 16px; }
+.st-head-row .st-head { flex: 1; }
+.st-head-actions { margin-left: auto; display: flex; gap: 8px; flex: none; }
+.st-row-name { display: flex; flex-direction: column; gap: 2px; flex: none; width: 200px; }
+.st-row-title { font-size: 14px; font-weight: var(--weight-semibold); }
+/* One line that gives way to the badge and the switch: cut short with an ellipsis (the full list is in its title). */
+.st-row-provides { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-muted); white-space: nowrap; }
+.st-row-end { flex: none; margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+/* The notice under an unhealthy row: the design's danger alert. */
+.st-notice {
+  margin: 0 18px 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-danger-soft);
+  border: var(--border-width) solid var(--color-danger);
+  border-radius: var(--radius-md);
+}
+.st-notice-warning { background: var(--color-warning-soft); border-color: var(--color-warning); }
+.st-notice-title { margin: 0; font-size: 14px; font-weight: var(--weight-semibold); color: var(--color-danger); }
+.st-notice-warning .st-notice-title { color: var(--color-warning); }
+.st-notice-text { margin: 0; text-wrap: pretty; }
+.st-log {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.st-log-lines, .st-log-full { padding: 0; list-style: none; }
+.st-log-full { max-height: 260px; overflow-y: auto; padding: 10px 12px; background: var(--color-surface-sunken); border-radius: var(--radius-md); }
+.st-notice-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.st-detail {
+  width: 420px;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 32px 28px;
+  overflow-y: auto;
+  background: var(--color-bg);
+  border-left: var(--border-width) solid var(--color-border);
+}
+.st-detail-head { display: flex; flex-direction: column; gap: 4px; }
+.st-detail-title { margin: 0; font-size: 20px; font-weight: var(--weight-semibold); letter-spacing: -0.01em; }
+.st-block { display: flex; flex-direction: column; gap: 10px; }
+.st-detail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.st-detail-actions { display: flex; gap: 8px; }
+.st-install { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.st-install .st-setting { align-self: stretch; }
+.st-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-confirm { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: var(--border-width) solid var(--color-danger); border-radius: var(--radius-md); background: var(--color-danger-soft); }
+.st-unloaded { display: flex; align-items: center; gap: 14px; padding: 12px 18px; }
+.st-unloaded .st-row-name { width: auto; flex: 1; }
+.st-note { margin: 0; font-size: 12px; color: var(--color-text-muted); text-wrap: pretty; }
+.st-facts { margin: 0; display: grid; grid-template-columns: 96px 1fr; gap: 7px 12px; font-size: 13px; }
+.st-facts dt { color: var(--color-text-muted); }
+.st-facts dd { margin: 0; overflow-wrap: anywhere; }
+.st-facts .st-mono { font-size: 12px; }
+.st-block p { margin: 0; overflow-wrap: anywhere; }
+
+/* ---- The generated settings form ---------------------------------------- */
+.st-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.st-setting { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.st-setting.st-wide { grid-column: 1 / -1; }
+.st-label { font-size: 13px; font-weight: var(--weight-medium); }
+.st-flag { align-items: center; font-size: 13px; font-weight: var(--weight-medium); }
+.st-input { display: flex; align-items: center; gap: 8px; }
+.st-input .input, .st-input .textarea { flex: 1; min-width: 0; }
+.st-input-fixed { flex: none; }
+.st-input-fixed .input { flex: none; width: 96px; text-align: right; }
+.st-unit { font-size: 12px; color: var(--color-text-muted); }
+.st-hint { font-size: 12px; color: var(--color-text-muted); }
+.st-error { margin: 0; font-size: 12px; color: var(--color-danger); }
+
+/* Narrow window: the nav becomes a row on top and the detail sits under the list; the screen scrolls. */
+@media (max-width: 760px) {
+  .settings { flex-direction: column; overflow-y: auto; }
+  .st-nav { width: auto; flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 4px; padding: 10px 12px; border-right: 0; border-bottom: var(--border-width) solid var(--color-border); }
+  .st-nav-title { padding: 0 10px 0 0; }
+  .st-nav-item { gap: 8px; }
+  .st-back { margin-top: 0; }
+  .st-version { margin-top: 0; margin-left: auto; padding: 0; }
+  .st-main { flex: none; }
+  .st-plugins { flex-direction: column; }
+  .st-page { overflow: visible; padding: 20px 16px; }
+  .st-pref { flex-wrap: wrap; gap: 8px 16px; padding: 12px 14px; }
+  .st-plugins-main { overflow: visible; padding: 20px 16px; }
+  .st-head { padding: 20px 16px; }
+  .st-row { flex-wrap: wrap; gap: 6px 14px; padding: 12px 14px; }
+  .st-row-name { width: auto; flex: 1 1 160px; }
+  .st-notice { margin: 0 14px 14px; }
+  .st-detail { width: auto; border-left: 0; border-top: var(--border-width) solid var(--color-border); padding: 20px 16px; overflow: visible; }
+  .st-form { grid-template-columns: 1fr; }
+}
+.st-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.st-reset { padding-inline: 0; min-height: 1.5rem; text-decoration: underline; }
+.st-warnings { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); }
+.st-warning--conflict { color: var(--color-danger); }
+.st-warning--warn { color: var(--color-warning); }
+.st-warning--info { color: var(--color-text-muted); }
+.st-warning[data-stale="true"] { opacity: 0.65; font-style: italic; }
+
+/* The editor of a plugin collection: entries by title, with an inline form. */
+.ce-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.ce-item { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 4px 6px; }
+.ce-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ce-title { flex: 1; min-width: 0; text-align: start; padding: 4px 2px; border: 0; background: transparent; color: var(--color-text); font: inherit; font-size: 13px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-title:hover { text-decoration: underline; }
+.ce-actions { display: inline-flex; gap: 2px; flex-shrink: 0; }
+.ce-add { display: flex; align-items: center; gap: 8px; }
+.ef { display: flex; flex-direction: column; gap: 10px; padding: 8px 2px 4px; }
+.ef-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ef-label { font-size: 12px; font-weight: var(--weight-medium); color: var(--color-text-muted); }
+.ef-actions { display: flex; gap: 6px; }

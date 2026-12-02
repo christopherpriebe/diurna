@@ -1,0 +1,673 @@
+{
+  "description": "Shared cases for diurna_core::tasks::fill. Run by crates/diurna-core/tests/tasks_fill.rs; the TypeScript demo fill runs the same file. Dates are ISO; today is the same in every case. Assignments and unplaced are in unit order (due, priority, position, id).",
+  "today": "2026-10-20",
+  "cases": [
+    {
+      "name": "empty",
+      "note": "Nothing in, nothing out.",
+      "units": [],
+      "targets": [],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "no_units",
+      "note": "Blocks with no work.",
+      "units": [],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 90, "capacity_min": 90}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "order_by_due",
+      "note": "Earliest due date first; no due date last.",
+      "units": [
+        {"id": "none", "estimate_min": 30, "due": null, "priority": "high", "position": 0},
+        {"id": "d22", "estimate_min": 30, "due": "2026-10-22", "priority": "normal", "position": 1},
+        {"id": "d21", "estimate_min": 30, "due": "2026-10-21", "priority": "low", "position": 2}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b2", "date": "2026-10-20", "start_min": 600, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b3", "date": "2026-10-20", "start_min": 660, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "d21", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "d22", "item_id": "b2", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "none", "item_id": "b3", "date": "2026-10-20", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "order_by_priority_then_position",
+      "note": "Same due date: high first, then lower position.",
+      "units": [
+        {"id": "low", "estimate_min": 30, "due": "2026-10-22", "priority": "low", "position": 0},
+        {"id": "normal_b", "estimate_min": 30, "due": "2026-10-22", "priority": "normal", "position": 7},
+        {"id": "normal_a", "estimate_min": 30, "due": "2026-10-22", "priority": "normal", "position": 3},
+        {"id": "high", "estimate_min": 30, "due": "2026-10-22", "priority": "high", "position": 9}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b2", "date": "2026-10-20", "start_min": 600, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b3", "date": "2026-10-20", "start_min": 660, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b4", "date": "2026-10-20", "start_min": 720, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "high", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "normal_a", "item_id": "b2", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "normal_b", "item_id": "b3", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "low", "item_id": "b4", "date": "2026-10-20", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "order_ties_break_on_id",
+      "note": "Equal in everything but id: id order.",
+      "units": [
+        {"id": "b", "estimate_min": 30, "due": null, "priority": "normal", "position": 1},
+        {"id": "a", "estimate_min": 30, "due": null, "priority": "normal", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b2", "date": "2026-10-20", "start_min": 600, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "b", "item_id": "b2", "date": "2026-10-20", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "first_fit_lowers_capacity",
+      "note": "Units pile into the first block until it is full, then the next.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": null, "priority": "normal", "position": 0},
+        {"id": "b", "estimate_min": 30, "due": null, "priority": "normal", "position": 1},
+        {"id": "c", "estimate_min": 30, "due": null, "priority": "normal", "position": 2}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "b", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "c", "item_id": "b2", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "never_split",
+      "note": "A unit larger than the capacity left is not cut; a smaller one later may use the gap.",
+      "units": [
+        {"id": "big", "estimate_min": 50, "due": null, "priority": "high", "position": 0},
+        {"id": "small", "estimate_min": 20, "due": null, "priority": "normal", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 40}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "small", "item_id": "b1", "date": "2026-10-20", "minutes": 20, "late": false}
+        ],
+        "unplaced": [
+          {"unit_id": "big", "reason": "no_space"}
+        ]
+      }
+    },
+    {
+      "name": "capacity_already_used",
+      "note": "capacity_min can be below remaining_min when work is linked already.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 90, "capacity_min": 20},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 90, "capacity_min": 90}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b2", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "exact_fit",
+      "note": "A unit equal to the capacity fits.",
+      "units": [
+        {"id": "a", "estimate_min": 60, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b1", "date": "2026-10-20", "minutes": 60, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "targets_sorted_by_date_then_start",
+      "note": "Targets may arrive in any order.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "later_day", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "same_day_late", "date": "2026-10-20", "start_min": 720, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "first", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "first", "date": "2026-10-20", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "due_limits_blocks",
+      "note": "On time means on or before the due date.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-10-20", "priority": "normal", "position": 0},
+        {"id": "b", "estimate_min": 30, "due": "2026-10-21", "priority": "normal", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "b", "item_id": "b2", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "on_time_before_late",
+      "note": "The late unit comes first in order but pass 1 gives the only block to the on-time unit.",
+      "units": [
+        {"id": "late", "estimate_min": 30, "due": "2026-10-20", "priority": "high", "position": 0},
+        {"id": "ontime", "estimate_min": 30, "due": "2026-10-22", "priority": "normal", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-21", "start_min": 540, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "ontime", "item_id": "b1", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": [
+          {"unit_id": "late", "reason": "no_space_before_due"}
+        ]
+      }
+    },
+    {
+      "name": "late_after_due",
+      "note": "With room for both, the unit that missed its due date goes after it, flagged late.",
+      "units": [
+        {"id": "late", "estimate_min": 30, "due": "2026-10-20", "priority": "high", "position": 0},
+        {"id": "ontime", "estimate_min": 30, "due": "2026-10-22", "priority": "normal", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-21", "start_min": 540, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b2", "date": "2026-10-23", "start_min": 540, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "late", "item_id": "b2", "date": "2026-10-23", "minutes": 30, "late": true},
+          {"unit_id": "ontime", "item_id": "b1", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "late_takes_first_block_with_room",
+      "note": "Pass 2 skips blocks without room.",
+      "units": [
+        {"id": "late", "estimate_min": 30, "due": "2026-10-20", "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-21", "start_min": 540, "remaining_min": 20, "capacity_min": 20},
+        {"item_id": "b2", "date": "2026-10-22", "start_min": 540, "remaining_min": 90, "capacity_min": 90},
+        {"item_id": "b3", "date": "2026-10-23", "start_min": 540, "remaining_min": 90, "capacity_min": 90}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "late", "item_id": "b2", "date": "2026-10-22", "minutes": 30, "late": true}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "overdue_counts_as_today",
+      "note": "Overdue ties with due today, and goes ahead of due tomorrow; it is flagged late.",
+      "units": [
+        {"id": "tomorrow", "estimate_min": 30, "due": "2026-10-21", "priority": "high", "position": 0},
+        {"id": "overdue", "estimate_min": 30, "due": "2026-10-10", "priority": "low", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "overdue", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": true},
+          {"unit_id": "tomorrow", "item_id": "b2", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "overdue_loses_to_today_by_priority",
+      "note": "Overdue is due today for ordering, so priority breaks the tie.",
+      "units": [
+        {"id": "overdue", "estimate_min": 30, "due": "2026-10-10", "priority": "low", "position": 0},
+        {"id": "today", "estimate_min": 30, "due": "2026-10-20", "priority": "normal", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 30},
+        {"item_id": "b2", "date": "2026-10-20", "start_min": 600, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "today", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false},
+          {"unit_id": "overdue", "item_id": "b2", "date": "2026-10-20", "minutes": 30, "late": true}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "skip_moves_on",
+      "note": "A skipped block is passed over for that unit only.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": null, "priority": "normal", "position": 0},
+        {"id": "b", "estimate_min": 30, "due": null, "priority": "normal", "position": 1}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [
+        {"unit_id": "a", "item_id": "b1", "date": "2026-10-20"}
+      ],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b2", "date": "2026-10-21", "minutes": 30, "late": false},
+          {"unit_id": "b", "item_id": "b1", "date": "2026-10-20", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "skip_is_per_date",
+      "note": "A skip for another date of the same item does not apply (a series has one item id).",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [
+        {"unit_id": "a", "item_id": "b1", "date": "2026-10-20"}
+      ],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b1", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "skip_applies_to_late_pass",
+      "note": "A declined block is not offered as a late block either.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-10-20", "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-22", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [
+        {"unit_id": "a", "item_id": "b1", "date": "2026-10-21"}
+      ],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b2", "date": "2026-10-22", "minutes": 30, "late": true}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "skip_everything",
+      "note": "Skipped from every block: no space before the due date.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-10-21", "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-22", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [
+        {"unit_id": "a", "item_id": "b1", "date": "2026-10-20"},
+        {"unit_id": "a", "item_id": "b2", "date": "2026-10-22"}
+      ],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "a", "reason": "no_space_before_due"}
+        ]
+      }
+    },
+    {
+      "name": "too_big",
+      "note": "Estimate above every block's full length.",
+      "units": [
+        {"id": "big", "estimate_min": 61, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "big", "reason": "too_big"}
+        ]
+      }
+    },
+    {
+      "name": "too_big_is_about_remaining_not_capacity",
+      "note": "A unit that fits a block's length but not its free capacity is not too big.",
+      "units": [
+        {"id": "a", "estimate_min": 60, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 90, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "a", "reason": "no_space"}
+        ]
+      }
+    },
+    {
+      "name": "too_big_for_block_in_progress",
+      "note": "remaining_min of a block in progress is what is left of it.",
+      "units": [
+        {"id": "a", "estimate_min": 45, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "a", "reason": "too_big"}
+        ]
+      }
+    },
+    {
+      "name": "no_targets",
+      "note": "With no blocks nothing is too big: the due date decides between no_space_before_due and no_space.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-10-21", "priority": "normal", "position": 0},
+        {"id": "b", "estimate_min": 30, "due": null, "priority": "normal", "position": 1}
+      ],
+      "targets": [],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "a", "reason": "no_space_before_due"},
+          {"unit_id": "b", "reason": "no_space"}
+        ]
+      }
+    },
+    {
+      "name": "too_big_wins_over_no_space_before_due",
+      "note": "Too big is checked first, even with a due date in the horizon.",
+      "units": [
+        {"id": "big", "estimate_min": 100, "due": "2026-10-21", "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "big", "reason": "too_big"}
+        ]
+      }
+    },
+    {
+      "name": "overdue_full_today_goes_later_late",
+      "note": "Overdue, today's block is full: pass 2 takes the first later block with room, flagged late.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-10-10", "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 0},
+        {"item_id": "b2", "date": "2026-10-22", "start_min": 540, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b2", "date": "2026-10-22", "minutes": 30, "late": true}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "target_tie_breaks_on_item_id",
+      "note": "Same date and start: the lower item id comes first, whatever the input order.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "a", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "a", "date": "2026-10-20", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "late_units_compete_in_pass_2",
+      "note": "Two late units share a block in order of due, priority, position; the last one finds no room.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-10-21", "priority": "low", "position": 0},
+        {"id": "b", "estimate_min": 30, "due": "2026-10-21", "priority": "high", "position": 1},
+        {"id": "c", "estimate_min": 30, "due": "2026-10-22", "priority": "high", "position": 2}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-23", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "b", "item_id": "b1", "date": "2026-10-23", "minutes": 30, "late": true},
+          {"unit_id": "a", "item_id": "b1", "date": "2026-10-23", "minutes": 30, "late": true}
+        ],
+        "unplaced": [
+          {"unit_id": "c", "reason": "no_space_before_due"}
+        ]
+      }
+    },
+    {
+      "name": "due_after_horizon_is_on_time",
+      "note": "A due date beyond the horizon puts no limit on the day; the placement is not late.",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-11-09", "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "a", "item_id": "b1", "date": "2026-10-21", "minutes": 30, "late": false}
+        ],
+        "unplaced": []
+      }
+    },
+    {
+      "name": "no_space_before_due",
+      "note": "Fits a block in principle; the room is gone and the due date is in the horizon.",
+      "units": [
+        {"id": "f1", "estimate_min": 60, "due": "2026-10-21", "priority": "normal", "position": 0},
+        {"id": "f2", "estimate_min": 60, "due": "2026-10-21", "priority": "normal", "position": 1},
+        {"id": "near", "estimate_min": 30, "due": "2026-10-21", "priority": "normal", "position": 2}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "f1", "item_id": "b1", "date": "2026-10-20", "minutes": 60, "late": false},
+          {"unit_id": "f2", "item_id": "b2", "date": "2026-10-21", "minutes": 60, "late": false}
+        ],
+        "unplaced": [
+          {"unit_id": "near", "reason": "no_space_before_due"}
+        ]
+      }
+    },
+    {
+      "name": "horizon_edge",
+      "note": "Due today+14 is within the horizon; one day later is not.",
+      "units": [
+        {"id": "f1", "estimate_min": 60, "due": "2026-10-21", "priority": "high", "position": 0},
+        {"id": "f2", "estimate_min": 60, "due": "2026-10-21", "priority": "high", "position": 1},
+        {"id": "in", "estimate_min": 30, "due": "2026-11-03", "priority": "normal", "position": 2},
+        {"id": "out", "estimate_min": 30, "due": "2026-11-04", "priority": "normal", "position": 3}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "f1", "item_id": "b1", "date": "2026-10-20", "minutes": 60, "late": false},
+          {"unit_id": "f2", "item_id": "b2", "date": "2026-10-21", "minutes": 60, "late": false}
+        ],
+        "unplaced": [
+          {"unit_id": "in", "reason": "no_space_before_due"},
+          {"unit_id": "out", "reason": "no_space"}
+        ]
+      }
+    },
+    {
+      "name": "no_space_without_due",
+      "note": "No due date and no room: no_space.",
+      "units": [
+        {"id": "f1", "estimate_min": 60, "due": null, "priority": "normal", "position": 0},
+        {"id": "f2", "estimate_min": 60, "due": null, "priority": "normal", "position": 1},
+        {"id": "rest", "estimate_min": 30, "due": null, "priority": "normal", "position": 2}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "b2", "date": "2026-10-21", "start_min": 540, "remaining_min": 60, "capacity_min": 60}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "f1", "item_id": "b1", "date": "2026-10-20", "minutes": 60, "late": false},
+          {"unit_id": "f2", "item_id": "b2", "date": "2026-10-21", "minutes": 60, "late": false}
+        ],
+        "unplaced": [
+          {"unit_id": "rest", "reason": "no_space"}
+        ]
+      }
+    },
+    {
+      "name": "overdue_with_no_room",
+      "note": "Overdue and no room anywhere: no_space_before_due (overdue is within the horizon).",
+      "units": [
+        {"id": "a", "estimate_min": 30, "due": "2026-10-10", "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 30, "capacity_min": 0}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "a", "reason": "no_space_before_due"}
+        ]
+      }
+    },
+    {
+      "name": "mixed_day",
+      "note": "A fuller day: all rules together.",
+      "units": [
+        {"id": "report", "estimate_min": 60, "due": "2026-10-21", "priority": "high", "position": 0},
+        {"id": "email", "estimate_min": 15, "due": null, "priority": "low", "position": 1},
+        {"id": "taxes", "estimate_min": 45, "due": "2026-10-15", "priority": "normal", "position": 2},
+        {"id": "plan", "estimate_min": 90, "due": "2026-10-22", "priority": "normal", "position": 3},
+        {"id": "epic", "estimate_min": 200, "due": null, "priority": "normal", "position": 4}
+      ],
+      "targets": [
+        {"item_id": "am", "date": "2026-10-20", "start_min": 540, "remaining_min": 90, "capacity_min": 90},
+        {"item_id": "pm", "date": "2026-10-20", "start_min": 780, "remaining_min": 60, "capacity_min": 60},
+        {"item_id": "thu", "date": "2026-10-22", "start_min": 540, "remaining_min": 90, "capacity_min": 90}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [
+          {"unit_id": "taxes", "item_id": "am", "date": "2026-10-20", "minutes": 45, "late": true},
+          {"unit_id": "report", "item_id": "pm", "date": "2026-10-20", "minutes": 60, "late": false},
+          {"unit_id": "plan", "item_id": "thu", "date": "2026-10-22", "minutes": 90, "late": false},
+          {"unit_id": "email", "item_id": "am", "date": "2026-10-20", "minutes": 15, "late": false}
+        ],
+        "unplaced": [
+          {"unit_id": "epic", "reason": "too_big"}
+        ]
+      }
+    }
+  ]
+}

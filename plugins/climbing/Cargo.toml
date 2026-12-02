@@ -1,0 +1,19 @@
+[package]
+name = "diurna-climbing-plugin"
+description = "Climbing plugin for Diurna: log boulders and routes per session, see the hardest send and a grade pyramid, and get rest and rotation warnings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib: the WASM component (wasm32-wasip2). rlib: native unit tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+diurna-sdk = { path = "../../crates/diurna-sdk" }
+
+[dev-dependencies]
+diurna-wasm-build = { path = "../../crates/diurna-wasm-build" }
+# Runs the host's output validation over the plugin's own output.
+diurna-host = { path = "../../crates/diurna-host" }

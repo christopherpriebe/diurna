@@ -1,0 +1,423 @@
+/* Week grid, Ink direction. Geometry and styles are taken from renderVals() in
+   docs/design/DiurnaWeek.dc.html; colours only through tokens. Item positions
+   are set inline by the component (they depend on the data). */
+
+.wk { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+
+/* ---- Day headers: 48px, hairline above (from .main) and below ------------- */
+.wk-head-row {
+  height: 48px;
+  flex: none;
+  display: flex;
+  border-bottom: var(--border-width) solid var(--color-border);
+  /* Reserve the same scrollbar gutter as .wk-scroll so columns line up with headers. */
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+}
+.wk-gutter-head { width: 52px; flex: none; }
+.wk-head {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 10px;
+  border-left: var(--border-width) solid transparent;
+  /* Headers are buttons: drop the button chrome and keep the type. */
+  margin: 0;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+.wk-head:hover { background: var(--color-surface-sunken); }
+.wk-head:focus-visible { outline-offset: -2px; }
+/* Today is filled with the accent colour, so the ring turns inverse to stay visible. */
+.wk-head--today:focus-visible { outline-color: var(--color-text-inverse); }
+.wk-dow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.wk-dom { font-size: 18px; font-weight: var(--weight-semibold); line-height: 22px; }
+.wk-head--today, .wk-head--today:hover { background: var(--color-text); }
+/* The selected day: a 2px ink underline, as in the prototype (inverse on today's ink fill). */
+.wk-head--selected { box-shadow: inset 0 -2px 0 var(--color-text); }
+.wk-head--today.wk-head--selected { box-shadow: inset 0 -2px 0 var(--color-text-inverse); }
+.wk-head--today .wk-dow { color: color-mix(in srgb, var(--color-text-inverse) 70%, transparent); }
+.wk-head--today .wk-dom { color: var(--color-text-inverse); }
+
+/* ---- Scrolling body: 19 hours at 36px = 684px ----------------------------- */
+.wk-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  position: relative;
+  scrollbar-gutter: stable;
+}
+.wk-body { display: flex; height: var(--wk-height); position: relative; }
+
+.wk-gutter { width: 52px; flex: none; position: relative; height: var(--wk-height); }
+.wk-hour {
+  position: absolute;
+  right: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--color-text-subtle);
+}
+.wk-now-label {
+  position: absolute;
+  right: 4px;
+  z-index: 3;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 16px;
+  background: var(--color-text);
+  color: var(--color-text-inverse);
+}
+
+.wk-col {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--wk-height);
+  border-left: var(--border-width) solid var(--color-border);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-border) 75%, transparent) 0 1px,
+    transparent 1px var(--wk-hour)
+  );
+}
+
+/* ---- Sleep: one continuous tinted band per night -------------------------- */
+/* Design 1b: a 7% ink tint with a ruled bedtime (top) and wake line (bottom) where they fall in the column; the logged night is a darker fill over it. */
+.wk-sleep, .wk-sleep-logged { position: absolute; left: 0; right: 0; box-sizing: border-box; z-index: 0; }
+.wk-sleep {
+  margin: 0;
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  font: inherit;
+  text-align: right;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--color-text) 7%, transparent);
+  cursor: pointer;
+}
+.wk-sleep--bed { border-top: 1px solid var(--color-text); }
+.wk-sleep--wake { border-bottom: 1px solid var(--color-text); }
+/* A standing proposal is drawn like the plan it will become; selecting it opens its proposal card. */
+.wk-sleep:hover { background: color-mix(in srgb, var(--color-text) 10%, transparent); }
+.wk-sleep:focus-visible { outline-offset: -2px; }
+.wk-sleep--selected { box-shadow: inset 0 0 0 2px var(--color-text); }
+.wk-sleep-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 13px;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+}
+.wk-sleep-logged {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--color-text) 13%, transparent);
+  pointer-events: none;
+}
+/* A logged night is ruled at what happened, not at the plan. */
+.wk-sleep-logged--bed { border-top: 1px solid var(--color-text); }
+.wk-sleep-logged--wake { border-bottom: 1px solid var(--color-text); }
+/* Only the bedtime is in this column: the label sits by its rule, at the top. */
+.wk-sleep-logged--bed:not(.wk-sleep-logged--wake) { justify-content: flex-start; }
+
+/* ---- Overhead: diagonal hatch above and below the item --------------------- */
+/* The attachments from the plugins' occupancy, in the item's lane, under the paper base. A stale attachment (its extension failed, so it comes from the cache) is dashed and faded. */
+.wk-ovh {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, var(--color-border-strong) 0 1px, transparent 1px 5px);
+  cursor: pointer;
+}
+.wk-ovh--stale { opacity: 0.55; outline: 1px dashed var(--color-border-strong); outline-offset: -1px; }
+/* Above the conflict hatch (3) so the text stays readable; only the text has a paper background. */
+.wk-ovh-label {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  pointer-events: none;
+  overflow: hidden;
+}
+.wk-ovh-label > span {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+/* ---- Conflicts: danger hatch exactly over the minutes that cut into sleep -- */
+.wk-conflict {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, var(--color-danger) 0 1.5px, transparent 1.5px 5px);
+  opacity: 0.85;
+}
+.wk-item--conflict, .wk-item--conflict.wk-item--missed { border-color: var(--color-danger); }
+.wk-sub--danger { color: var(--color-danger); }
+.wk-item--inverted .wk-sub--danger { color: var(--color-text-inverse); }
+
+/* ---- Items ---------------------------------------------------------------- */
+/* Layers inside the grid (all z-index values of the week view live here):
+   sleep band and logged night (0), overhead hatch (1),
+   paper base (2), ink fill of the actual (3), conflict hatch (3, after the fill) and the now label in the gutter (3),
+   outline + text (4), selected ring (5), quick-add preview (6), the focused ghost (8), now line (9).
+   The edge markers sit in strips outside the scroll area and need no layer.
+   Overlays above the grid are in app.css (drawer, scrim), detail.css (sheet) and search.css (palette, toast). */
+.wk-base, .wk-fill, .wk-item { position: absolute; box-sizing: border-box; border-radius: 8px; }
+.wk-base { z-index: 2; background: var(--color-surface); }
+.wk-fill { z-index: 3; background: var(--color-text); pointer-events: none; }
+/* A timer is still running: the fill is striped (prototype `.act.running`) and grows with the clock. */
+.wk-fill--running,
+.wk-item--actual-only.wk-item--running {
+  background: repeating-linear-gradient(
+    180deg,
+    var(--color-text) 0 5px,
+    color-mix(in srgb, var(--color-text) 72%, var(--color-surface)) 5px 10px
+  );
+}
+
+.wk-item {
+  z-index: 4;
+  margin: 0;
+  padding: var(--wk-pad-top, 4px) 7px 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  text-align: left;
+  font: inherit;
+  color: var(--color-text);
+  background: transparent;
+  border: 1.5px solid var(--color-text);
+}
+.wk-item--short { flex-direction: row; align-items: center; gap: 6px; padding: 0 7px; }
+/* One row at a computed offset, clear of the edge of the ink fill. */
+.wk-item--compact { flex-direction: row; align-items: flex-start; gap: 6px; padding: var(--wk-pad-top, 4px) 7px 0; }
+.wk-item:focus-visible { outline-offset: 1px; }
+
+/* Actual with no plan inside the window: the solid box carries the label itself. */
+.wk-item--actual-only { background: var(--color-text); }
+
+.wk-title {
+  font-size: 12px;
+  font-weight: var(--weight-semibold);
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wk-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-muted);
+}
+/* A task block's second line with its todo figures (`2/5 +2`): one clipped row, so a figure that does not fit
+   after the time wraps out of sight instead of being cut in the middle. */
+.wk-sub--tally { display: flex; flex-wrap: wrap; height: 14px; text-overflow: clip; }
+.wk-sub-text { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* The figures follow the time after a " · ", as the live segment does, and stay muted when the time turns danger red. */
+.wk-tally { flex: none; color: var(--color-text-muted); }
+.wk-tally::before { content: "\00a0·\00a0"; }
+.wk-item--inverted .wk-tally { color: color-mix(in srgb, var(--color-text-inverse) 75%, transparent); }
+.wk-item--inverted .wk-title { color: var(--color-text-inverse); }
+.wk-item--inverted .wk-sub { color: color-mix(in srgb, var(--color-text-inverse) 75%, transparent); }
+
+/* A plan that ended with nothing logged reads quieter (prototype's "past"). */
+.wk-item--missed { border-color: var(--color-border-strong); }
+.wk-item--missed .wk-title { color: var(--color-text-muted); }
+
+/* Items cut off by the window are square on the cut edge. */
+.wk-cut-top { border-top-left-radius: 0; border-top-right-radius: 0; }
+.wk-cut-bottom { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+/* ---- Now line: 2px ink with an 8px dot ------------------------------------ */
+.wk-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 9;
+  pointer-events: none;
+  background: var(--color-text);
+}
+.wk-now::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-text);
+}
+
+/* ---- Load error: non-blocking strip above the grid ------------------------ */
+.wk-error {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+.wk-error-msg { flex: 1; min-width: 0; }
+
+/* ---- Quick-add preview ----------------------------------------------------- */
+/* Dashed = proposal. Above the item buttons (4) and the selected ring (5), below the now line (9); never takes the pointer. */
+.wk-preview {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  z-index: 6;
+  box-sizing: border-box;
+  padding: 4px 7px 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  border: 1.5px dashed var(--color-text);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-surface) 85%, transparent);
+}
+.wk-preview--short { flex-direction: row; align-items: center; gap: 6px; padding: 0 7px; }
+
+/* ---- Ghost proposals: dashed means proposal, not yet a plan --------------- */
+/* Same box and lane as an item, dashed outline, translucent paper; the card of the focused one is open beside it. */
+.wk-ghost {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--wk-pad-top, 4px) 7px 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  text-align: left;
+  font: inherit;
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 70%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--color-text) 50%, transparent);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.wk-ghost:hover { border-color: var(--color-text); }
+.wk-ghost--short { flex-direction: row; align-items: center; gap: 6px; padding: 0 7px; }
+.wk-ghost--compact { flex-direction: row; align-items: flex-start; gap: 6px; padding: var(--wk-pad-top, 4px) 7px 0; }
+.wk-ghost:focus-visible { outline-offset: 1px; }
+/* The ghost whose card is open: ink outline and the focus ring. */
+.wk-ghost--focus {
+  z-index: 8;
+  color: var(--color-text);
+  border-color: var(--color-text);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+/* Stale: the plugin failed since; fainter and its note is in the danger colour. */
+.wk-ghost--stale { opacity: 0.7; border-color: var(--color-text-subtle); }
+.wk-ghost--stale.wk-ghost--focus { border-color: var(--color-text); }
+/* Its overhead is a suggestion too. */
+.wk-ovh--ghost { opacity: 0.7; }
+
+/* The occurrence open in the detail panel: a heavier outline, same box. */
+.wk-item--selected {
+  z-index: 5;
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 3.5px var(--color-text);
+}
+
+/* ---- Edge markers: items outside the visible hours ------------------------ */
+/* A strip above / below the scroll area, so a marker never covers a box. Slots line up with the columns. */
+.wk-edge-row {
+  height: 20px;
+  flex: none;
+  display: flex;
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+}
+.wk-edge-row--earlier { border-bottom: var(--border-width) solid var(--color-border); }
+.wk-edge-row--later { border-top: var(--border-width) solid var(--color-border); }
+.wk-edge-slot {
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-left: var(--border-width) solid transparent;
+}
+.wk-edge {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 16px;
+  margin: 0;
+  padding: 0 7px;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.wk-edge:hover { background: var(--color-surface-sunken); color: var(--color-text); }
+.wk-edge:focus-visible { outline-offset: -2px; }
+
+/* A day a plugin warns about: a small dot in the header, toned by the worst severity. */
+.wk-head { position: relative; }
+.wk-warn { position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: var(--radius-full); background: var(--color-text-muted); }
+.wk-warn--conflict { background: var(--color-danger); }
+.wk-warn--warn { background: var(--color-warning); }
+.wk-warn[data-stale="true"] { opacity: 0.55; }

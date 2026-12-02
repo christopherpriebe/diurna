@@ -1,0 +1,263 @@
+/* Todo lists: the sidebar's sections and the panel's "Todos for this block". Each is a nested list: a todo's children are a list inside its item. */
+
+.todo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.todo-list > li { margin: 0; }
+
+.todo { display: flex; flex-direction: column; gap: 2px; }
+.todo-main { position: relative; display: flex; align-items: flex-start; gap: var(--space-2); }
+
+/* The children of a todo: one step in per level; below the sixth level they stay put and the row shows its level instead. */
+.todo-group {
+  margin: var(--space-2) 0 0 14px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.todo-group-flat { margin-left: 0; }
+.todo-group > li { margin: 0; }
+/*
+ * ▸ / ▾ hangs in the margin to the left of the row, so checkboxes stay lined up with "Add a todo". It is a button for the mouse
+ * and for screen readers (not in the tab order: ←/→ on the checkbox do the same). It comes before the level badge of deep
+ * rows, so the two never overlap.
+ */
+.todo-twisty {
+  flex: none;
+  width: 14px;
+  margin: 0 -2px 0 -14px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: calc(var(--text-sm) * var(--leading-snug));
+  text-align: center;
+  color: var(--color-text-muted);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+}
+span.todo-twisty-none { cursor: default; }
+.todo-depth {
+  flex: none;
+  min-width: 14px;
+  margin-top: 1px;
+  padding: 0 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+/* The chips under a todo, on one wrapping line: due date, priority, estimate (or guess and parts), subtasks done. Plain muted text; only the semantic tones have colour. */
+.todo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  padding-left: 26px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.todo-chip { white-space: nowrap; }
+.todo-chip-danger { color: var(--color-danger); }
+.todo-chip-priority { font-weight: var(--weight-semibold); color: var(--color-text); }
+.todo-chip-low { font-weight: var(--weight-normal); }
+.todo-chip-inherited { color: var(--color-text-subtle); font-weight: var(--weight-normal); }
+.todo-chip-inherited.todo-chip-danger { color: var(--color-danger); opacity: 0.75; }
+.todo-chip-warn { color: var(--color-warning); }
+/* "Split…" sits beside the "Too long" warning, quiet like the other text buttons of a row. */
+.todo-chips .todo-split { color: var(--color-text-muted); white-space: nowrap; }
+.todo-chip-count { font-family: var(--font-mono); font-size: 11px; }
+.todo .choice { flex: 1; min-width: 0; font-size: var(--text-sm); line-height: var(--leading-snug); }
+.todo .choice-label { overflow-wrap: anywhere; }
+.todo-done .choice-label { color: var(--color-text-subtle); text-decoration: line-through; }
+.todo-meta { padding-left: 26px; font-size: 12px; color: var(--color-text-muted); }
+
+/* A text-only button inside a line of text ("Move to inbox", "Clear", "Remove", the block to jump to). */
+.linkbtn {
+  padding: 0;
+  font: inherit;
+  color: var(--color-text);
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--color-border-strong);
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+.linkbtn:hover { text-decoration-color: currentColor; }
+.sb-head .linkbtn { font-family: var(--font-mono); font-size: 10.5px; color: var(--color-text-muted); }
+/* The scheduled sub-line ("Essay draft, Wed 2pm") reads as muted text; the underline shows on hover and focus. */
+.todo-meta .linkbtn { font-size: 12px; color: var(--color-text-muted); text-decoration: none; }
+.todo-meta .linkbtn:hover, .todo-meta .linkbtn:focus-visible { text-decoration: underline; text-decoration-color: currentColor; }
+/* "Move to inbox" is an action: its own line, with a faint underline that firms up on hover and focus. */
+.todo-meta .linkbtn-block { display: block; text-decoration: underline; text-decoration-color: var(--color-border-strong); }
+.todo-meta .linkbtn-block:hover, .todo-meta .linkbtn-block:focus-visible { text-decoration-color: currentColor; }
+.todo-main .linkbtn { flex: none; font-size: 12px; color: var(--color-text-muted); }
+
+/*
+ * Edit, outdent, indent, delete and + subtask: quiet until the row itself (not its children) is hovered or one of them has
+ * focus. Edit, delete and + subtask are always in the tab order; outdent and indent (⇤ ⇥) are not, like the twisty, since
+ * Alt+←/→ do the same from any control of the row (a click still focuses them, so the bar stays). They sit over the end of
+ * the text, on the page colour, so the text keeps its width in the 248px sidebar; with focus on the checkbox they stay away,
+ * so they do not cover the text being read or ticked. Without hover (touch) they stay visible, in the flow.
+ *
+ * In a narrow row (the sidebar) the bar is capped to the right part of the row and wraps ("+ subtask" goes to a second
+ * line), so the start of the text stays readable and a short label is not hidden whole.
+ */
+.todo-main { container-type: inline-size; }
+.todo-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  padding-left: var(--space-2);
+  background: var(--color-bg);
+  box-shadow: -8px 0 6px var(--color-bg);
+  /* Hidden as a whole (its background would cover the text), and not in the way of a click on the text. */
+  opacity: 0;
+  pointer-events: none;
+}
+@container (max-width: 300px) {
+  .todo-tools { max-width: 96px; }
+}
+.todo-main:hover .todo-tools, .todo-tools:focus-within { opacity: 1; pointer-events: auto; }
+.todo-main .todo-tool { text-decoration: none; }
+.todo-main .todo-tool:hover, .todo-main .todo-tool:focus-visible { color: var(--color-text); }
+@media (hover: none) {
+  .todo-tools { position: static; box-shadow: none; flex: none; flex-wrap: nowrap; max-width: none; opacity: 1; pointer-events: auto; }
+}
+
+/* Editing a todo in place (and typing a new subtask): where the checkbox and its text were. */
+.task-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.todo-new { list-style: none; }
+.todo-new .task-editor { margin-top: 2px; }
+.te-text {
+  width: 100%;
+  padding: 0 0 2px;
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--color-border-strong);
+  border-radius: 0;
+}
+.te-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.te-label { flex: none; width: 52px; font-size: 12px; color: var(--color-text-muted); }
+.te-due, .te-estimate {
+  flex: 1;
+  min-width: 0;
+  padding: 2px var(--space-2);
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.te-row-priority { flex-direction: column; align-items: stretch; gap: 2px; }
+.te-priority { padding: 2px; }
+.te-priority button { flex: 1; justify-content: center; min-height: 1.5rem; padding: 0 4px; font-size: 11px; letter-spacing: 0; }
+.te-clear { flex: none; font-size: 12px; color: var(--color-text-muted); }
+.te-error { margin: 0; font-size: 12px; color: var(--color-danger); }
+.te-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+
+/* "Add a todo": reads as plain subtle text in the sidebar; keyboard focus uses the base outline. */
+.todo-add-input {
+  width: 100%;
+  padding: 2px 0 2px 26px;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+.todo-add-input::placeholder { color: var(--color-text-subtle); }
+.todo-add-hint { display: block; padding-left: 26px; font-size: var(--text-xs); color: var(--color-text-muted); }
+/* The panel's hint keeps `.dp-hint`'s size and spacing; its colour is muted, not subtle, for contrast (docs/design-notes.md). */
+.dp-hint.todo-add-hint-muted { color: var(--color-text-muted); }
+
+/*
+ * A todo's tentative block ("→ Deep work, Tue 9am", ✓, ×): the fill's proposal, not a plan yet, so it is muted text with
+ * quiet buttons. "late" is the danger tone, as for a missed due date.
+ */
+.todo-tentative { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.todo-tentative-label { overflow-wrap: anywhere; }
+.todo-late { color: var(--color-danger); }
+/*
+ * ✓ and × never wrap apart. Each button has a hit area of about 21x24px. The negative margins give the padding back so
+ * the look is the same: on the outer edges only, and the inner padding is small, so the two hit areas do not overlap.
+ */
+.todo-tentative-actions { display: inline-flex; flex: none; align-items: baseline; white-space: nowrap; }
+.todo-tentative-btn {
+  min-width: 14px;
+  padding: 4px 2px 4px 5px;
+  margin: -4px 0 -4px -3px;
+  font-size: 12px;
+  text-align: center;
+  text-decoration: none;
+  color: var(--color-text-muted);
+}
+.todo-tentative-btn + .todo-tentative-btn { padding: 4px 5px 4px 2px; margin: -4px -3px -4px 0; }
+.todo-tentative-btn:hover, .todo-tentative-btn:focus-visible { color: var(--color-text); }
+
+/* "Doesn't fit": the todos with an estimate that no open block can take. */
+.sb-note { padding-left: 26px; font-size: 12px; color: var(--color-text-muted); }
+.nf-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.nf-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding-left: 26px; font-size: var(--text-sm); }
+.nf-text { flex: 1 1 100%; overflow-wrap: anywhere; }
+.nf-due { font-size: 12px; color: var(--color-text-muted); }
+.nf-item .linkbtn { font-size: 12px; color: var(--color-text-muted); }
+
+/* The panel's block summary, the fill switch and the dashed "Proposed" rows. */
+.bt-summary { margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); }
+.bt-fill { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); }
+.bt-fill-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.bt-fill-label { font-size: var(--text-sm); color: var(--color-text); }
+.bt-fill-note { margin: 0; font-size: var(--text-xs); color: var(--color-text-subtle); }
+.bt-fill-note .linkbtn { font-size: var(--text-xs); color: var(--color-text-muted); }
+.bt-proposed { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
+.bt-proposed-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  border: var(--border-width) dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+.bt-proposed-head { display: flex; align-items: baseline; gap: var(--space-2); }
+.bt-proposed-tag { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-subtle); }
+.bt-proposed-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bt-proposed-meta { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); padding-left: 0; font-size: 12px; color: var(--color-text-muted); }
+.todo-path { font-size: 12px; color: var(--color-text-subtle); overflow-wrap: anywhere; }

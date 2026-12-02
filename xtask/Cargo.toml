@@ -1,0 +1,25 @@
+[package]
+name = "xtask"
+description = "Developer tasks for Diurna: build, validate and install plugin components (`cargo xtask`)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+# The ids no plugin may use.
+diurna-builtin = { path = "../crates/diurna-builtin" }
+# The host's own load path decides what a valid plugin is.
+diurna-host = { path = "../crates/diurna-host" }
+# The wasm target check and its constant, shared with the tests that build plugins.
+diurna-wasm-build = { path = "../crates/diurna-wasm-build" }
+dirs = "7"
+serde_json.workspace = true
+
+[dev-dependencies]
+# Builds the manifests the summary tests describe.
+diurna-sdk = { path = "../crates/diurna-sdk" }
+tempfile.workspace = true
+# Writes the deliberately bad components of the tests as text.
+wat = "1"

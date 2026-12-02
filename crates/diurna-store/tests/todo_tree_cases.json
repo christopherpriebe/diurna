@@ -1,0 +1,1074 @@
+{
+  "description": "Shared cases for the sidebar groups of the todo trees: Store::todo_groups (crates/diurna-store/tests/todo_tree_cases.rs, on a real in-memory store) and the demo's todoForest (app/ui/src/demo/todoTree.ts). Each scenario has blocks (one-off, `core/block`), then todos in creation order (a todo's parent comes before it); a todo may be done, have a due date, priority, estimate and a link to a block's day. `expected` lists root todos by name per group, the counts, and for some todos the derived values of their node. Done flags are set after all todos exist, in the order listed. `now_min` is minutes after midnight of today. The expectations pin the store's current behaviour. A done parent's descendants must be listed done too, because the store marks them done with it. `children` lists a node's children by name, in order.",
+  "today": "2026-10-14",
+  "now_min": 860,
+  "scenarios": [
+    {
+      "name": "unlinked_roots_are_inbox_in_creation_order",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "a"
+        },
+        {
+          "name": "b"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "a",
+          "b"
+        ],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 2,
+        "done_count": 0,
+        "nodes": {
+          "a": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "b": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "inbox_is_in_fill_order",
+      "note": "Earliest effective due first (overdue counts as today, none last), then the highest priority, then creation.",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "t1",
+          "priority": "high"
+        },
+        {
+          "name": "t2",
+          "due": "2026-10-20"
+        },
+        {
+          "name": "t3",
+          "due": "2026-10-18"
+        },
+        {
+          "name": "t4",
+          "due": "2026-10-18",
+          "priority": "high"
+        },
+        {
+          "name": "t5",
+          "due": "2026-10-10"
+        },
+        {
+          "name": "t6",
+          "due": "2026-10-14"
+        },
+        {
+          "name": "t7",
+          "due": "2026-10-18",
+          "priority": "low"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "t5",
+          "t6",
+          "t4",
+          "t3",
+          "t7",
+          "t2",
+          "t1"
+        ],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 7,
+        "done_count": 0,
+        "nodes": {
+          "t1": {
+            "effective_due": null,
+            "effective_priority": "high",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "t5": {
+            "effective_due": "2026-10-10",
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "t7": {
+            "effective_due": "2026-10-18",
+            "effective_priority": "low",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "inbox_tree_is_placed_by_its_best_leaf",
+      "note": "A tree sorts by its best pool leaf, not by its root.",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "root_a",
+          "due": "2026-10-30"
+        },
+        {
+          "name": "a_kid",
+          "parent": "root_a"
+        },
+        {
+          "name": "root_b"
+        },
+        {
+          "name": "b_kid",
+          "parent": "root_b",
+          "due": "2026-10-16"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "root_b",
+          "root_a"
+        ],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 4,
+        "done_count": 0,
+        "nodes": {
+          "a_kid": {
+            "effective_due": "2026-10-30",
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "b_kid": {
+            "effective_due": "2026-10-16",
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "linked_ahead_is_scheduled_by_day_then_block_start",
+      "blocks": [
+        {
+          "name": "b_tomorrow",
+          "date": "2026-10-15",
+          "start": 540,
+          "dur": 60
+        },
+        {
+          "name": "b_later_today",
+          "date": "2026-10-14",
+          "start": 1000,
+          "dur": 60
+        },
+        {
+          "name": "b_running",
+          "date": "2026-10-14",
+          "start": 800,
+          "dur": 120
+        },
+        {
+          "name": "b_friday",
+          "date": "2026-10-16",
+          "start": 480,
+          "dur": 60
+        }
+      ],
+      "todos": [
+        {
+          "name": "s1",
+          "link": "b_tomorrow"
+        },
+        {
+          "name": "s2",
+          "link": "b_later_today"
+        },
+        {
+          "name": "s3",
+          "link": "b_running"
+        },
+        {
+          "name": "s4",
+          "link": "b_tomorrow"
+        },
+        {
+          "name": "s5",
+          "link": "b_friday"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [],
+        "scheduled": [
+          "s3",
+          "s2",
+          "s1",
+          "s4",
+          "s5"
+        ],
+        "done_recent": [],
+        "open_count": 5,
+        "done_count": 0,
+        "nodes": {
+          "s1": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_tomorrow",
+            "children": []
+          },
+          "s3": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_running",
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "a_link_to_an_ended_block_is_carried_over",
+      "note": "A block has ended once its end is at or before now (14:20): a past day, earlier today, or ending exactly now.",
+      "blocks": [
+        {
+          "name": "b_past",
+          "date": "2026-10-12",
+          "start": 540,
+          "dur": 120
+        },
+        {
+          "name": "b_earlier_today",
+          "date": "2026-10-14",
+          "start": 540,
+          "dur": 120
+        },
+        {
+          "name": "b_ends_now",
+          "date": "2026-10-14",
+          "start": 800,
+          "dur": 60
+        },
+        {
+          "name": "b_running",
+          "date": "2026-10-14",
+          "start": 800,
+          "dur": 120
+        }
+      ],
+      "todos": [
+        {
+          "name": "c1",
+          "link": "b_past"
+        },
+        {
+          "name": "c2",
+          "link": "b_earlier_today"
+        },
+        {
+          "name": "c3",
+          "link": "b_ends_now"
+        },
+        {
+          "name": "c4",
+          "link": "b_running"
+        }
+      ],
+      "expected": {
+        "carried": [
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "inbox": [],
+        "scheduled": [
+          "c4"
+        ],
+        "done_recent": [],
+        "open_count": 4,
+        "done_count": 0,
+        "nodes": {
+          "c1": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_past",
+            "children": []
+          },
+          "c4": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_running",
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "a_parent_link_covers_its_children",
+      "blocks": [
+        {
+          "name": "b_tomorrow",
+          "date": "2026-10-15",
+          "start": 540,
+          "dur": 60
+        },
+        {
+          "name": "b_past",
+          "date": "2026-10-12",
+          "start": 540,
+          "dur": 120
+        }
+      ],
+      "todos": [
+        {
+          "name": "p_ahead",
+          "link": "b_tomorrow"
+        },
+        {
+          "name": "k1",
+          "parent": "p_ahead"
+        },
+        {
+          "name": "k2",
+          "parent": "p_ahead"
+        },
+        {
+          "name": "p_old",
+          "link": "b_past"
+        },
+        {
+          "name": "k3",
+          "parent": "p_old"
+        },
+        {
+          "name": "k4",
+          "parent": "p_old"
+        }
+      ],
+      "expected": {
+        "carried": [
+          "p_old"
+        ],
+        "inbox": [],
+        "scheduled": [
+          "p_ahead"
+        ],
+        "done_recent": [],
+        "open_count": 6,
+        "done_count": 0,
+        "nodes": {
+          "k1": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_tomorrow",
+            "children": []
+          },
+          "k3": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_past",
+            "children": []
+          },
+          "p_ahead": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 2,
+            "covered_by": "b_tomorrow",
+            "children": [
+              "k1",
+              "k2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "a_leafs_own_link_wins_over_its_parents",
+      "note": "Q has a leaf without a link of its own, so the old link of Q carries the tree over.",
+      "blocks": [
+        {
+          "name": "b_past",
+          "date": "2026-10-12",
+          "start": 540,
+          "dur": 120
+        },
+        {
+          "name": "b_tomorrow",
+          "date": "2026-10-15",
+          "start": 540,
+          "dur": 60
+        }
+      ],
+      "todos": [
+        {
+          "name": "q",
+          "link": "b_past"
+        },
+        {
+          "name": "q1",
+          "parent": "q",
+          "link": "b_tomorrow"
+        },
+        {
+          "name": "q2",
+          "parent": "q"
+        }
+      ],
+      "expected": {
+        "carried": [
+          "q"
+        ],
+        "inbox": [],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 3,
+        "done_count": 0,
+        "nodes": {
+          "q1": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_tomorrow",
+            "children": []
+          },
+          "q2": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_past",
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "a_leaf_linked_ahead_is_not_carried_by_a_parents_old_link",
+      "note": "Once the parts are placed in new blocks the tree is no longer carried over; it is scheduled by its earliest part.",
+      "blocks": [
+        {
+          "name": "b_past",
+          "date": "2026-10-12",
+          "start": 540,
+          "dur": 120
+        },
+        {
+          "name": "b_tomorrow",
+          "date": "2026-10-15",
+          "start": 540,
+          "dur": 60
+        },
+        {
+          "name": "b_friday",
+          "date": "2026-10-16",
+          "start": 480,
+          "dur": 60
+        }
+      ],
+      "todos": [
+        {
+          "name": "r",
+          "link": "b_past"
+        },
+        {
+          "name": "r1",
+          "parent": "r",
+          "link": "b_friday"
+        },
+        {
+          "name": "r2",
+          "parent": "r",
+          "link": "b_tomorrow"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [],
+        "scheduled": [
+          "r"
+        ],
+        "done_recent": [],
+        "open_count": 3,
+        "done_count": 0,
+        "nodes": {
+          "r": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 2,
+            "covered_by": "b_past",
+            "children": [
+              "r1",
+              "r2"
+            ]
+          },
+          "r1": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_friday",
+            "children": []
+          },
+          "r2": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_tomorrow",
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "scheduled_trees_are_ordered_by_their_earliest_leaf",
+      "blocks": [
+        {
+          "name": "b_tomorrow",
+          "date": "2026-10-15",
+          "start": 540,
+          "dur": 60
+        },
+        {
+          "name": "b_friday",
+          "date": "2026-10-16",
+          "start": 480,
+          "dur": 60
+        }
+      ],
+      "todos": [
+        {
+          "name": "late",
+          "link": "b_friday"
+        },
+        {
+          "name": "early_kid_parent"
+        },
+        {
+          "name": "early_kid",
+          "parent": "early_kid_parent",
+          "link": "b_tomorrow"
+        },
+        {
+          "name": "late_kid",
+          "parent": "early_kid_parent",
+          "link": "b_friday"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [],
+        "scheduled": [
+          "early_kid_parent",
+          "late"
+        ],
+        "done_recent": [],
+        "open_count": 4,
+        "done_count": 0,
+        "nodes": {}
+      }
+    },
+    {
+      "name": "an_unlinked_leaf_puts_the_tree_in_the_inbox",
+      "blocks": [
+        {
+          "name": "b_tomorrow",
+          "date": "2026-10-15",
+          "start": 540,
+          "dur": 60
+        }
+      ],
+      "todos": [
+        {
+          "name": "m"
+        },
+        {
+          "name": "m1",
+          "parent": "m",
+          "link": "b_tomorrow"
+        },
+        {
+          "name": "m2",
+          "parent": "m"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "m"
+        ],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 3,
+        "done_count": 0,
+        "nodes": {
+          "m1": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": "b_tomorrow",
+            "children": []
+          },
+          "m2": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "carried_beats_inbox",
+      "blocks": [
+        {
+          "name": "b_past",
+          "date": "2026-10-12",
+          "start": 540,
+          "dur": 120
+        }
+      ],
+      "todos": [
+        {
+          "name": "n"
+        },
+        {
+          "name": "n1",
+          "parent": "n",
+          "link": "b_past"
+        },
+        {
+          "name": "n2",
+          "parent": "n"
+        }
+      ],
+      "expected": {
+        "carried": [
+          "n"
+        ],
+        "inbox": [],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 3,
+        "done_count": 0,
+        "nodes": {}
+      }
+    },
+    {
+      "name": "a_carried_leaf_is_in_the_pool_again",
+      "note": "The leaf is carried over and is also pool work; the tree is listed as carried only.",
+      "blocks": [
+        {
+          "name": "b_past",
+          "date": "2026-10-12",
+          "start": 540,
+          "dur": 120
+        }
+      ],
+      "todos": [
+        {
+          "name": "only",
+          "link": "b_past"
+        }
+      ],
+      "expected": {
+        "carried": [
+          "only"
+        ],
+        "inbox": [],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 1,
+        "done_count": 0,
+        "nodes": {}
+      }
+    },
+    {
+      "name": "parts_sum_the_open_leaves_below",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "proj",
+          "due": "2026-10-20",
+          "priority": "high"
+        },
+        {
+          "name": "c1",
+          "parent": "proj",
+          "priority": "low",
+          "estimate_min": 30
+        },
+        {
+          "name": "g1",
+          "parent": "c1",
+          "estimate_min": 15
+        },
+        {
+          "name": "g2",
+          "parent": "c1"
+        },
+        {
+          "name": "c2",
+          "parent": "proj",
+          "due": "2026-10-18",
+          "estimate_min": 45
+        },
+        {
+          "name": "c3",
+          "parent": "proj"
+        },
+        {
+          "name": "c4",
+          "parent": "proj",
+          "due": "2026-10-25",
+          "estimate_min": 10
+        },
+        {
+          "name": "c5",
+          "parent": "proj",
+          "done": true,
+          "estimate_min": 99
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "proj"
+        ],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 7,
+        "done_count": 0,
+        "nodes": {
+          "proj": {
+            "effective_due": "2026-10-20",
+            "effective_priority": "high",
+            "parts_min": 70,
+            "unestimated_parts": 2,
+            "covered_by": null,
+            "children": [
+              "c1",
+              "c2",
+              "c3",
+              "c4",
+              "c5"
+            ]
+          },
+          "c1": {
+            "effective_due": "2026-10-20",
+            "effective_priority": "low",
+            "parts_min": 15,
+            "unestimated_parts": 1,
+            "covered_by": null,
+            "children": [
+              "g1",
+              "g2"
+            ]
+          },
+          "g1": {
+            "effective_due": "2026-10-20",
+            "effective_priority": "low",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "g2": {
+            "effective_due": "2026-10-20",
+            "effective_priority": "low",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "c2": {
+            "effective_due": "2026-10-18",
+            "effective_priority": "high",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "c4": {
+            "effective_due": "2026-10-20",
+            "effective_priority": "high",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          },
+          "c5": {
+            "effective_due": "2026-10-20",
+            "effective_priority": "high",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "a_node_whose_leaves_have_no_estimate_has_none",
+      "note": "Parts are none, with the count of leaves without an estimate.",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "x"
+        },
+        {
+          "name": "y",
+          "parent": "x"
+        },
+        {
+          "name": "z",
+          "parent": "x"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "x"
+        ],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 3,
+        "done_count": 0,
+        "nodes": {
+          "x": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 2,
+            "covered_by": null,
+            "children": [
+              "y",
+              "z"
+            ]
+          },
+          "y": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": []
+          }
+        }
+      }
+    },
+    {
+      "name": "an_open_parent_of_done_children_is_a_leaf",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "pp"
+        },
+        {
+          "name": "pd",
+          "parent": "pp",
+          "done": true,
+          "estimate_min": 20
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "pp"
+        ],
+        "scheduled": [],
+        "done_recent": [],
+        "open_count": 1,
+        "done_count": 0,
+        "nodes": {
+          "pp": {
+            "effective_due": null,
+            "effective_priority": "normal",
+            "parts_min": null,
+            "unestimated_parts": 0,
+            "covered_by": null,
+            "children": [
+              "pd"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "done_roots_are_counted_and_the_five_latest_listed",
+      "note": "done_count counts the todos of done root trees; a done todo under an open root is not counted.",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "x1",
+          "done": true
+        },
+        {
+          "name": "x2",
+          "done": true
+        },
+        {
+          "name": "x3",
+          "done": true
+        },
+        {
+          "name": "x4",
+          "done": true
+        },
+        {
+          "name": "x4a",
+          "parent": "x4",
+          "done": true
+        },
+        {
+          "name": "x5",
+          "done": true
+        },
+        {
+          "name": "x6",
+          "done": true
+        },
+        {
+          "name": "x7",
+          "done": true
+        },
+        {
+          "name": "open_root"
+        },
+        {
+          "name": "open_kid",
+          "parent": "open_root",
+          "done": true
+        },
+        {
+          "name": "open_kid2",
+          "parent": "open_root"
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [
+          "open_root"
+        ],
+        "scheduled": [],
+        "done_recent": [
+          "x3",
+          "x4",
+          "x5",
+          "x6",
+          "x7"
+        ],
+        "open_count": 2,
+        "done_count": 8,
+        "nodes": {}
+      }
+    },
+    {
+      "name": "done_recent_ranks_trees_by_when_they_were_finished",
+      "note": "The five done roots with the latest done_at (the latest of any todo in the tree), listed in creation order. r4, r7 and r8 tie at 600 for the last two places, and the later-created ones rank higher, so r4, the earliest of the three, is out. Without the tie rule the fifth place would be undecided. A todo listed after a done ancestor was completed with it, so it has the ancestor's done_at.",
+      "blocks": [],
+      "todos": [
+        {
+          "name": "r1",
+          "done": true,
+          "done_at": 900
+        },
+        {
+          "name": "r2",
+          "done": true,
+          "done_at": 100
+        },
+        {
+          "name": "r3",
+          "done": true,
+          "done_at": 700
+        },
+        {
+          "name": "r4",
+          "done": true,
+          "done_at": 600
+        },
+        {
+          "name": "r5",
+          "done": true,
+          "done_at": 800
+        },
+        {
+          "name": "r6",
+          "done": true,
+          "done_at": 200
+        },
+        {
+          "name": "r7",
+          "done": true,
+          "done_at": 600
+        },
+        {
+          "name": "r8",
+          "done": true,
+          "done_at": 600
+        }
+      ],
+      "expected": {
+        "carried": [],
+        "inbox": [],
+        "scheduled": [],
+        "done_recent": [
+          "r1",
+          "r3",
+          "r5",
+          "r7",
+          "r8"
+        ],
+        "open_count": 0,
+        "done_count": 8,
+        "nodes": {}
+      }
+    }
+  ]
+}

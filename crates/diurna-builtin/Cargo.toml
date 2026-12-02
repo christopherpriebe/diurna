@@ -1,0 +1,23 @@
+[package]
+name = "diurna-builtin"
+description = "Built-in plugins linked natively: events and task blocks (`core`), sleep (`core-sleep`) and overhead (`core-overhead`)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["host"]
+# `register_builtins`, which runs the built-ins on `diurna-host`. Without it the
+# crate is just the plugin definitions and builds without the host.
+host = ["dep:diurna-host"]
+
+[dependencies]
+diurna-core = { path = "../diurna-core" }
+diurna-host = { path = "../diurna-host", optional = true }
+diurna-sdk = { path = "../diurna-sdk" }
+
+[dev-dependencies]
+diurna-store = { path = "../diurna-store" }
+serde.workspace = true
+serde_json.workspace = true

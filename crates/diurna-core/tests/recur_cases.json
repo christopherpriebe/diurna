@@ -1,0 +1,563 @@
+{
+  "description": "Shared cases for recurrence expansion: diurna_core::Recurrence::{expand, expand_overlapping} with an ExceptionSet of skips (crates/diurna-core/tests/recur_cases.rs) and the demo's expand (app/ui/src/demo/occurrences.ts, over lib/recur.ts occursOn). `expand` is the exact query, dates in [from, to]; `expand_overlapping` also scans the day before `from` (the demo's expand is the latter). Expected dates were worked out by an independent date walk, not by either implementation.",
+  "cases": [
+    {
+      "name": "daily_from_its_first_day",
+      "note": "The day before the first day is not scanned.",
+      "rule": "daily",
+      "start": "2026-10-12",
+      "skips": [],
+      "from": "2026-10-12",
+      "to": "2026-10-15",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15"
+        ]
+      }
+    },
+    {
+      "name": "daily_overlap_adds_the_day_before",
+      "rule": "daily",
+      "start": "2026-10-01",
+      "skips": [],
+      "from": "2026-10-14",
+      "to": "2026-10-15",
+      "expected": {
+        "expand": [
+          "2026-10-14",
+          "2026-10-15"
+        ],
+        "expand_overlapping": [
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15"
+        ]
+      }
+    },
+    {
+      "name": "daily_until_is_inclusive",
+      "rule": "daily",
+      "start": "2026-10-01",
+      "until": "2026-10-14",
+      "skips": [],
+      "from": "2026-10-12",
+      "to": "2026-10-20",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ],
+        "expand_overlapping": [
+          "2026-10-11",
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ]
+      }
+    },
+    {
+      "name": "daily_until_the_first_day",
+      "rule": "daily",
+      "start": "2026-10-12",
+      "until": "2026-10-12",
+      "skips": [],
+      "from": "2026-10-10",
+      "to": "2026-10-20",
+      "expected": {
+        "expand": [
+          "2026-10-12"
+        ],
+        "expand_overlapping": [
+          "2026-10-12"
+        ]
+      }
+    },
+    {
+      "name": "daily_until_before_the_first_day",
+      "rule": "daily",
+      "start": "2026-10-12",
+      "until": "2026-10-10",
+      "skips": [],
+      "from": "2026-10-10",
+      "to": "2026-10-20",
+      "expected": {
+        "expand": [],
+        "expand_overlapping": []
+      }
+    },
+    {
+      "name": "daily_range_before_the_first_day",
+      "rule": "daily",
+      "start": "2026-10-20",
+      "skips": [],
+      "from": "2026-10-12",
+      "to": "2026-10-15",
+      "expected": {
+        "expand": [],
+        "expand_overlapping": []
+      }
+    },
+    {
+      "name": "daily_range_after_until",
+      "rule": "daily",
+      "start": "2026-10-01",
+      "until": "2026-10-10",
+      "skips": [],
+      "from": "2026-10-20",
+      "to": "2026-10-25",
+      "expected": {
+        "expand": [],
+        "expand_overlapping": []
+      }
+    },
+    {
+      "name": "daily_one_day",
+      "rule": "daily",
+      "start": "2026-10-01",
+      "skips": [],
+      "from": "2026-10-14",
+      "to": "2026-10-14",
+      "expected": {
+        "expand": [
+          "2026-10-14"
+        ],
+        "expand_overlapping": [
+          "2026-10-13",
+          "2026-10-14"
+        ]
+      }
+    },
+    {
+      "name": "daily_from_after_to_is_empty",
+      "note": "from > to gives nothing, not the lookback day.",
+      "rule": "daily",
+      "start": "2026-10-01",
+      "skips": [],
+      "from": "2026-10-15",
+      "to": "2026-10-14",
+      "expected": {
+        "expand": [],
+        "expand_overlapping": []
+      }
+    },
+    {
+      "name": "daily_over_new_year",
+      "rule": "daily",
+      "start": "2026-12-30",
+      "skips": [],
+      "from": "2026-12-31",
+      "to": "2027-01-02",
+      "expected": {
+        "expand": [
+          "2026-12-31",
+          "2027-01-01",
+          "2027-01-02"
+        ],
+        "expand_overlapping": [
+          "2026-12-30",
+          "2026-12-31",
+          "2027-01-01",
+          "2027-01-02"
+        ]
+      }
+    },
+    {
+      "name": "weekdays_skip_the_weekend",
+      "rule": "weekdays",
+      "start": "2026-10-05",
+      "skips": [],
+      "from": "2026-10-12",
+      "to": "2026-10-18",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16"
+        ]
+      }
+    },
+    {
+      "name": "weekdays_overlap_day_is_a_weekday",
+      "rule": "weekdays",
+      "start": "2026-10-05",
+      "skips": [],
+      "from": "2026-10-13",
+      "to": "2026-10-19",
+      "expected": {
+        "expand": [
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16",
+          "2026-10-19"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16",
+          "2026-10-19"
+        ]
+      }
+    },
+    {
+      "name": "weekdays_overlap_day_is_a_sunday",
+      "rule": "weekdays",
+      "start": "2026-10-05",
+      "skips": [],
+      "from": "2026-10-12",
+      "to": "2026-10-14",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ]
+      }
+    },
+    {
+      "name": "weekdays_series_starting_on_a_saturday",
+      "rule": "weekdays",
+      "start": "2026-10-10",
+      "skips": [],
+      "from": "2026-10-10",
+      "to": "2026-10-14",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ]
+      }
+    },
+    {
+      "name": "weekdays_until_a_saturday",
+      "rule": "weekdays",
+      "start": "2026-10-05",
+      "until": "2026-10-17",
+      "skips": [],
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "expected": {
+        "expand": [
+          "2026-10-05",
+          "2026-10-06",
+          "2026-10-07",
+          "2026-10-08",
+          "2026-10-09",
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16"
+        ],
+        "expand_overlapping": [
+          "2026-10-05",
+          "2026-10-06",
+          "2026-10-07",
+          "2026-10-08",
+          "2026-10-09",
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16"
+        ]
+      }
+    },
+    {
+      "name": "weekly_keeps_the_weekday_of_its_first_day",
+      "rule": "weekly",
+      "start": "2026-10-14",
+      "skips": [],
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "expected": {
+        "expand": [
+          "2026-10-14",
+          "2026-10-21",
+          "2026-10-28"
+        ],
+        "expand_overlapping": [
+          "2026-10-14",
+          "2026-10-21",
+          "2026-10-28"
+        ]
+      }
+    },
+    {
+      "name": "weekly_from_a_friday",
+      "rule": "weekly",
+      "start": "2026-10-02",
+      "skips": [],
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "expected": {
+        "expand": [
+          "2026-10-02",
+          "2026-10-09",
+          "2026-10-16",
+          "2026-10-23",
+          "2026-10-30"
+        ],
+        "expand_overlapping": [
+          "2026-10-02",
+          "2026-10-09",
+          "2026-10-16",
+          "2026-10-23",
+          "2026-10-30"
+        ]
+      }
+    },
+    {
+      "name": "weekly_until_is_inclusive",
+      "rule": "weekly",
+      "start": "2026-10-02",
+      "until": "2026-10-16",
+      "skips": [],
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "expected": {
+        "expand": [
+          "2026-10-02",
+          "2026-10-09",
+          "2026-10-16"
+        ],
+        "expand_overlapping": [
+          "2026-10-02",
+          "2026-10-09",
+          "2026-10-16"
+        ]
+      }
+    },
+    {
+      "name": "weekly_until_a_day_after",
+      "rule": "weekly",
+      "start": "2026-10-02",
+      "until": "2026-10-17",
+      "skips": [],
+      "from": "2026-10-01",
+      "to": "2026-10-31",
+      "expected": {
+        "expand": [
+          "2026-10-02",
+          "2026-10-09",
+          "2026-10-16"
+        ],
+        "expand_overlapping": [
+          "2026-10-02",
+          "2026-10-09",
+          "2026-10-16"
+        ]
+      }
+    },
+    {
+      "name": "weekly_overlap_adds_the_day_before",
+      "rule": "weekly",
+      "start": "2026-10-02",
+      "skips": [],
+      "from": "2026-10-17",
+      "to": "2026-10-17",
+      "expected": {
+        "expand": [],
+        "expand_overlapping": [
+          "2026-10-16"
+        ]
+      }
+    },
+    {
+      "name": "weekly_no_occurrence_in_range",
+      "rule": "weekly",
+      "start": "2026-10-02",
+      "skips": [],
+      "from": "2026-10-17",
+      "to": "2026-10-22",
+      "expected": {
+        "expand": [],
+        "expand_overlapping": [
+          "2026-10-16"
+        ]
+      }
+    },
+    {
+      "name": "weekly_over_a_leap_day",
+      "rule": "weekly",
+      "start": "2028-02-22",
+      "skips": [],
+      "from": "2028-02-20",
+      "to": "2028-03-10",
+      "expected": {
+        "expand": [
+          "2028-02-22",
+          "2028-02-29",
+          "2028-03-07"
+        ],
+        "expand_overlapping": [
+          "2028-02-22",
+          "2028-02-29",
+          "2028-03-07"
+        ]
+      }
+    },
+    {
+      "name": "skip_drops_a_day",
+      "rule": "daily",
+      "start": "2026-10-12",
+      "skips": [
+        "2026-10-13"
+      ],
+      "from": "2026-10-12",
+      "to": "2026-10-15",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-14",
+          "2026-10-15"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-14",
+          "2026-10-15"
+        ]
+      }
+    },
+    {
+      "name": "skip_of_the_overlap_day",
+      "rule": "daily",
+      "start": "2026-10-01",
+      "skips": [
+        "2026-10-13"
+      ],
+      "from": "2026-10-14",
+      "to": "2026-10-14",
+      "expected": {
+        "expand": [
+          "2026-10-14"
+        ],
+        "expand_overlapping": [
+          "2026-10-14"
+        ]
+      }
+    },
+    {
+      "name": "skip_of_a_weekly_day",
+      "rule": "weekly",
+      "start": "2026-10-12",
+      "skips": [
+        "2026-10-19"
+      ],
+      "from": "2026-10-12",
+      "to": "2026-10-26",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-26"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-26"
+        ]
+      }
+    },
+    {
+      "name": "skip_of_the_first_day",
+      "rule": "daily",
+      "start": "2026-10-12",
+      "skips": [
+        "2026-10-12"
+      ],
+      "from": "2026-10-12",
+      "to": "2026-10-14",
+      "expected": {
+        "expand": [
+          "2026-10-13",
+          "2026-10-14"
+        ],
+        "expand_overlapping": [
+          "2026-10-13",
+          "2026-10-14"
+        ]
+      }
+    },
+    {
+      "name": "skip_on_a_day_the_rule_misses",
+      "rule": "weekdays",
+      "start": "2026-10-05",
+      "skips": [
+        "2026-10-17"
+      ],
+      "from": "2026-10-12",
+      "to": "2026-10-18",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14",
+          "2026-10-15",
+          "2026-10-16"
+        ]
+      }
+    },
+    {
+      "name": "several_skips",
+      "rule": "daily",
+      "start": "2026-10-01",
+      "skips": [
+        "2026-10-11",
+        "2026-10-13",
+        "2026-10-16"
+      ],
+      "from": "2026-10-12",
+      "to": "2026-10-16",
+      "expected": {
+        "expand": [
+          "2026-10-12",
+          "2026-10-14",
+          "2026-10-15"
+        ],
+        "expand_overlapping": [
+          "2026-10-12",
+          "2026-10-14",
+          "2026-10-15"
+        ]
+      }
+    }
+  ]
+}
