@@ -270,6 +270,26 @@ mod tests {
     }
 
     #[test]
+    fn span_crosses_midnight_is_exclusive_at_the_day_end() {
+        // Ending exactly at midnight stays inside the day.
+        assert!(!Span::new(1380, 1440).crosses_midnight());
+        assert!(!Span::new(0, 1440).crosses_midnight());
+        assert!(Span::new(1380, 1441).crosses_midnight());
+    }
+
+    #[test]
+    fn span_is_plannable_bounds_start_duration_and_order() {
+        // The start may be 2879 but not 2880, even for an empty span.
+        assert!(Span::new(2879, 2880).is_plannable());
+        assert!(!Span::new(2880, 2880).is_plannable());
+        // One minute over the longest duration.
+        assert!(Span::new(0, 1440).is_plannable());
+        assert!(!Span::new(0, 1441).is_plannable());
+        // An inverted span is never plannable.
+        assert!(!Span::new(20, 10).is_plannable());
+    }
+
+    #[test]
     fn span_negative_start() {
         let s = Span::new(-90, 360);
         assert!(s.crosses_midnight());

@@ -30,11 +30,16 @@
 //! A WASM plugin call runs under a fuel budget ([`FUEL_PER_CALL`]), a 200 ms
 //! wall-clock deadline ([`CALL_DEADLINE`], by epoch interruption) and a 64 MB
 //! memory cap ([`MEMORY_LIMIT_BYTES`], over all of an instance's memories,
-//! with caps on tables and instances too); see [`CallLimits`] and the
-//! `WasmRuntime` docs. Running out of fuel is [`CallError::OutOfFuel`],
+//! with caps on tables and instances too, and on the WASI resources, streams
+//! and pollables, a store may hold at once: 4096, over the instance's life); see [`CallLimits`] and the
+//! `WasmRuntime` docs. A component file is read through a size cap as well
+//! ([`plugin_files::MAX_COMPONENT_BYTES`], 64 MiB), by
+//! [`WasmRuntime::load_file`] too. Running out of fuel is [`CallError::OutOfFuel`],
 //! passing the deadline [`CallError::Timeout`], and hitting the memory cap a
 //! trap, so [`CallError::Panicked`] naming the limit. All three drop the
-//! instance (the next call starts a fresh one) and count as failures in the
+//! instance (the next call starts a fresh one; what the plugin had written to
+//! stdout or stderr without a newline is logged as its last line as the
+//! instance goes) and count as failures in the
 //! plugin's [`Health`] like any other; other plugins are untouched, and
 //! the failing one's last good output is served stale. Native built-ins
 //! cannot be interrupted, so they have no limits.
@@ -97,7 +102,10 @@
 //! 7. **Failure.** If [`recompute()`] returns a [`RecomputeError`] (the
 //!    calendar could not be read, a plugin was unregistered mid-run), the
 //!    app logs it and calls [`Scheduler::requeue`] with the same batch. The
-//!    cache is unchanged, so the retry replays the whole run. A plugin
+//!    cache is unchanged, so the retry replays the whole run. The retry backs
+//!    off (500 ms, doubling per failure in a row up to 60 s) until a
+//!    recompute succeeds and its result goes to [`Scheduler::on_recomputed`]
+//!    ([`Scheduler::consecutive_failures`] counts them). A plugin
 //!    that fails is not an error: it shows up as stale output in the result
 //!    and in its [`Health`].
 //!
@@ -269,7 +277,7 @@ pub use registry::{CollectionOwner, Outcome, PluginStatus, Registry, Reply};
 pub use runtime::PluginRuntime;
 pub use scheduler::{
     Batch, Change, ChangeKind, Scheduler, DEFAULT_DEBOUNCE_MS, DEFAULT_MAX_WAIT_MS,
-    MAX_FEEDBACK_HOPS,
+    MAX_FEEDBACK_HOPS, RETRY_BASE_MS, RETRY_CAP_MS,
 };
 pub use validate::{
     MAX_DETAILS, MAX_EDITS, MAX_EDITS_BYTES, MAX_ENTRIES, MAX_READINGS, MAX_SEGMENTS,

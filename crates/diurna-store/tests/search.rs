@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{d, new_item, series};
+use common::{assert_search_row_map, d, new_item, search_index_map, series};
 use diurna_core::Rule;
 use diurna_store::{
     CoveringLink, EditScope, ItemEdit, ItemHit, ItemHitKind, NewTask, SearchHit, Store, TaskFields,
@@ -66,6 +66,17 @@ fn index_rows(s: &Store, cond: &str) -> i64 {
             |r| r.get(0),
         )
         .unwrap()
+}
+
+/// The text of every index row of `kind` for the item or todo `ref_id`, sorted.
+fn index_texts(s: &Store, kind: &str, ref_id: &str) -> Vec<String> {
+    s.conn()
+        .prepare("SELECT text FROM search_fts WHERE kind = ?1 AND ref_id = ?2 ORDER BY text")
+        .unwrap()
+        .query_map([kind, ref_id], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
 }
 
 #[test]
@@ -458,11 +469,17 @@ fn search_index_follows_title_updates_and_deletes() {
     .unwrap();
     assert!(find(&s, "plumber").is_empty());
     assert_eq!(find(&s, "electric").len(), 1);
+    // The index holds the new title and one row for the item, not the old one.
+    assert_eq!(index_texts(&s, "title", &id), ["Electrician"]);
+    assert_eq!(index_rows(&s, "1"), 1);
 
     s.set_note(&id, None, "rewire kitchen").unwrap();
+    assert_eq!(index_texts(&s, "note", &id), ["rewire kitchen"]);
     s.set_note(&id, None, "rewire bathroom").unwrap();
     assert!(find(&s, "kitchen").is_empty());
     assert_eq!(find(&s, "bathroom").len(), 1);
+    assert_eq!(index_texts(&s, "note", &id), ["rewire bathroom"]);
+    assert_eq!(index_rows(&s, "1"), 2, "a title and a note");
     s.set_note(&id, None, "").unwrap();
     assert!(find(&s, "bathroom").is_empty());
 
@@ -485,6 +502,9 @@ fn search_index_follows_todo_edits_and_deletes() {
     s.set_todo_text(&id, "Feed the cat").unwrap();
     assert!(find(&s, "plants").is_empty());
     assert_eq!(find(&s, "cat").len(), 1);
+    // One row for the todo, with the new text.
+    assert_eq!(index_texts(&s, "todo", &id), ["Feed the cat"]);
+    assert_eq!(index_rows(&s, "1"), 1);
     s.set_todo_done(&id, true, 1_000).unwrap();
     assert!(todos(&find(&s, "feed"))[0].todo.done);
     s.delete_todo(&id).unwrap();
@@ -623,6 +643,43 @@ fn search_index_survives_insert_or_replace() {
 }
 
 #[test]
+fn search_index_follows_a_raw_note_update() {
+    // `set_note` deletes and inserts, so the update trigger is reached only by
+    // a write outside the typed API; the index must follow that too.
+    let mut s = Store::open_in_memory().unwrap();
+    let gym = s
+        .create_item(&series("Gym", "2026-10-05", Rule::Weekly, None))
+        .unwrap();
+    s.set_note(&gym, None, "towel").unwrap();
+    s.set_note(&gym, Some(d("2026-10-19")), "leg day").unwrap();
+
+    s.conn()
+        .execute(
+            "UPDATE item_notes SET body = 'chest day' WHERE item_id = ?1 AND date = '2026-10-19'",
+            [&gym],
+        )
+        .unwrap();
+    // The day note has one row with the new text; the series note is as it was.
+    assert_eq!(
+        index_texts(&s, "note", &gym),
+        ["chest day", "towel"],
+        "one row per note"
+    );
+    assert!(find(&s, "leg day").is_empty());
+    assert_eq!(find(&s, "chest day").len(), 1);
+
+    s.conn()
+        .execute(
+            "UPDATE item_notes SET body = 'sauna' WHERE item_id = ?1 AND date IS NULL",
+            [&gym],
+        )
+        .unwrap();
+    assert_eq!(index_texts(&s, "note", &gym), ["chest day", "sauna"]);
+    assert_eq!(index_rows(&s, "kind = 'note'"), 2);
+    assert!(find(&s, "towel").is_empty());
+}
+
+#[test]
 fn search_reads_note_text_from_the_notes_table() {
     let mut s = Store::open_in_memory().unwrap();
     let id = event(&mut s, "Call");
@@ -710,4 +767,245 @@ fn search_hit_carries_path_and_nearest_link() {
     assert_eq!(root_hit.covered_by.as_ref().map(|c| c.link.date), Some(day));
     // A match in an ancestor's text only is not a hit on its descendants.
     assert_eq!(todos(&find(&s, "intro")).len(), 1);
+}
+
+// --- the row map ---------------------------------------------------------
+
+fn count(s: &Store, sql: &str) -> i64 {
+    s.conn().query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+/// `search_fts_rows` mirrors `search_fts` row for row, and both hold exactly
+/// one row per item, note and todo.
+fn assert_row_map_in_step(s: &Store, when: &str) {
+    assert_search_row_map(s.conn());
+    for (kind, source) in [
+        ("title", "items"),
+        ("note", "item_notes"),
+        ("todo", "todos"),
+    ] {
+        assert_eq!(
+            index_rows(s, &format!("kind = '{kind}'")),
+            count(s, &format!("SELECT COUNT(*) FROM {source}")),
+            "{kind} rows differ from {source} {when}"
+        );
+    }
+}
+
+#[test]
+fn search_row_map_stays_in_step_with_the_index() {
+    let mut s = Store::open_in_memory().unwrap();
+    assert_row_map_in_step(&s, "when empty");
+
+    let one = event(&mut s, "Plumber");
+    let weekly = s
+        .create_item(&series("Gym", "2026-10-12", Rule::Weekly, None))
+        .unwrap();
+    assert_row_map_in_step(&s, "after creating items");
+    // Each index row got its own rowid, and the map's rowid is the FTS row's.
+    let rows = search_index_map(s.conn(), "search_fts_rows");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows.iter().map(|r| r.2.as_str()).collect::<Vec<_>>(),
+        [one.as_str(), weekly.as_str()]
+    );
+
+    s.update_item(
+        &one,
+        &ItemEdit {
+            title: Some("Electrician".into()),
+            ..ItemEdit::default()
+        },
+    )
+    .unwrap();
+    assert_row_map_in_step(&s, "after a rename");
+    assert_eq!(index_texts(&s, "title", &one), ["Electrician"]);
+
+    s.set_note(&weekly, None, "towel").unwrap();
+    s.set_note(&weekly, Some(d("2026-10-19")), "leg day")
+        .unwrap();
+    s.set_note(&one, None, "rewire").unwrap();
+    assert_row_map_in_step(&s, "after setting notes");
+
+    // Raw updates of a note's body and of its date fire the update trigger.
+    s.conn()
+        .execute(
+            "UPDATE item_notes SET body = 'chest day' WHERE item_id = ?1 AND date = '2026-10-19'",
+            [&weekly],
+        )
+        .unwrap();
+    assert_row_map_in_step(&s, "after a raw body update");
+    assert_eq!(index_texts(&s, "note", &weekly), ["chest day", "towel"]);
+    s.conn()
+        .execute(
+            "UPDATE item_notes SET date = '2026-10-26' WHERE item_id = ?1 AND date = '2026-10-19'",
+            [&weekly],
+        )
+        .unwrap();
+    assert_row_map_in_step(&s, "after a raw date update");
+    assert_eq!(
+        index_rows(
+            &s,
+            &format!("kind = 'note' AND ref_id = '{weekly}' AND day = '2026-10-26'")
+        ),
+        1
+    );
+    s.conn()
+        .execute(
+            "UPDATE item_notes SET body = 'own note' WHERE item_id = ?1 AND date IS NULL",
+            [&weekly],
+        )
+        .unwrap();
+    assert_row_map_in_step(&s, "after a raw update of the own note");
+    assert_eq!(index_texts(&s, "note", &weekly), ["chest day", "own note"]);
+
+    // INSERT OR REPLACE over an existing note deletes it (recursive triggers)
+    // and inserts the new one.
+    s.conn()
+        .execute(
+            "INSERT OR REPLACE INTO item_notes (item_id, date, body) VALUES (?1, NULL, 'replaced own')",
+            [&weekly],
+        )
+        .unwrap();
+    assert_row_map_in_step(&s, "after INSERT OR REPLACE of a note");
+    assert_eq!(
+        index_texts(&s, "note", &weekly),
+        ["chest day", "replaced own"]
+    );
+    // Moving a note to another item.
+    s.conn()
+        .execute(
+            "UPDATE item_notes SET item_id = ?1 WHERE item_id = ?2 AND date = '2026-10-26'",
+            [&one, &weekly],
+        )
+        .unwrap();
+    assert_row_map_in_step(&s, "after moving a note to another item");
+    assert_eq!(index_texts(&s, "note", &weekly), ["replaced own"]);
+    assert_eq!(index_texts(&s, "note", &one), ["chest day", "rewire"]);
+
+    let t1 = s.add_todo("buy milk").unwrap();
+    let t2 = s.add_todo("call mum").unwrap();
+    s.set_todo_text(&t1, "buy oat milk").unwrap();
+    assert_row_map_in_step(&s, "after todo edits");
+    assert_eq!(index_texts(&s, "todo", &t1), ["buy oat milk"]);
+    s.delete_todo(&t2).unwrap();
+    assert_row_map_in_step(&s, "after a todo delete");
+
+    // Deleting an item cascades to its notes.
+    s.delete_item(&weekly).unwrap();
+    assert_row_map_in_step(&s, "after deleting an item with notes");
+    assert_eq!(index_rows(&s, &format!("ref_id = '{weekly}'")), 0);
+
+    // Undo replays the inverse statements, which fire the triggers again.
+    let mut undone = 0;
+    while undone < 6 {
+        assert!(s.undo().unwrap().is_some(), "history is long enough");
+        undone += 1;
+        assert_row_map_in_step(&s, &format!("after undoing {undone} steps"));
+    }
+    // The series is back with its title and own note.
+    assert_eq!(index_rows(&s, &format!("ref_id = '{weekly}'")), 2);
+}
+
+/// Inserts a decoy row into the index with no map row.
+fn decoy(s: &Store, text: &str, kind: &str, ref_id: &str, day: Option<&str>) {
+    s.conn()
+        .execute(
+            "INSERT INTO search_fts (text, kind, ref_id, day) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![text, kind, ref_id, day],
+        )
+        .unwrap();
+}
+
+/// The triggers address `search_fts` by the rowid the map gives them, not by
+/// `kind` and `ref_id` (which would scan). A decoy index row with the same
+/// kind, ref_id and day as a real one, but no map row, must survive every edit
+/// and delete of its source row untouched.
+#[test]
+fn search_triggers_address_the_index_by_rowid() {
+    let mut s = Store::open_in_memory().unwrap();
+    let item = s
+        .create_item(&series("Gym", "2026-10-12", Rule::Weekly, None))
+        .unwrap();
+    s.set_note(&item, None, "own").unwrap();
+    s.set_note(&item, Some(d("2026-10-19")), "day").unwrap();
+    let todo = s.add_todo("milk").unwrap();
+    decoy(&s, "decoy title", "title", &item, None);
+    decoy(&s, "decoy own", "note", &item, None);
+    decoy(&s, "decoy day", "note", &item, Some("2026-10-19"));
+    decoy(&s, "decoy todo", "todo", &todo, None);
+    let decoys = |s: &Store| -> Vec<String> {
+        s.conn()
+            .prepare("SELECT text FROM search_fts WHERE text LIKE 'decoy%' ORDER BY text")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect()
+    };
+    let all = ["decoy day", "decoy own", "decoy title", "decoy todo"];
+    assert_eq!(decoys(&s), all);
+
+    // Edits: title and todo text (UPDATE triggers), notes (delete + insert).
+    s.update_item(
+        &item,
+        &ItemEdit {
+            title: Some("Gym session".into()),
+            ..ItemEdit::default()
+        },
+    )
+    .unwrap();
+    s.set_todo_text(&todo, "oat milk").unwrap();
+    s.set_note(&item, None, "own edited").unwrap();
+    s.set_note(&item, Some(d("2026-10-19")), "day edited")
+        .unwrap();
+    s.conn()
+        .execute(
+            "UPDATE item_notes SET body = 'raw edited' WHERE item_id = ?1 AND date IS NULL",
+            [&item],
+        )
+        .unwrap();
+    assert_eq!(decoys(&s), all, "decoys survive edits unchanged");
+    assert_eq!(
+        index_texts(&s, "title", &item),
+        ["Gym session", "decoy title"]
+    );
+    assert_eq!(index_texts(&s, "todo", &todo), ["decoy todo", "oat milk"]);
+
+    // Deletes of the source rows.
+    s.delete_todo(&todo).unwrap();
+    s.delete_item(&item).unwrap();
+    assert_eq!(decoys(&s), all, "decoys survive deletes");
+    assert_eq!(index_rows(&s, "text NOT LIKE 'decoy%'"), 0);
+}
+
+/// The lookup the update and delete triggers make must use the map's index,
+/// not scan it.
+#[test]
+fn search_row_map_lookup_uses_its_index() {
+    let s = Store::open_in_memory().unwrap();
+    for sql in [
+        "SELECT rowid FROM search_fts_rows WHERE ref_id = 'x' AND kind = 'title' AND day IS NULL",
+        "SELECT rowid FROM search_fts_rows WHERE ref_id = 'x' AND kind = 'todo' AND day IS NULL",
+        "SELECT rowid FROM search_fts_rows WHERE ref_id = 'x' AND kind = 'note' AND day IS '2026-10-19'",
+    ] {
+        let steps: Vec<String> = s
+            .conn()
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(3))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert!(
+            steps
+                .iter()
+                .any(|st| st.starts_with("SEARCH") && st.contains("USING") && st.contains("INDEX")),
+            "plan for {sql:?} does not search by index: {steps:?}"
+        );
+        assert!(
+            !steps.iter().any(|st| st.starts_with("SCAN")),
+            "plan for {sql:?} scans: {steps:?}"
+        );
+    }
 }

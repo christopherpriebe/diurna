@@ -447,6 +447,69 @@ fn commands_limits_on_edits_details_and_size() {
 }
 
 #[test]
+fn commands_limits_accept_exactly_the_cap() {
+    // Exactly MAX_EDITS edits.
+    let edits: Vec<Edit> = (0..MAX_EDITS)
+        .map(|_| Edit::ClearSetting("limit".into()))
+        .collect();
+    let _g = script(Ok(Prepared {
+        summary: "s".into(),
+        details: vec![],
+        edits,
+    }));
+    let out = runtime().prepare(&invocation()).unwrap().unwrap();
+    assert_eq!(out.edits.len(), MAX_EDITS);
+
+    // Exactly MAX_DETAILS detail lines.
+    *ANSWER.lock().unwrap() = Some(Ok(Prepared {
+        summary: "s".into(),
+        details: vec!["d".into(); MAX_DETAILS],
+        edits: vec![],
+    }));
+    let out = runtime().prepare(&invocation()).unwrap().unwrap();
+    assert_eq!(out.details.len(), MAX_DETAILS);
+}
+
+#[test]
+fn commands_limits_accept_edits_of_exactly_the_byte_cap() {
+    // 64 entries of about 4000 bytes, the first one padded until the encoded
+    // size of all the edits is exactly the cap.
+    let entries = |first: usize| -> Vec<Edit> {
+        (0..64)
+            .map(|n| {
+                let len = if n == 0 { first } else { 4000 };
+                put(
+                    "cmd/tags",
+                    Some(&format!("k{n}")),
+                    vec![label(&"x".repeat(len))],
+                )
+            })
+            .collect()
+    };
+    let prepared = |first: usize| Prepared {
+        summary: "s".into(),
+        details: vec![],
+        edits: entries(first),
+    };
+    // Each padding byte is one encoded byte.
+    let base = prepared(0).edits_size();
+    let first = validate::MAX_EDITS_BYTES - base;
+    assert!(first <= MAX_STRING_BYTES, "pad of {first} bytes");
+    let exact = prepared(first);
+    assert_eq!(exact.edits_size(), validate::MAX_EDITS_BYTES);
+
+    let _g = script(Ok(exact));
+    let out = runtime().prepare(&invocation()).unwrap().unwrap();
+    assert_eq!(out.edits_size(), validate::MAX_EDITS_BYTES);
+
+    // One byte more is refused.
+    let over = prepared(first + 1);
+    assert_eq!(over.edits_size(), validate::MAX_EDITS_BYTES + 1);
+    *ANSWER.lock().unwrap() = Some(Ok(over));
+    common::invalid(runtime().prepare(&invocation()), "too large");
+}
+
+#[test]
 fn commands_a_plugin_without_the_hook_is_skipped() {
     struct Silent;
     impl Plugin for Silent {
@@ -602,6 +665,41 @@ fn parser_readings_are_checked_against_the_plugins_types() {
         parse_with(vec![reading(0.5); MAX_READINGS + 1]),
         "too many readings",
     );
+}
+
+#[test]
+fn parser_readings_accept_exactly_the_cap() {
+    assert_eq!(
+        parse_with(vec![reading(0.5); MAX_READINGS]).unwrap().len(),
+        MAX_READINGS
+    );
+    assert_eq!(MAX_READINGS, 16);
+}
+
+#[test]
+fn parser_readings_planned_span_must_be_one_the_calendar_can_store() {
+    // Ordered and inside the span limits, but the store would refuse them:
+    // too long a day, and a start past the last day the store allows.
+    for planned in [Span::new(0, 1441), Span::new(1500, 2940)] {
+        let unstorable = Reading {
+            planned: Some(planned),
+            ..reading(0.5)
+        };
+        common::invalid(
+            parse_with(vec![unstorable]),
+            &format!(
+                "has a planned span ({} to {}) the calendar cannot store",
+                planned.start, planned.end
+            ),
+        );
+    }
+    for planned in [Span::new(0, 1440), Span::new(1400, 2840)] {
+        let fine = Reading {
+            planned: Some(planned),
+            ..reading(0.5)
+        };
+        assert_eq!(parse_with(vec![fine]).unwrap().len(), 1, "{planned:?}");
+    }
 }
 
 #[test]

@@ -95,25 +95,36 @@ fn rewrite_refuses_a_value_in_the_phase_both() {
         .unwrap();
     s.set_field(&id, None, "p", "k", Phase::Plan, &FieldValue::Flag(true))
         .unwrap();
+    // The real stored slot (a one-off keeps its value under its own date),
+    // with only the phase changed: the refusal must come from the phase, not
+    // from a slot that is gone.
+    let stored = s.plugin_values("p").unwrap()[0].clone();
+    let ValuePlace::Field { item_id, date, .. } = stored.place.clone() else {
+        panic!("expected a field, got {stored:?}");
+    };
+    assert_eq!(date, Some(d("2026-02-10")), "the slot has its real date");
     let both = StoredValue {
         place: ValuePlace::Field {
-            item_id: id,
-            date: None,
+            item_id,
+            date,
             phase: Phase::Both,
         },
-        item_type: None,
-        key: "k".into(),
-        value: FieldValue::Flag(true),
+        ..stored.clone()
     };
     let label = s.next_undo_label().unwrap();
     assert!(label.is_some());
     let result = s.replace_value("p", &both, &FieldValue::Flag(false));
-    assert!(
-        matches!(result, Err(StoreError::InvalidPluginData(_))),
-        "{result:?}"
-    );
+    match result {
+        Err(StoreError::InvalidPluginData(message)) => {
+            assert!(!message.contains("gone"), "{message}");
+        }
+        other => panic!("expected InvalidPluginData, got {other:?}"),
+    }
     // Nothing was rewritten, and the history was not cut.
     assert_eq!(s.next_undo_label().unwrap(), label);
-    let stored = s.plugin_values("p").unwrap();
-    assert_eq!(stored[0].value, FieldValue::Flag(true));
+    assert_eq!(s.plugin_values("p").unwrap(), vec![stored]);
+    assert_eq!(
+        s.plugin_values("p").unwrap()[0].value,
+        FieldValue::Flag(true)
+    );
 }

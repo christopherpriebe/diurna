@@ -170,6 +170,55 @@ fn fill_plan_targets_open_blocks_per_day() {
 }
 
 #[test]
+fn fill_plan_open_is_the_core_plugins_plan_flag_only() {
+    let mut s = Store::open_in_memory().unwrap();
+    let day = "2026-10-21";
+    // Earlier than the one open block, so a block wrongly read as open would
+    // be offered first.
+    let foreign = block(&mut s, "Other plugin", day, 540, 60);
+    s.set_field(
+        &foreign,
+        None,
+        "other",
+        "open",
+        Phase::Plan,
+        &FieldValue::Flag(true),
+    )
+    .unwrap();
+    let actual = block(&mut s, "Actual phase", day, 600, 60);
+    s.set_field(
+        &actual,
+        None,
+        "core",
+        "open",
+        Phase::Actual,
+        &FieldValue::Flag(true),
+    )
+    .unwrap();
+    let real = open_block(&mut s, "Open", day, 660, 60);
+    let task = todo(&mut s, "Write", Some(30));
+
+    let loads = s.block_loads(d(day), d(day), today(), MORNING).unwrap();
+    let open: Vec<_> = loads.iter().map(|l| (l.title.as_str(), l.open)).collect();
+    assert_eq!(
+        open,
+        [
+            ("Other plugin", false),
+            ("Actual phase", false),
+            ("Open", true)
+        ]
+    );
+
+    let plan = s.fill_plan(today(), MORNING).unwrap();
+    assert_eq!(
+        plan.blocks.iter().map(|b| &b.item_id).collect::<Vec<_>>(),
+        [&real],
+        "only the core plan flag opens a block"
+    );
+    assert_eq!(placed(&s, MORNING), [(task, real, day.to_string())]);
+}
+
+#[test]
 fn fill_plan_series_override_closes_one_day() {
     let mut s = Store::open_in_memory().unwrap();
     let series = daily_block(&mut s, "Deep work", "2026-10-19", None, 60);

@@ -189,7 +189,10 @@ fn slash_table_reserved_names_beat_plugins() {
         ]
     );
     assert_eq!(t.dropped_keywords[0].plugin, "p");
-    assert!(t.dropped_keywords[0].message().contains("go"));
+    assert_eq!(
+        t.dropped_keywords[0].message(),
+        "parse keyword \"go\" is a reserved command name and was not used"
+    );
     assert_eq!(entry(&t, "p/event").keywords, ["fine"]);
     assert_eq!(t.find("go"), None);
 }
@@ -242,7 +245,16 @@ fn slash_table_drops_contested_words_for_both() {
     assert_eq!(entry(&t, "alpha").keywords, ["mine"]);
     assert_eq!(type_id(t.find("alpha").expect("alpha")), "a/x");
     assert_eq!(t.find("shared"), None);
-    assert!(dropped_message_mentions(&t, "shared"));
+    // The log line says another plugin or command has the word.
+    let messages: Vec<String> = t.dropped_keywords.iter().map(|d| d.message()).collect();
+    assert_eq!(
+        messages,
+        [
+            "parse keyword \"shared\" is claimed by another plugin or command and was not used",
+            "parse keyword \"shared\" is claimed by another plugin or command and was not used",
+            "parse keyword \"alpha\" is claimed by another plugin or command and was not used",
+        ]
+    );
 
     // Keywords of a plugin without parse are not names.
     let keywords = [PluginKeywords {
@@ -251,12 +263,6 @@ fn slash_table_drops_contested_words_for_both() {
         parse: false,
     }];
     assert_eq!(table(&types, &keywords).find("mine"), None);
-}
-
-fn dropped_message_mentions(t: &Table, word: &str) -> bool {
-    t.dropped_keywords
-        .iter()
-        .all(|d| d.word != word || d.message().contains(word))
 }
 
 #[test]
@@ -403,7 +409,10 @@ fn slash_keywords_of_a_plugin_without_a_command_are_reported() {
         ]
     );
     assert_eq!(entry(&t, "alpha").keywords, ["boo"]);
-    assert!(t.dropped_keywords[0].message().contains("no item type"));
+    assert_eq!(
+        t.dropped_keywords[0].message(),
+        "parse keyword \"boo\" was not used: the plugin has no item type command"
+    );
 }
 
 #[test]

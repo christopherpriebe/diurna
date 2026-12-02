@@ -6,7 +6,7 @@ mod common;
 use common::{batch_of, d, ids};
 use diurna_host::{
     Batch, Change, RecomputeResult, Scheduler, DEFAULT_DEBOUNCE_MS, DEFAULT_MAX_WAIT_MS,
-    MAX_FEEDBACK_HOPS,
+    MAX_FEEDBACK_HOPS, RETRY_BASE_MS, RETRY_CAP_MS,
 };
 use diurna_sdk::prelude::*;
 
@@ -356,21 +356,24 @@ fn scheduler_max_wait_is_configurable() {
 }
 
 #[test]
-fn scheduler_requeue_puts_a_batch_back_and_restarts_the_debounce() {
+fn scheduler_requeue_puts_a_batch_back_and_backs_off() {
     let mut s = without_rules();
     s.on_change(&Change::item(["gym/workout"]), 0);
     let batch = s.due(150).unwrap();
     assert!(!s.is_dirty());
 
+    // The first failure waits RETRY_BASE_MS (500), longer than the debounce.
     s.requeue(&batch, 400);
     assert!(s.is_dirty());
-    assert!(s.due(549).is_none());
-    assert_eq!(s.due(550).unwrap(), batch);
+    assert!(s.due(899).is_none());
+    assert_eq!(s.due(900).unwrap(), batch);
 
-    // It merges with what is dirty already, and drops unknown plugins.
+    // It merges with what is dirty already, and drops unknown plugins. This
+    // is the second failure in a row: 1 s of backoff from 1_050.
     s.on_change(&Change::item(["core/event"]), 1_000);
     s.requeue(&batch_of(&["gym", "gone"], &["gone"]), 1_050);
-    assert_eq!(s.due(1_200).unwrap().plan, ids(&["gym", "diary"]));
+    assert!(s.due(2_049).is_none());
+    assert_eq!(s.due(2_050).unwrap().plan, ids(&["gym", "diary"]));
 
     // Nothing to put back: nothing starts.
     s.requeue(&Batch::default(), 2_000);
@@ -532,7 +535,7 @@ fn scheduler_occupancy_is_asked_for_without_a_checker() {
     s.on_change(&Change::settings("plain"), 2_000);
     assert!(s.due(2_150).is_none());
 
-    // A requeued batch keeps the request.
+    // A requeued batch keeps the request (after the 500 ms of backoff).
     s.requeue(
         &Batch {
             occupancy: true,
@@ -540,7 +543,8 @@ fn scheduler_occupancy_is_asked_for_without_a_checker() {
         },
         3_000,
     );
-    assert!(s.due(3_150).unwrap().occupancy);
+    assert!(s.due(3_499).is_none());
+    assert!(s.due(3_500).unwrap().occupancy);
 }
 
 #[test]
@@ -576,4 +580,223 @@ fn scheduler_occupancy_is_not_asked_for_when_nothing_extends() {
     assert!(s.due(150).is_none());
     s.on_visible_window(d(12), d(18), 1_000);
     assert!(s.due(1_150).is_none());
+}
+
+// Retry backoff after a failed recompute.
+
+/// A scheduler with `gym` dirty from a change at 0 and its batch handed out.
+fn with_a_failed_batch() -> (Scheduler, Batch) {
+    let mut s = without_rules();
+    s.on_change(&Change::item(["gym/workout"]), 0);
+    let batch = s.due(150).unwrap();
+    (s, batch)
+}
+
+#[test]
+fn scheduler_retry_constants_are_half_a_second_and_a_minute() {
+    assert_eq!(RETRY_BASE_MS, 500);
+    assert_eq!(RETRY_CAP_MS, 60_000);
+}
+
+#[test]
+fn scheduler_requeue_backoff_doubles_per_consecutive_failure() {
+    let (mut s, batch) = with_a_failed_batch();
+    assert_eq!(s.consecutive_failures(), 0);
+    let mut now = 1_000;
+    for (failures, delay) in [(1, 500), (2, 1_000), (3, 2_000), (4, 4_000), (5, 8_000)] {
+        s.requeue(&batch, now);
+        assert_eq!(s.consecutive_failures(), failures);
+        assert_eq!(s.next_due_ms(), Some(now + delay), "failure {failures}");
+        assert_eq!(s.due(now + delay).unwrap(), batch);
+        now += delay + 10;
+    }
+}
+
+#[test]
+fn scheduler_requeue_backoff_stops_doubling_at_the_cap() {
+    let (mut s, batch) = with_a_failed_batch();
+    let mut now = 0;
+    for failure in 1..=20_u32 {
+        s.requeue(&batch, now);
+        let delay = (RETRY_BASE_MS << (failure - 1).min(20)).min(RETRY_CAP_MS);
+        match failure {
+            7 => assert_eq!(delay, 32_000),
+            8 => assert_eq!(delay, 60_000),
+            _ => {}
+        }
+        assert_eq!(s.next_due_ms(), Some(now + delay), "failure {failure}");
+        s.due(now + delay);
+        now += delay;
+    }
+    // 500 * 2^6 = 32 s, 2^7 = 64 s: from the 8th failure on, the cap.
+    s.requeue(&batch, 1_000_000);
+    assert_eq!(s.next_due_ms(), Some(1_000_000 + RETRY_CAP_MS));
+}
+
+#[test]
+fn scheduler_requeue_backoff_never_overflows() {
+    let (mut s, batch) = with_a_failed_batch();
+    for _ in 0..200 {
+        s.requeue(&batch, 1_000);
+    }
+    assert_eq!(s.consecutive_failures(), 200);
+    assert_eq!(s.next_due_ms(), Some(1_000 + RETRY_CAP_MS));
+
+    // Near the end of time the sum saturates instead of overflowing.
+    s.requeue(&batch, u64::MAX - 10);
+    assert_eq!(s.next_due_ms(), Some(u64::MAX));
+}
+
+#[test]
+fn scheduler_requeue_counts_a_failure_even_for_an_empty_batch() {
+    let mut s = without_rules();
+    s.requeue(&Batch::default(), 0);
+    s.requeue(&Batch::default(), 10);
+    assert_eq!(s.consecutive_failures(), 2);
+    assert!(!s.is_dirty());
+    assert_eq!(s.next_due_ms(), None);
+
+    // The backoff is remembered for what comes next: the third delay is 2 s.
+    s.on_change(&Change::item(["gym/workout"]), 20);
+    s.requeue(&batch_of(&["gym"], &[]), 100);
+    assert_eq!(s.consecutive_failures(), 3);
+    assert_eq!(s.next_due_ms(), Some(100 + 2_000));
+}
+
+#[test]
+fn scheduler_due_waits_for_the_retry_time_exactly() {
+    let (mut s, batch) = with_a_failed_batch();
+    s.requeue(&batch, 10_000);
+    assert!(s.due(10_000).is_none());
+    assert!(s.due(10_499).is_none());
+    assert!(s.is_dirty(), "a refused due() keeps the batch");
+    assert_eq!(s.due(10_500).unwrap(), batch);
+}
+
+#[test]
+fn scheduler_retry_waits_when_the_debounce_is_longer_than_the_backoff() {
+    let mut s = Scheduler::new(2_000).with_max_wait_ms(10_000);
+    s.register(&gym());
+    s.on_change(&Change::item(["gym/workout"]), 0);
+    let batch = s.due(2_000).unwrap();
+    s.requeue(&batch, 5_000);
+    // max(quiet end 7_000, retry 5_500): the debounce still restarts.
+    assert_eq!(s.next_due_ms(), Some(7_000));
+    assert!(s.due(6_999).is_none());
+    assert_eq!(s.due(7_000).unwrap(), batch);
+}
+
+#[test]
+fn scheduler_success_resets_the_backoff() {
+    let (mut s, batch) = with_a_failed_batch();
+    s.requeue(&batch, 1_000);
+    s.requeue(&batch, 2_000);
+    s.requeue(&batch, 4_000);
+    assert_eq!(s.consecutive_failures(), 3);
+    assert_eq!(s.next_due_ms(), Some(6_000));
+    assert!(s.due(6_000).is_some());
+
+    // A successful result with nothing to feed back ends it.
+    s.on_recomputed(&RecomputeResult::default(), 6_100);
+    assert_eq!(s.consecutive_failures(), 0);
+
+    // The next change is due after the normal debounce...
+    s.on_change(&Change::item(["gym/workout"]), 7_000);
+    assert_eq!(s.next_due_ms(), Some(7_150));
+    let batch = s.due(7_150).unwrap();
+
+    // ...and the next failure starts again at 500 ms.
+    s.requeue(&batch, 8_000);
+    assert_eq!(s.consecutive_failures(), 1);
+    assert_eq!(s.next_due_ms(), Some(8_500));
+}
+
+#[test]
+fn scheduler_success_forgets_the_retry_time() {
+    let (mut s, batch) = with_a_failed_batch();
+    s.requeue(&batch, 1_000); // retry at 1_500
+    s.on_recomputed(&RecomputeResult::default(), 1_100);
+    s.on_change(&Change::item(["core/event"]), 1_200);
+    assert_eq!(s.next_due_ms(), Some(1_350), "the normal debounce again");
+}
+
+#[test]
+fn scheduler_success_with_feedback_ends_the_backoff_too() {
+    let (mut s, batch) = with_a_failed_batch();
+    s.requeue(&batch, 1_000);
+    s.requeue(&batch, 2_000);
+    assert!(s.due(4_000).is_some());
+    s.on_recomputed(&standing_result(&["core/event"]), 4_100);
+    assert_eq!(s.consecutive_failures(), 0);
+    // The feedback round is due after the normal debounce, not a backoff.
+    assert_eq!(s.next_due_ms(), Some(4_250));
+    assert_eq!(s.due(4_250).unwrap().plan, ids(&["diary"]));
+}
+
+#[test]
+fn scheduler_a_change_during_the_backoff_does_not_cut_it_short() {
+    let (mut s, batch) = with_a_failed_batch();
+    s.requeue(&batch, 1_000); // retry at 1_500
+    s.on_change(&Change::item(["core/event"]), 1_100);
+    // The user's change is quiet at 1_250, but the backoff runs to 1_500.
+    assert_eq!(s.next_due_ms(), Some(1_500));
+    assert!(s.due(1_250).is_none());
+    assert!(s.due(1_499).is_none());
+    let handed_out = s.due(1_500).unwrap();
+    assert_eq!(handed_out.plan, ids(&["gym", "diary"]), "joined the batch");
+
+    // The other events that mark things dirty wait too.
+    s.requeue(&batch, 2_000); // 2nd failure: retry at 3_000
+    s.mark_all(2_100);
+    s.on_visible_window(d(1), d(7), 2_200);
+    assert_eq!(s.next_due_ms(), Some(3_000));
+    assert!(s.due(2_999).is_none());
+    assert!(s.due(3_000).is_some());
+}
+
+#[test]
+fn scheduler_max_wait_does_not_override_the_backoff() {
+    // The 1 s cap against the 2 s third delay.
+    let (mut s, batch) = with_a_failed_batch();
+    assert_eq!(DEFAULT_MAX_WAIT_MS, 1_000);
+    s.requeue(&batch, 0);
+    s.requeue(&batch, 0);
+    s.requeue(&batch, 0);
+    assert_eq!(s.next_due_ms(), Some(2_000));
+    assert!(s.due(1_000).is_none());
+    assert!(s.due(1_999).is_none());
+    assert!(s.due(2_000).is_some());
+
+    // A tight cap changes nothing either.
+    let mut s = Scheduler::default().with_max_wait_ms(100);
+    s.register(&gym());
+    s.requeue(&batch_of(&["gym"], &[]), 0);
+    assert_eq!(s.next_due_ms(), Some(500));
+    assert!(s.due(499).is_none());
+    assert!(s.due(500).is_some());
+}
+
+#[test]
+fn scheduler_backoff_survives_due_and_unregister() {
+    let (mut s, batch) = with_a_failed_batch();
+    s.requeue(&batch, 1_000);
+    s.requeue(&batch, 1_100); // retry at 2_100
+    assert_eq!(s.due(2_100).unwrap(), batch);
+    assert_eq!(s.consecutive_failures(), 2, "due() does not clear it");
+
+    // Nothing is dirty; a later change is still held back by the old retry
+    // time only if it is later than the debounce, which it is not here.
+    s.on_change(&Change::item(["gym/workout"]), 3_000);
+    assert_eq!(s.next_due_ms(), Some(3_150));
+    let batch = s.due(3_150).unwrap();
+
+    // The next failure continues the count: the third, 2 s.
+    s.requeue(&batch, 4_000);
+    assert_eq!(s.next_due_ms(), Some(6_000));
+
+    // Unregistering a plugin leaves it alone.
+    s.unregister("gym");
+    assert_eq!(s.consecutive_failures(), 3);
+    s.on_change(&Change::item(["core/event"]), 4_100);
+    assert_eq!(s.next_due_ms(), Some(6_000));
 }

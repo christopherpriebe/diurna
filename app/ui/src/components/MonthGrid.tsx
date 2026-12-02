@@ -19,7 +19,7 @@ import { type IsBackground, cellLimit, itemsByDate, loggedSleep } from "../lib/m
 import { formatTime } from "../lib/time";
 import { formatDuration } from "../lib/timeInput";
 import { monthGrid } from "../lib/view";
-import { createMinuteClock } from "../state/minuteClock";
+import { useNow } from "../state/minuteClock";
 import { ByKey } from "./ByKey";
 import { WarningDot, WarningText } from "./WarningDot";
 
@@ -57,7 +57,7 @@ export interface MonthGridProps {
  * number and the selected day an ink ring.
  */
 export function MonthGrid(props: MonthGridProps) {
-  const now = createMinuteClock(props.clock);
+  const now = useNow(props.clock);
   const stamp = createMemo<Stamp>(() => ({ date: dateOf(now()), minutes: minutesOf(now()) }));
   // Keyed on the month, not the selected date, so selecting a day rebuilds nothing.
   const firstOfMonth = createMemo(() => monthStart(props.selected));

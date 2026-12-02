@@ -5,8 +5,9 @@
 //! changes (and, when asked, where a one-off sits): plugin fields, actuals,
 //! notes and a running timer stay with the item, so converting back finds
 //! them again. The one thing that depends on the type is the link to todos:
-//! only `core/block` items hold todos, so leaving that type sends the open
-//! linked todos back to the pool. Done todos keep their link as history.
+//! the interface gives todos only to `core/block` items, so leaving that type
+//! sends the open linked todos back to the pool. Done todos keep their link as
+//! history.
 
 use diurna_core::builtin::BLOCK_TYPE_ID;
 use diurna_core::{Date, Minutes};

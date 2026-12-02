@@ -11,7 +11,7 @@ This page covers where Diurna stands and what could come next. None of it is a c
 5. **Task management.** Nested todos with due dates, priorities and estimates, and open blocks that fill with todos.
 6. **Explicit item types.** A slash command line and converting an item to another type.
 
-A tech-debt round followed. It added one baseline schema, schema-driven undo checks, typed validation, wasmtime 50, shared Rust/TypeScript case files and `cargo xtask check`. After it came a round of bug fixes (D72, D73).
+A tech-debt round followed. It added one baseline schema, schema-driven undo checks, typed validation, wasmtime 50, shared Rust/TypeScript case files and `cargo xtask check`. After it came a round of bug fixes (D72, D73), and then a hardening round: tests audited and tightened across every crate and the UI, a flaky first open fixed (D76), faster search triggers (D77), plugin host limits (D78), recompute backoff (D79), one shared minute clock (D80), a day view that reads its week once (D81) and behaviour-preserving refactors.
 
 ## Known issues worth fixing
 
@@ -20,22 +20,19 @@ A tech-debt round followed. It added one baseline schema, schema-driven undo che
 - **One shared data folder.** Dev builds and the installed app use the same data folder (`app.diurna`), and nothing stops two processes opening one database. Fix: give debug builds their own folder and add a lock or `tauri-plugin-single-instance`.
 - **Silent start failure.** If start-up fails in the bundled app, the app just disappears and the error only goes to stderr. It should show a dialog and offer to move the database aside.
 - **No automatic backup.** There is no daily `VACUUM INTO backups/` with pruning, and an old database isn't copied aside before it is refused.
-- **Endless recompute retries.** A failing recompute retries forever with no backoff, and nothing is logged to a file.
-- **Plugin host limits.** Small gaps: the WASI resource-table capacity, a size cap in `load_file`, and flushing a plugin's last log line on drop.
+- **Recompute failures are not logged to a file.** A failing recompute now backs off (D79), but nothing writes the failure to a log file; `Scheduler::consecutive_failures` gives the count to record.
+- **Type-change rules live in the app.** Which types an item may take and when a retyped item is filed into or out of a night are decided in `app/src-tauri/src/api/retype.rs` and `api/nights.rs`; `Store::set_item_type` only applies the placement it is given. Moving `place_for` and `file_night` into `diurna-core` would let a CLI share them.
+- **Uninstall reads the whole plugin file.** The app's `claims` check (`app/src-tauri/src/plugin_host/files.rs`) reads a plugin file with an uncapped `std::fs::read`; it should use `plugin_files::read_component`, as install, replace and the folder scan do (D78).
 
 ### Performance
 
 - **Plugin compilation.** wasmtime is built without `parallel-compilation` or its compile cache, so every plugin is compiled from scratch, on one thread, at every start. Replacing or uninstalling a plugin also compiles the old file while the store is locked.
 - **Window waits for plugins.** The window opens only after every plugin is compiled and upgraded. Loading plugins after the window shows would start the app faster.
-- **Search index.** The FTS sync triggers scan the whole index on every edit (`kind`/`ref_id` are UNINDEXED).
-- **Statement caching.** The hot store queries use `prepare` instead of `prepare_cached`.
-- **Day view reloads.** Each ←/→ in the day view reloads its data and then reads the whole week again for the stats.
-- **Minute clocks.** The UI keeps four separate minute clocks, and none of them ticks on wake or focus.
+- **Search index on older databases.** The search triggers find their row by rowid (D77), but a database created before that keeps its old triggers, which scan the whole index on every edit, until it is recreated.
 
 ### Tooling
 
 - **Test binaries.** `app/src-tauri/tests` builds about 27 integration-test binaries of about 90 MB each. Merging them into one would save about 2 GB of `target/` and most of the link time.
-- **Free space check.** `cargo xtask check` cleans `target/` only above 25 GB and ignores free disk space.
 
 ## Ideas
 

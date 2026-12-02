@@ -928,6 +928,34 @@ fn fields_dismissals_dismiss_undismiss_and_list_per_plugin() {
     assert!(s.dismissed("q").unwrap().contains("mon-run"));
 }
 
+#[test]
+fn fields_dismissed_since_is_newest_first_bounded_and_per_plugin() {
+    let mut s = Store::open_in_memory().unwrap();
+    for (plugin, key, at) in [
+        ("p", "a", 100),
+        ("p", "b", 200),
+        ("p", "c", 200),
+        ("p", "d", 50),
+        ("q", "e", 300),
+    ] {
+        s.dismiss_proposal(plugin, key, at).unwrap();
+    }
+    let since = |plugin: &str, ms: i64, limit: usize| s.dismissed_since(plugin, ms, limit).unwrap();
+
+    // Newest first; the same millisecond comes in reverse key order; `since`
+    // itself is included; older ones and other plugins' are left out.
+    assert_eq!(since("p", 100, 10), ["c", "b", "a"]);
+    assert_eq!(since("p", 200, 10), ["c", "b"]);
+    assert_eq!(since("q", 0, 10), ["e"]);
+    assert_eq!(since("p", 0, 10), ["c", "b", "a", "d"]);
+    // At most `limit`, of the newest.
+    assert_eq!(since("p", 100, 2), ["c", "b"]);
+    assert_eq!(since("p", 100, 1), ["c"]);
+    assert!(since("p", 201, 10).is_empty());
+    assert!(since("p", 100, 0).is_empty());
+    assert!(since("nobody", 0, 10).is_empty());
+}
+
 // --- create_item_with_plan -----------------------------------------------
 
 #[test]

@@ -213,7 +213,7 @@ pub enum CellKind {
     Flag,
     /// A calendar day.
     Day,
-    /// A time of day.
+    /// A time of day in minutes from midnight.
     Time,
     /// Labelled pieces of time.
     Segments,

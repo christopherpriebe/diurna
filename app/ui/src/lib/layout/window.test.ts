@@ -30,4 +30,17 @@ describe("geometry", () => {
     expect(yToMinute(-20)).toBe(0);
     expect(yToMinute(5000)).toBe(1500);
   });
+
+  it("clamps to the window's own start and end, not to midnight", () => {
+    expect(yToMinute(-20, DESIGN_WINDOW)).toBe(DESIGN_WINDOW.start);
+    expect(yToMinute(-20, DESIGN_WINDOW)).toBe(360);
+    expect(yToMinute(5000, DESIGN_WINDOW)).toBe(DESIGN_WINDOW.end);
+    expect(yToMinute(0, DESIGN_WINDOW)).toBe(360);
+  });
+
+  it("maps the edges of the default window to its first and last minute", () => {
+    expect(yToMinute(0)).toBe(0);
+    expect(yToMinute(gridHeight())).toBe(1500);
+    expect(yToMinute(minuteToY(1440))).toBe(1440); // the next midnight is inside the window
+  });
 });

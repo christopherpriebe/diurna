@@ -88,4 +88,33 @@ mod tests {
         let lengths: Vec<usize> = rows.iter().map(|(_, n)| *n).collect();
         assert_eq!(lengths, [1, 2, 3, 1]);
     }
+
+    /// A context with `today` and nothing else.
+    fn on(today: &str) -> Context {
+        Context {
+            today: day(today),
+            now: 0,
+            horizon_end: day("2026-11-30"),
+            items: vec![],
+            settings: vec![],
+            dismissed: vec![],
+            collections: vec![],
+        }
+    }
+
+    #[test]
+    fn streaks_over_leaves_out_days_before_today() {
+        let dates = ["2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22"].map(day);
+        // 21 is over the limit (row 3) but before today; only 22 is reported.
+        let over = on("2026-10-22").streaks_over(dates, 2);
+        assert_eq!(over, [(day("2026-10-22"), 4)]);
+    }
+
+    #[test]
+    fn streaks_over_needs_a_row_longer_than_the_limit() {
+        let dates = ["2026-10-20", "2026-10-21", "2026-10-22"].map(day);
+        // Day 21 is today and its row is exactly the limit: not over.
+        let over = on("2026-10-21").streaks_over(dates, 2);
+        assert_eq!(over, [(day("2026-10-22"), 3)]);
+    }
 }

@@ -179,7 +179,7 @@ describe("week stats in the sidebar", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Day" }));
     const stats = await screen.findByRole("region", { name: "This week" });
     expect(await within(stats).findByText("0m / 1h")).toBeInTheDocument();
-    expect(api.occurrenceCalls).toContainEqual({ from: "2026-10-12", to: "2026-10-18" });
+    expect(api.occurrenceCalls.some((c) => c.from <= "2026-10-12" && c.to >= "2026-10-18")).toBe(true);
   });
 
   it("follows an actual typed in the panel", async () => {

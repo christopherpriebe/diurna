@@ -356,6 +356,46 @@ mod tests {
     }
 
     #[test]
+    fn date_parse_reports_the_documented_error() {
+        // Shape problems are a format error that carries the input.
+        assert_eq!(
+            Date::parse("2025-3-9"),
+            Err(CoreError::DateFormat("2025-3-9".into()))
+        );
+        // A well-formed string that is no calendar day is out of range.
+        assert_eq!(
+            Date::parse("2025-02-30"),
+            Err(CoreError::DateOutOfRange {
+                year: 2025,
+                month: 2,
+                day: 30
+            })
+        );
+    }
+
+    #[test]
+    fn date_new_refuses_years_outside_0_to_9999() {
+        assert_eq!(
+            Date::new(-1, 12, 31),
+            Err(CoreError::DateOutOfRange {
+                year: -1,
+                month: 12,
+                day: 31
+            })
+        );
+        assert_eq!(
+            Date::new(10_000, 1, 1),
+            Err(CoreError::DateOutOfRange {
+                year: 10_000,
+                month: 1,
+                day: 1
+            })
+        );
+        assert!(Date::new(0, 1, 1).is_ok());
+        assert!(Date::new(9999, 12, 31).is_ok());
+    }
+
+    #[test]
     fn date_add_days_crosses_months_and_years() {
         assert_eq!(d("2025-01-31").add_days(1).unwrap(), d("2025-02-01"));
         assert_eq!(d("2024-02-28").add_days(1).unwrap(), d("2024-02-29"));

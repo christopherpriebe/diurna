@@ -679,8 +679,8 @@ fn recompute_requeued_batch_runs_again() {
     let batch = w.scheduler.due(150).unwrap();
     // The recompute failed (say the database was locked): put it back.
     w.scheduler.requeue(&batch, 200);
-    assert!(w.scheduler.due(300).is_none());
-    assert_eq!(w.scheduler.due(350).unwrap(), batch);
+    assert!(w.scheduler.due(699).is_none());
+    assert_eq!(w.scheduler.due(700).unwrap(), batch);
 }
 
 // Planners that react to each other forever.
@@ -911,8 +911,9 @@ fn recompute_error_leaves_the_cache_untouched_and_the_requeued_batch_replays_it(
     scheduler.mark_all(0);
     let batch = scheduler.due(150).unwrap();
 
-    // The plan call removes `victim`, whose check then fails the run after
-    // the cache copy was updated.
+    // The plan call removes `victim`, whose summarize then fails the run
+    // before step 3 touches the cache (the populated-cache test below fails
+    // it after the cache copy was updated).
     let failed = recompute(&store, &registry, &mut cache, &batch, moment(150), week());
     assert!(matches!(failed, Err(RecomputeError::Host(_))));
     assert!(cache.is_empty());
@@ -920,14 +921,142 @@ fn recompute_error_leaves_the_cache_untouched_and_the_requeued_batch_replays_it(
 
     // Requeue and replay: the diff and the standing types arrive now.
     scheduler.requeue(&batch, 200);
-    let again = scheduler.due(350).unwrap();
+    let again = scheduler.due(700).unwrap();
     assert_eq!(again, batch);
-    let r = recompute(&store, &registry, &mut cache, &again, moment(350), week()).unwrap();
+    let r = recompute(&store, &registry, &mut cache, &again, moment(700), week()).unwrap();
     assert_eq!(r.proposals.added.len(), 1);
     assert_eq!(r.standing_types, ["saboteur/night"]);
     assert_eq!(r.checked, ["saboteur"]);
     assert_eq!(cache.len(), 1);
     *REGISTRY.lock().unwrap() = None;
+}
+
+static DRIFT_REGISTRY: Mutex<Option<Arc<Registry>>> = Mutex::new(None);
+
+/// Plans two standing proposals, a `night` at its `bedtime` setting and a
+/// `nap`. While its `armed` setting is set it plans only the night and
+/// removes the plugin `victim` from the registry while the recompute runs, so
+/// the run fails after the cache copy was updated.
+struct Drifter;
+impl Plugin for Drifter {
+    const HOOKS: &'static [diurna_sdk::Hook] = diurna_sdk::Hook::CLASSIC;
+
+    fn describe() -> Info {
+        Info::new("drifter", "Drifter", "0.1.0")
+            .item_type(ItemType::new("night", "Night", "#364fc7"))
+            .item_type(ItemType::new("nap", "Nap", "#5c7cfa"))
+            .setting(FieldDef::setting("bedtime", Kind::number()))
+            .setting(FieldDef::setting("armed", Kind::number()))
+    }
+    fn plan(ctx: &Context) -> Result<Vec<Proposal>, String> {
+        let number = |key: &str| {
+            ctx.settings.iter().find_map(|f| match f.value {
+                FieldValue::Number(n) if f.key == key => Some(n),
+                _ => None,
+            })
+        };
+        let armed = number("armed").is_some_and(|n| n > 0.0);
+        if armed {
+            if let Ok(guard) = DRIFT_REGISTRY.lock() {
+                if let Some(registry) = guard.as_ref() {
+                    // Fails once it is gone; that is fine.
+                    let _ = registry.unregister("victim");
+                }
+            }
+        }
+        let bedtime = number("bedtime").map_or(1380, |n| n as i32);
+        let mut out = vec![Proposal::new(
+            "night",
+            "drifter/night",
+            "Night",
+            ctx.today,
+            Span::new(bedtime, bedtime + 480),
+            "bedtime",
+        )
+        .mode(Mode::Standing)];
+        if !armed {
+            out.push(
+                Proposal::new(
+                    "nap",
+                    "drifter/nap",
+                    "Nap",
+                    ctx.today,
+                    Span::new(780, 840),
+                    "afternoon",
+                )
+                .mode(Mode::Standing),
+            );
+        }
+        Ok(out)
+    }
+}
+
+#[test]
+fn recompute_error_leaves_a_populated_cache_unchanged_and_the_replay_diffs_against_it() {
+    let registry = Arc::new(Registry::new());
+    registry.register(native::<Drifter>()).unwrap();
+    registry.register(native::<Victim>()).unwrap();
+    *DRIFT_REGISTRY.lock().unwrap() = Some(Arc::clone(&registry));
+    let mut store = Store::open_in_memory().unwrap();
+    let mut cache = ProposalCache::new();
+    let mut scheduler = scheduler_for(&registry);
+
+    // A first run succeeds and fills the cache with both standing proposals.
+    scheduler.mark_all(0);
+    let first = scheduler.due(150).unwrap();
+    let r = recompute(&store, &registry, &mut cache, &first, moment(150), week()).unwrap();
+    assert_eq!(r.proposals.added.len(), 2);
+    assert_eq!(cache.len(), 2);
+    let night = cache.get("drifter", "night").cloned().unwrap();
+    assert_eq!(night.proposal.planned, Span::new(1380, 1860));
+    let snapshot = cache.clone();
+
+    // The next run would move the night and drop the nap, but the plan call
+    // removes `victim`, whose check then fails the run at step 4, after the
+    // copy of the cache was updated.
+    store
+        .set_setting("drifter", "bedtime", &FieldValue::Number(1320.0))
+        .unwrap();
+    store
+        .set_setting("drifter", "armed", &FieldValue::Number(1.0))
+        .unwrap();
+    // Only the check step asks for `victim`: plan and summarize, which run
+    // before the cache is touched, do not.
+    let second = common::batch_with(&["drifter"], &["drifter"], &["drifter", "victim"]);
+    let failed = recompute(
+        &store,
+        &registry,
+        &mut cache,
+        &second,
+        moment(1_150),
+        week(),
+    );
+    assert!(matches!(failed, Err(RecomputeError::Host(_))), "{failed:?}");
+    assert_eq!(cache, snapshot);
+    assert_eq!(cache.len(), 2);
+    assert_eq!(cache.get("drifter", "night"), Some(&night));
+    assert!(cache.get("drifter", "nap").is_some());
+
+    // Requeue and replay: the diff is against the old cache, exactly the
+    // moved night and the dropped nap.
+    scheduler.requeue(&second, 1_200);
+    let again = scheduler.due(1_700).unwrap();
+    assert_eq!(again.plan, ["drifter"]);
+    let r = recompute(&store, &registry, &mut cache, &again, moment(1_700), week()).unwrap();
+    assert!(r.proposals.added.is_empty());
+    assert_eq!(r.proposals.updated.len(), 1);
+    let moved = &r.proposals.updated[0];
+    assert_eq!(moved.proposal.key, "night");
+    assert_eq!(moved.proposal.planned, Span::new(1320, 1800));
+    assert_eq!(
+        r.proposals.removed,
+        [diurna_host::ProposalRef {
+            plugin: "drifter".into(),
+            key: "nap".into()
+        }]
+    );
+    assert_eq!(cache.len(), 1);
+    *DRIFT_REGISTRY.lock().unwrap() = None;
 }
 
 /// A planner without stats, a stats provider that echoes the view it was

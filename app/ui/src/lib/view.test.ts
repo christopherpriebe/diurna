@@ -5,6 +5,7 @@ import {
   effectiveMode,
   modeLabel,
   monthGrid,
+  dataRange,
   queryRange,
   rangeTitle,
   sameRange,
@@ -49,8 +50,11 @@ describe("monthGrid", () => {
       expect(g.rows).toBeLessThanOrEqual(6);
       expect(g.days).toHaveLength(g.rows * 7);
       expect(g.days.filter((d) => d.startsWith(prefix))).toHaveLength(daysInMonth(`${prefix}-15`));
-      // The month's days are contiguous inside the grid.
-      expect(g.days.some((d) => d === `${prefix}-01`)).toBe(true);
+      // The month's days are contiguous inside the grid: first to last, nothing of another month between.
+      const first = g.days.indexOf(`${prefix}-01`);
+      const last = g.days.indexOf(`${prefix}-${String(daysInMonth(`${prefix}-15`)).padStart(2, "0")}`);
+      expect(first).toBeGreaterThanOrEqual(0);
+      expect(last - first).toBe(daysInMonth(`${prefix}-15`) - 1);
     }
   });
 });
@@ -119,6 +123,24 @@ describe("queryRange", () => {
     expect(coversWeek({ from: "2026-10-12", to: "2026-10-17" }, "2026-10-12")).toBe(false);
     expect(coversWeek({ from: "2026-10-13", to: "2026-10-25" }, "2026-10-12")).toBe(false);
     expect(coversWeek(null, "2026-10-12")).toBe(false);
+  });
+});
+
+describe("dataRange", () => {
+  it("loads the whole week for the day view, so a step inside the week needs no read", () => {
+    expect(dataRange("day", "2026-10-13")).toEqual({ from: "2026-10-12", to: "2026-10-19" });
+    expect(dataRange("day", "2026-10-18")).toEqual({ from: "2026-10-12", to: "2026-10-19" });
+    expect(dataRange("day", "2026-10-19")).toEqual({ from: "2026-10-19", to: "2026-10-26" });
+  });
+  it("is the query range for the week and the month", () => {
+    expect(dataRange("week", "2026-10-13")).toEqual(queryRange("week", "2026-10-13"));
+    expect(dataRange("month", "2026-10-13")).toEqual(queryRange("month", "2026-10-13"));
+  });
+  it("covers the week of every date it is given for, and the day after the visible window", () => {
+    for (const sel of ["2026-10-12", "2026-10-15", "2026-10-18"]) {
+      expect(coversWeek(dataRange("day", sel), "2026-10-12")).toBe(true);
+      expect(dataRange("day", sel).to >= queryRange("day", sel).to).toBe(true);
+    }
   });
 });
 

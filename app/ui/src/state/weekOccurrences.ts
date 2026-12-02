@@ -1,7 +1,6 @@
 /**
  * The occurrences of the selected week for the sidebar's "This week" stats,
- * which must cover a whole week even when the view shows only a day. Reuses
- * `rangeData` when it already holds the week.
+ * which must cover a whole week. Reuses `rangeData` when it already holds the week.
  *
  * @module
  */
@@ -22,11 +21,12 @@ export interface WeekData {
 
 /**
  * The occurrences of the week that contains the selected date, for the
- * sidebar's "This week" stats. The week and month views load the whole week,
- * so once their data is there it is used as it is. The day view loads one
- * day, so the week is read separately: when the selected week changes and
- * whenever the range data was reloaded (every change of the calendar ends in
- * one), but not when the selection only steps within the week.
+ * sidebar's "This week" stats. When the loaded range covers the whole week
+ * (the app's data range does in every view: the day view reads its week, see
+ * `dataRange`) the loaded data is used as it is and nothing is read. A range
+ * that does not cover it (a caller that loads less) gets the week read
+ * separately: when the selected week changes and whenever the range data was
+ * reloaded, but not when the selection only steps within the week.
  *
  * What it returns is always a week that was really loaded: while the data of
  * a newly selected week is on its way, the previous week stays (with its own

@@ -1,5 +1,6 @@
 /**
- * The occurrences of the date range the calendar shows, plus the running
+ * The occurrences of the calendar's data range (`view.dataRange`: the range
+ * the calendar shows, or the whole week in the day view, D81), plus the running
  * timer. `view` decides the range; the week and month views and the sidebar's
  * stats read the data from here, and every writer of the calendar asks for a
  * {@link RangeData.reload} through `app`.
@@ -12,7 +13,7 @@ import { normalizeError } from "../lib/api";
 import { type RunningTimer, timerOf } from "../lib/running";
 import type { QueryRange } from "../lib/view";
 
-/** Reactive occurrences of the visible date range. */
+/** Reactive occurrences of the data range (see `dataRange`). */
 export interface RangeData {
   /** The latest occurrences that loaded; kept while a reload runs or fails. */
   occurrences: Accessor<Occurrence[]>;
@@ -31,7 +32,7 @@ export interface RangeData {
 }
 
 /**
- * Load the occurrences of `range()` (see `queryRange` for what a view asks
+ * Load the occurrences of `range()` (see `dataRange` for what a view asks
  * for) and the running timer, and reload both when the range changes or
  * `reload` is called. If the occurrences cannot be read the load counts as
  * failed and the data of the last good load stays; if only the running timer

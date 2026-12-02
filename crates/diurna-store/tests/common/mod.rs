@@ -100,10 +100,13 @@ fn strings(conn: &Connection, sql: &str) -> Vec<String> {
 
 /// The tables an undo step must restore, read from `sqlite_master` so a new
 /// table is covered the day it is added: every table except the undo
-/// bookkeeping (`undo_*`), SQLite's own, the FTS5 shadow tables
-/// (`search_fts_*`; the index itself, `search_fts`, is included and read
-/// through its columns) and `app_settings`, whose preferences are deliberately
-/// not undoable.
+/// bookkeeping (`undo_*`), SQLite's own, the FTS5 shadow tables and the search
+/// row map (`search_fts_*`; the index itself, `search_fts`, is included and
+/// read through its columns) and `app_settings`, whose preferences are
+/// deliberately not undoable. The row map `search_fts_rows` is excluded on
+/// purpose: it is derived data without undo triggers, and its rowids change
+/// when undo replays the search triggers. [`assert_search_row_map`] checks it
+/// instead.
 pub fn snapshot_tables(conn: &Connection) -> Vec<String> {
     strings(
         conn,
@@ -115,11 +118,38 @@ pub fn snapshot_tables(conn: &Connection) -> Vec<String> {
     )
 }
 
+/// `(rowid, kind, ref_id, day)` of every row of `table`, ordered by rowid.
+pub fn search_index_map(
+    conn: &Connection,
+    table: &str,
+) -> Vec<(i64, String, String, Option<String>)> {
+    conn.prepare(&format!(
+        "SELECT rowid, kind, ref_id, day FROM {table} ORDER BY rowid"
+    ))
+    .unwrap()
+    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+    .unwrap()
+    .map(Result::unwrap)
+    .collect()
+}
+
+/// Asserts that the search row map mirrors the search index row for row: the
+/// same `(rowid, kind, ref_id, day)` in `search_fts` and `search_fts_rows`.
+pub fn assert_search_row_map(conn: &Connection) {
+    assert_eq!(
+        search_index_map(conn, "search_fts"),
+        search_index_map(conn, "search_fts_rows"),
+        "search_fts_rows differs from search_fts"
+    );
+}
+
 /// Every user table plus the search index, as sorted rows of `quote()`d cells,
 /// so two snapshots are equal exactly when the database content is. Also
-/// asserts that no undo step is left open.
+/// asserts that no undo step is left open and that the search row map
+/// mirrors the index ([`assert_search_row_map`]).
 pub fn snapshot(s: &Store) -> Snapshot {
     let conn = s.conn();
+    assert_search_row_map(conn);
     let mut out = BTreeMap::new();
     for table in snapshot_tables(conn) {
         let columns = strings(

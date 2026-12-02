@@ -194,6 +194,26 @@ fn validate_warning_day_outside_window_rejected() {
 }
 
 #[test]
+fn validate_warning_day_window_edges_are_inclusive_without_history() {
+    let (mut info, ctx) = gym();
+    // Nothing but the visible window can admit a day now (the gym history
+    // range would otherwise cover the 11th and 12th).
+    info.history.ranges.clear();
+    let window = Some((day(12), day(18)));
+    let about = |d| [Warning::day(d, Severity::Warn, "about a day")];
+    assert!(validate::warnings(&info, &ctx, window, &about(day(12))).is_ok());
+    assert!(validate::warnings(&info, &ctx, window, &about(day(18))).is_ok());
+    invalid(
+        validate::warnings(&info, &ctx, window, &about(day(11))),
+        "outside",
+    );
+    invalid(
+        validate::warnings(&info, &ctx, window, &about(day(19))),
+        "outside",
+    );
+}
+
+#[test]
 fn validate_warning_subjects_item_must_be_in_the_context_plugin_always_fine() {
     let (info, ctx) = gym();
     let known = Warning::item("w1", Severity::Info, "known");
@@ -410,6 +430,23 @@ fn validate_warning_row_refs_look_at_the_phase_the_field_is_declared_for() {
 }
 
 #[test]
+fn validate_warning_row_ref_into_a_field_the_item_has_no_rows_for_is_rejected() {
+    let (info, mut ctx) = gym();
+    // The field is declared, but the item holds no value for it at all.
+    ctx.items[0].data = vec![];
+    let result = validate::warnings(
+        &info,
+        &ctx,
+        None,
+        &[Warning::item("w1", Severity::Warn, "m").at(FieldRef::row("climbs", 0))],
+    );
+    invalid(
+        result,
+        "points at row 0 of `climbs`, which the item has no rows for",
+    );
+}
+
+#[test]
 fn runtime_validation_limits_entries_per_call() {
     let many: Vec<Proposal> = (0..=MAX_ENTRIES).map(|i| p(&format!("k{i}"))).collect();
     invalid(plan_with(many), "too many");
@@ -447,6 +484,33 @@ fn runtime_validation_limits_string_sizes() {
     invalid(rt().summarize(&ctx(), &view()), "value");
     SCRIPT.lock().unwrap().check = vec![Warning::item("i1", Severity::Info, long)];
     invalid(rt().check(&ctx(), None), "message");
+}
+
+#[test]
+fn validate_label_and_column_strings_are_limited_to_the_string_cap() {
+    let long = "x".repeat(MAX_STRING_BYTES + 1);
+    let at_cap = "x".repeat(MAX_STRING_BYTES);
+
+    let label = |text: &str| [Attachment::new(text, Span::new(0, 5))];
+    assert!(validate::attachments(&label(&at_cap)).is_ok());
+    invalid(
+        validate::attachments(&label(&long)),
+        &format!("attachment label is longer than {MAX_STRING_BYTES} bytes"),
+    );
+
+    let column = |text: &str| [Problem::cell(0, text, "bad")];
+    assert!(validate::problems(&column(&at_cap)).is_ok());
+    invalid(
+        validate::problems(&column(&long)),
+        &format!("problem column is longer than {MAX_STRING_BYTES} bytes"),
+    );
+
+    let stat = |label: &str| [Stat::new(label, "1")];
+    assert!(validate::stats(&stat(&at_cap)).is_ok());
+    invalid(
+        validate::stats(&stat(&long)),
+        &format!("stat label is longer than {MAX_STRING_BYTES} bytes"),
+    );
 }
 
 #[test]
@@ -533,13 +597,29 @@ fn runtime_validation_accepts_plan_fields_of_the_plugins_own_extensions() {
     let warmup = Field::new("warmup", FieldValue::Number(10.0));
     assert!(validate::proposals(&info, &[proposal(warmup)]).is_ok());
     // Not a plan field, not applying to the type, or out of bounds.
-    for bad in [
-        Field::new("note", FieldValue::Text("x".into())),
-        Field::new("elsewhere", FieldValue::Number(1.0)),
-        Field::new("warmup", FieldValue::Number(-1.0)),
+    for (bad, needle) in [
+        (
+            Field::new("note", FieldValue::Text("x".into())),
+            "field `note`, which is not a plan field of `gym/workout`",
+        ),
+        (
+            Field::new("elsewhere", FieldValue::Number(1.0)),
+            "field `elsewhere`, which is not a plan field of `gym/workout`",
+        ),
+        (
+            Field::new("warmup", FieldValue::Number(-1.0)),
+            "field `warmup`: ",
+        ),
     ] {
-        invalid(validate::proposals(&info, &[proposal(bad)]), "");
+        invalid(validate::proposals(&info, &[proposal(bad)]), needle);
     }
+    invalid(
+        validate::proposals(
+            &info,
+            &[proposal(Field::new("warmup", FieldValue::Number(-1.0)))],
+        ),
+        "minimum",
+    );
 }
 
 #[test]

@@ -260,30 +260,50 @@ mod tests {
     }
 
     #[test]
-    fn xtask_cli_rejects_bad_command_lines() {
-        for bad in [
-            &["frobnicate"][..],
-            &["validate"],
-            &["validate", "a.wasm", "b.wasm"],
-            &["install"],
-            &["install", "--dir", "x"],
-            &["install", "a.wasm", "--dir"],
-            &["install", "a.wasm", "--force"],
-            &["build-plugins", "--debug"],
-            &["build-plugins", "--release"],
-            &["check", "--debug"],
-            &["check", "quick"],
-            &["app", "--release"],
-            &["app", "--dir", "out"],
-            &["app", "extra"],
-            &["run", "--force"],
-            &["run", "--dir", "out"],
-            &["dev", "--debug"],
-            &["dev", "--skip-plugins"],
-            &["dev", "--dir", "out"],
-            &["dev", "extra"],
+    fn xtask_cli_rejects_bad_command_lines_with_the_reason() {
+        const NEEDS_WASM_INSTALL: &str = "`install` needs the path of a .wasm";
+        for (bad, message) in [
+            (&["frobnicate"][..], "unknown command `frobnicate`"),
+            (&["validate"], "`validate` needs the path of a .wasm"),
+            (
+                &["validate", "a.wasm", "b.wasm"],
+                "`validate` does not take `b.wasm`",
+            ),
+            (&["install"], NEEDS_WASM_INSTALL),
+            (&["install", "--dir", "x"], NEEDS_WASM_INSTALL),
+            (&["install", "a.wasm", "--dir"], "--dir needs a folder"),
+            (
+                &["install", "a.wasm", "--force"],
+                "`install` does not take `--force`",
+            ),
+            (
+                &["build-plugins", "--debug"],
+                "`build-plugins` does not take `--debug`",
+            ),
+            (
+                &["build-plugins", "--release"],
+                "`build-plugins` does not take `--release`",
+            ),
+            (&["check", "--debug"], "`check` does not take `--debug`"),
+            (&["check", "quick"], "`check` does not take `quick`"),
+            (&["app", "--release"], "`app` does not take `--release`"),
+            (&["app", "--dir", "out"], "`app` does not take `--dir`"),
+            (&["app", "extra"], "`app` does not take `extra`"),
+            (&["run", "--force"], "`run` does not take `--force`"),
+            (&["run", "--dir", "out"], "`run` does not take `--dir`"),
+            (&["dev", "--debug"], "`dev` does not take `--debug`"),
+            (
+                &["dev", "--skip-plugins"],
+                "`dev` does not take `--skip-plugins`",
+            ),
+            (&["dev", "--dir", "out"], "`dev` does not take `--dir`"),
+            (&["dev", "extra"], "`dev` does not take `extra`"),
         ] {
-            assert!(parse_strs(bad).is_err(), "{bad:?}");
+            assert_eq!(
+                parse_strs(bad),
+                Err(UsageError(message.to_owned())),
+                "{bad:?}"
+            );
         }
     }
 

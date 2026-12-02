@@ -98,6 +98,21 @@ describe("createViewState", () => {
     });
   });
 
+  it("keeps the data range on the week while the day view steps inside it, with the visible range on the day", () => {
+    withView(() => false, (v) => {
+      v.setMode("day");
+      expect(v.range()).toEqual({ from: "2026-10-14", to: "2026-10-15" });
+      const week = v.dataRange();
+      expect(week).toEqual({ from: "2026-10-12", to: "2026-10-19" });
+      v.next();
+      expect(v.range()).toEqual({ from: "2026-10-15", to: "2026-10-16" });
+      expect(v.dataRange()).toBe(week);
+      v.select("2026-10-19");
+      expect(v.range()).toEqual({ from: "2026-10-19", to: "2026-10-20" });
+      expect(v.dataRange()).toEqual({ from: "2026-10-19", to: "2026-10-26" });
+    });
+  });
+
   it("shows the day view instead of the week when narrow, and returns to the chosen mode", () => {
     createRoot((dispose) => {
       const [narrow, setNarrow] = createSignal(true);

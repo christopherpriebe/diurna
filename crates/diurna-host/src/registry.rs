@@ -14,9 +14,12 @@
 //! | `State::proposals`, `warnings`, `stats` | The last good output of `plan`, `check` and `summarize`. |
 //! | `State::timing` | The last good `timing` attachments per (extension, item). |
 //!
-//! Every hook call goes through `Registry::guarded`, which runs it under
-//! health tracking and decides between returning the fresh output and the
-//! cached one.
+//! The hooks whose output is cached (`timing`, `plan`, `check`, `summarize`)
+//! go through `Registry::guarded`, which runs them under health tracking and
+//! decides between returning the fresh output and the cached one. The calls
+//! that are answered once and not remembered (`validate`, `upgrade`, `parse`
+//! and the commands) go through `Registry::uncached`, which shares the
+//! locking and the bookkeeping but has no cache to serve.
 //!
 //! # Locking
 //!
@@ -138,8 +141,8 @@ struct State {
     last_call: Option<Duration>,
 }
 
-/// What `Registry::guarded` needs to know about a hook call besides how to
-/// run it.
+/// What the bookkeeping (`guarded`, `uncached`, `settle`) needs to know about
+/// a hook call besides how to run it.
 #[derive(Clone, Copy)]
 struct HookCall {
     hook: Hook,
@@ -264,6 +267,14 @@ fn check_clashes(entries: &[Arc<Entry>], info: &Info) -> Result<(), HostError> {
         }
     }
     Ok(())
+}
+
+/// The checks a manifest passes before it joins `entries`: its ids must not
+/// clash with another plugin's ([`check_clashes`]) and the collections it
+/// reads or refers to must exist ([`check_collections`]).
+fn check_manifest(entries: &[Arc<Entry>], info: &Info) -> Result<(), HostError> {
+    check_clashes(entries, info)?;
+    check_collections(entries, info)
 }
 
 /// The id of the plugin that owns the collection `id` (`<plugin>/<local>`).
@@ -465,8 +476,7 @@ impl Registry {
         if entries.iter().any(|e| e.id() == runtime.info().id) {
             return Err(HostError::DuplicatePlugin(runtime.info().id.clone()));
         }
-        check_clashes(&entries, runtime.info())?;
-        check_collections(&entries, runtime.info())?;
+        check_manifest(&entries, runtime.info())?;
         entries.push(Arc::new(Entry::new(Box::new(runtime))));
         Ok(())
     }
@@ -503,9 +513,7 @@ impl Registry {
     /// [`HostError::UnknownCollection`].
     pub fn check_replace(&self, info: &Info) -> Result<(), HostError> {
         self.check_protected(&info.id)?;
-        let entries = self.read_entries();
-        check_clashes(&entries, info)?;
-        check_collections(&entries, info)
+        check_manifest(&self.read_entries(), info)
     }
 
     /// Adds a plugin, or, if one with the same id is registered, swaps it for
@@ -525,8 +533,7 @@ impl Registry {
     pub fn replace(&self, runtime: impl PluginRuntime + 'static) -> Result<bool, HostError> {
         self.check_protected(&runtime.info().id)?;
         let mut entries = self.write_entries();
-        check_clashes(&entries, runtime.info())?;
-        check_collections(&entries, runtime.info())?;
+        check_manifest(&entries, runtime.info())?;
         let entry = Arc::new(Entry::new(Box::new(runtime)));
         match entries.iter().position(|e| e.id() == entry.id()) {
             Some(at) => {
@@ -845,15 +852,13 @@ impl Registry {
         owner: &Owner,
         field: &Field,
     ) -> Result<Reply<Vec<Problem>>, HostError> {
-        let entry = self.entry(id)?;
-        if !entry.info().provides(Hook::Validate) {
-            return Ok(Reply::Skipped);
-        }
-        Ok(
-            self.uncached(&entry, Hook::Validate, Counting::Yes, now_ms, |runtime| {
-                runtime.validate(owner, field)
-            }),
-        )
+        Ok(self.uncached(
+            &*self.entry(id)?,
+            Hook::Validate,
+            Counting::Yes,
+            now_ms,
+            |runtime| runtime.validate(owner, field),
+        ))
     }
 
     /// Asks plugin `id` to upgrade stored `values` (`upgrade` hook):
@@ -871,15 +876,13 @@ impl Registry {
         now_ms: u64,
         values: &[Stored],
     ) -> Result<Reply<Vec<Option<FieldValue>>>, HostError> {
-        let entry = self.entry(id)?;
-        if !entry.info().provides(Hook::Upgrade) {
-            return Ok(Reply::Skipped);
-        }
-        Ok(
-            self.uncached(&entry, Hook::Upgrade, Counting::No, now_ms, |runtime| {
-                runtime.upgrade(values)
-            }),
-        )
+        Ok(self.uncached(
+            &*self.entry(id)?,
+            Hook::Upgrade,
+            Counting::No,
+            now_ms,
+            |runtime| runtime.upgrade(values),
+        ))
     }
 
     /// Asks plugin `id` to read the quick-add text in `input` (`parse` hook).
@@ -896,15 +899,13 @@ impl Registry {
         now_ms: u64,
         input: &ParseInput,
     ) -> Result<Reply<Vec<Reading>>, HostError> {
-        let entry = self.entry(id)?;
-        if !entry.info().provides(Hook::Parse) {
-            return Ok(Reply::Skipped);
-        }
-        Ok(
-            self.uncached(&entry, Hook::Parse, Counting::Yes, now_ms, |runtime| {
-                runtime.parse(input)
-            }),
-        )
+        Ok(self.uncached(
+            &*self.entry(id)?,
+            Hook::Parse,
+            Counting::Yes,
+            now_ms,
+            |runtime| runtime.parse(input),
+        ))
     }
 
     /// Asks plugin `id` what the command `inv.command` will do (`command`
@@ -924,15 +925,13 @@ impl Registry {
         now_ms: u64,
         inv: &Invocation,
     ) -> Result<Reply<Result<Prepared, String>>, HostError> {
-        let entry = self.entry(id)?;
-        if !entry.info().provides(Hook::Command) {
-            return Ok(Reply::Skipped);
-        }
-        Ok(
-            self.uncached(&entry, Hook::Command, Counting::Yes, now_ms, |runtime| {
-                runtime.prepare(inv)
-            }),
-        )
+        Ok(self.uncached(
+            &*self.entry(id)?,
+            Hook::Command,
+            Counting::Yes,
+            now_ms,
+            |runtime| runtime.prepare(inv),
+        ))
     }
 
     /// Like [`Registry::prepare`], for the reserved `upgrade` command (D56),
@@ -955,15 +954,13 @@ impl Registry {
         now_ms: u64,
         inv: &Invocation,
     ) -> Result<Reply<Result<Prepared, String>>, HostError> {
-        let entry = self.entry(id)?;
-        if !entry.info().provides(Hook::Command) {
-            return Ok(Reply::Skipped);
-        }
-        Ok(
-            self.uncached(&entry, Hook::Command, Counting::No, now_ms, |runtime| {
-                runtime.prepare_migration(inv)
-            }),
-        )
+        Ok(self.uncached(
+            &*self.entry(id)?,
+            Hook::Command,
+            Counting::No,
+            now_ms,
+            |runtime| runtime.prepare_migration(inv),
+        ))
     }
 
     /// Writes a failed call of `entry`'s plugin to the failure log, if there
@@ -983,10 +980,43 @@ impl Registry {
         }
     }
 
+    /// Books a finished call in `state`, which the caller holds locked: when
+    /// it took, the health event if `meta` says it counts, and a failure in
+    /// the failure log either way.
+    fn settle<T>(
+        &self,
+        entry: &Entry,
+        state: &mut State,
+        meta: HookCall,
+        took: Duration,
+        result: &Result<T, String>,
+    ) {
+        let HookCall {
+            hook,
+            now_ms,
+            record,
+        } = meta;
+        state.last_call = Some(took);
+        match result {
+            Ok(_) => {
+                if record {
+                    state.health.record_success(hook);
+                }
+            }
+            Err(message) => {
+                if record {
+                    state.health.record_failure(hook, message.clone(), now_ms);
+                }
+                self.log_failure(entry, state, hook, message, now_ms);
+            }
+        }
+    }
+
     /// Runs a call whose answer is not remembered, under health tracking and
     /// serialised with the plugin's other calls (the bookkeeping of
-    /// `guarded`, without a cache to serve). Whether the outcome is a health
-    /// event is up to `counting`; a failure is logged either way.
+    /// `guarded`, without a cache to serve). A plugin that is off, paused or
+    /// does not provide `hook` is [`Reply::Skipped`]. Whether the outcome is a
+    /// health event is up to `counting`; a failure is logged either way.
     fn uncached<T>(
         &self,
         entry: &Entry,
@@ -995,6 +1025,9 @@ impl Registry {
         now_ms: u64,
         call: impl FnOnce(&dyn PluginRuntime) -> Result<T, CallError>,
     ) -> Reply<T> {
+        if !entry.info().provides(hook) {
+            return Reply::Skipped;
+        }
         let _serial = entry.lock_calls();
         {
             let state = entry.lock_state();
@@ -1002,26 +1035,12 @@ impl Registry {
                 return Reply::Skipped;
             }
         }
-        let started = Instant::now();
-        let result = call(entry.runtime.as_ref());
-        let took = started.elapsed();
-        let mut state = entry.lock_state();
-        state.last_call = Some(took);
+        let (result, took) = run_timed(entry, call);
+        let meta = HookCall::new(hook, now_ms, counting.counts());
+        self.settle(entry, &mut entry.lock_state(), meta, took, &result);
         match result {
-            Ok(value) => {
-                if counting.counts() {
-                    state.health.record_success(hook);
-                }
-                Reply::Done(value)
-            }
-            Err(err) => {
-                let message = err.to_string();
-                if counting.counts() {
-                    state.health.record_failure(hook, message.clone(), now_ms);
-                }
-                self.log_failure(entry, &state, hook, &message, now_ms);
-                Reply::Failed(message)
-            }
+            Ok(value) => Reply::Done(value),
+            Err(message) => Reply::Failed(message),
         }
     }
 
@@ -1061,34 +1080,28 @@ impl Registry {
                 return Outcome::from_cache(last_good(&state), error);
             }
         }
-        // The state lock is not held while the plugin runs, so status
-        // queries never wait for a slow plugin.
-        let started = Instant::now();
-        let result = call(entry.runtime.as_ref());
-        let took = started.elapsed();
-        let HookCall {
-            hook,
-            now_ms,
-            record,
-        } = meta;
+        let (result, took) = run_timed(entry, call);
         let mut state = entry.lock_state();
-        state.last_call = Some(took);
+        self.settle(entry, &mut state, meta, took, &result);
         match result {
             Ok(value) => {
-                if record {
-                    state.health.record_success(hook);
-                }
                 store(&mut state, &value);
                 Outcome::from_call(value)
             }
-            Err(err) => {
-                let message = err.to_string();
-                if record {
-                    state.health.record_failure(hook, message.clone(), now_ms);
-                }
-                self.log_failure(entry, &state, hook, &message, now_ms);
-                Outcome::from_cache(last_good(&state), Some(message))
-            }
+            Err(message) => Outcome::from_cache(last_good(&state), Some(message)),
         }
     }
+}
+
+/// Runs `call` against `entry`'s plugin and times it with a monotonic clock,
+/// without the `state` lock, so status queries never wait for a slow plugin.
+/// A failure comes back as its text.
+fn run_timed<T>(
+    entry: &Entry,
+    call: impl FnOnce(&dyn PluginRuntime) -> Result<T, CallError>,
+) -> (Result<T, String>, Duration) {
+    let started = Instant::now();
+    let result = call(entry.runtime.as_ref());
+    let took = started.elapsed();
+    (result.map_err(|err| err.to_string()), took)
 }

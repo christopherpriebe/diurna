@@ -57,6 +57,12 @@ describe("minutesSince", () => {
     const tenAm = new Date(2026, 9, 25, 10, 0).getTime();
     expect(minutesSince("2026-10-25", tenAm)).toBe(660);
   });
+
+  it("is elapsed time on a day the clock goes forward, like the backend", () => {
+    // 28 Mar 2027: 02:00 CET becomes 03:00 CEST, so 10:00 is nine hours after midnight, not ten.
+    const tenAm = new Date(2027, 2, 28, 10, 0).getTime();
+    expect(minutesSince("2027-03-28", tenAm)).toBe(540);
+  });
 });
 
 describe("elapsedMinutes", () => {

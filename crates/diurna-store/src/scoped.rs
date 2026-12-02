@@ -254,11 +254,13 @@ impl Store {
     ///   `occurrence_date`, which must be a real occurrence. As in the
     ///   prototype its end date is dropped. The exceptions are deleted
     ///   (detached copies live on as ordinary one-offs) and the todos of other
-    ///   days are unlinked. The other days' actuals, day notes, dated fields
-    ///   and running timer stay in place, never shown, as in the prototype;
-    ///   the store has no clock, so it cannot stop a timer the way the
-    ///   prototype's `stopRun` does. The chosen day's note is merged into the
-    ///   item's own note, so it follows the item if it is moved.
+    ///   days are unlinked. The other days' actuals, day notes and dated
+    ///   fields stay in place, never shown, as in the prototype. A timer
+    ///   running on another day is cleared without recording anything (the
+    ///   store has no clock, so it cannot convert it the way the prototype's
+    ///   `stopRun` does, and its day no longer exists). The chosen day's note
+    ///   is merged into the item's own note, so it follows the item if it is
+    ///   moved.
     /// - `Some(rule)` on a one-off makes it a series starting on its date. If
     ///   the one-off is a detached copy, its parent's `detached` exception
     ///   becomes a `skip`, cutting the link. Its plan-phase plugin fields,

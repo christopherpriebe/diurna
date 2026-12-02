@@ -207,10 +207,13 @@
 //! - **`search_fts`** is the full-text index behind [`Store::search`]: an
 //!   FTS5 table (trigram tokenizer) with a row per item title, note and todo,
 //!   maintained by triggers on `items`, `item_notes` and `todos`. It is
-//!   derived data; never write to it directly. [`Store`] turns on
-//!   `PRAGMA recursive_triggers`, so rows removed by `INSERT OR REPLACE` leave
-//!   the index too; code using its own connection must do the same or avoid
-//!   REPLACE on those tables.
+//!   derived data; never write to it directly. The ordinary table
+//!   `search_fts_rows` maps each index row's rowid to its `(ref_id, kind,
+//!   day)`, behind a B-tree index, so the triggers find the row to update or
+//!   delete by an index search instead of scanning the FTS table. [`Store`]
+//!   turns on `PRAGMA recursive_triggers`, so rows removed by
+//!   `INSERT OR REPLACE` leave the index too; code using its own connection
+//!   must do the same or avoid REPLACE on those tables.
 //!
 //! - **`collection_entries`** holds one row per entry of a plugin collection:
 //!   the collection id, the entry key (unique within the collection), the
@@ -219,8 +222,9 @@
 //!   store enforces the `unique` fields and `max_entries` it is given when an
 //!   entry is put.
 //! - **`undo_steps`, `undo_log`, `undo_state`** hold the undo history,
-//!   written by triggers on every table above except `search_fts` while a
-//!   step is open. They are internal; never write to them directly.
+//!   written by triggers on every table above except `search_fts` and
+//!   `search_fts_rows` while a step is open. They are internal; never write
+//!   to them directly.
 //!
 //! # Example
 //!

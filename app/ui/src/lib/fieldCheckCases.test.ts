@@ -13,6 +13,8 @@ interface Case {
   kind: FieldKind;
   value: FieldValue;
   expected: "ok" | "error";
+  /** The `FieldError` variant of an error case; only the Rust runner checks it. */
+  rule?: string;
   scope?: "ui_only" | "host_only";
   reason?: string;
 }
@@ -26,10 +28,10 @@ describe("field_check_cases_json_matches: valueProblem matches field_check_cases
   it("has the cases, few of them one-sided and each with a reason", () => {
     expect(file.cases.length).toBeGreaterThan(50);
     expectUniqueNames(file.cases);
-    for (const c of file.cases) expectKnownKeys(c, ["name", "note", "kind", "value", "expected", "scope", "reason"], c.name);
+    for (const c of file.cases) expectKnownKeys(c, ["name", "note", "kind", "value", "expected", "rule", "scope", "reason"], c.name);
     const scoped = file.cases.filter((c) => c.scope !== undefined);
     expect(scoped.length).toBeLessThanOrEqual(MOST_SCOPED);
-    for (const c of scoped) expect(c.reason, c.name).toBeTruthy();
+    for (const c of scoped) expect(c.reason, c.name).toMatch(/\S/);
   });
 
   it.each(file.cases.filter((c) => c.scope !== "host_only").map((c) => [c.name, c] as const))("%s", (_name, c) => {

@@ -11,14 +11,22 @@ use serde::Deserialize;
 const CASES: &str = include_str!("fill_cases.json");
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
+    /// Free text for the reader of the file; not checked.
+    #[serde(rename = "description")]
+    _description: String,
     today: Date,
     cases: Vec<Case>,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Case {
     name: String,
+    /// Free text for the reader of the file; not checked.
+    #[serde(rename = "note")]
+    _note: Option<String>,
     units: Vec<Unit>,
     targets: Vec<Target>,
     skips: Vec<Skip>,
@@ -26,6 +34,7 @@ struct Case {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Expected {
     assignments: Vec<Assignment>,
     unplaced: Vec<NotPlaced>,

@@ -7,7 +7,10 @@ use crate::Store;
 
 /// Names of the user tables in the live schema, read from `sqlite_master`
 /// (everything except the FTS tables, the undo bookkeeping, SQLite's own and
-/// `app_settings`, whose preferences are deliberately not undoable).
+/// `app_settings`, whose preferences are deliberately not undoable). The
+/// search row map `search_fts_rows` is left out on purpose too: it is derived
+/// data without undo triggers, and its rowids change when undo replays the
+/// search triggers.
 fn user_tables(conn: &Connection) -> Vec<String> {
     conn.prepare(
         "SELECT name FROM sqlite_master
@@ -108,8 +111,9 @@ fn replay_errors_are_classified_by_sqlite_code() {
     ));
 }
 
-/// The two tables without a typed mutator yet are still covered: with a step
-/// open, raw changes are logged and one undo reverts them.
+/// Raw changes to `plugin_settings` and `dismissed_proposals` are covered
+/// too, not only the typed mutators (`set_setting`, `dismiss_proposal` and
+/// the like): with a step open they are logged and one undo reverts them.
 #[test]
 fn undo_covers_plugin_settings_and_dismissed_proposals() {
     let mut store = Store::open_in_memory().unwrap();

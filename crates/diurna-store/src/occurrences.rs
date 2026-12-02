@@ -176,7 +176,7 @@ fn load_actuals(
     lo: Date,
     hi: Date,
 ) -> Result<HashMap<(String, Date), Span>, StoreError> {
-    let mut stmt = conn.prepare(ACTUALS_IN_RANGE_SQL)?;
+    let mut stmt = conn.prepare_cached(ACTUALS_IN_RANGE_SQL)?;
     let rows = collect_rows(&mut stmt, [SqlDate(lo), SqlDate(hi)], |r| {
         let item_id: String = r.get(0)?;
         let date = date_col(r, 1, "item_actuals", &item_id)?;
@@ -191,7 +191,7 @@ fn load_exceptions(
     lo: Date,
     hi: Date,
 ) -> Result<HashMap<String, ExceptionSet>, StoreError> {
-    let mut stmt = conn.prepare(EXCEPTIONS_IN_RANGE_SQL)?;
+    let mut stmt = conn.prepare_cached(EXCEPTIONS_IN_RANGE_SQL)?;
     let rows = collect_rows(&mut stmt, [SqlDate(lo), SqlDate(hi)], |r| {
         let series_id: String = r.get(0)?;
         let exception = exception_from_row(r, &series_id, 1)?;
@@ -290,8 +290,9 @@ pub(crate) fn load_series_exceptions(
     conn: &Connection,
     series_id: &str,
 ) -> Result<ExceptionSet, StoreError> {
-    let mut stmt =
-        conn.prepare("SELECT date, kind, detached_id FROM item_exceptions WHERE series_id = ?1")?;
+    let mut stmt = conn.prepare_cached(
+        "SELECT date, kind, detached_id FROM item_exceptions WHERE series_id = ?1",
+    )?;
     let rows = stmt
         .query_map([series_id], |r| Ok(exception_from_row(r, series_id, 0)))?
         .collect::<Result<Vec<_>, _>>()?;

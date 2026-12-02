@@ -29,6 +29,11 @@ pub(crate) fn truncate_message(message: &str) -> &str {
 /// The sink runs inside the plugin call, so a sink that panics is blamed on
 /// the plugin: the call fails with [`CallError::Panicked`](crate::CallError).
 /// Sinks should not panic.
+///
+/// A sink can also be called from a store's drop (text a plugin wrote without
+/// a newline is logged when its instance is dropped, including when a runtime
+/// is unregistered or shut down), so a sink must not take a lock its caller
+/// may hold while dropping a runtime.
 pub trait LogSink: Send + Sync {
     /// Handles one message logged by plugin `plugin_id`.
     fn log(&self, plugin_id: &str, level: Level, message: &str);
@@ -255,5 +260,53 @@ mod tests {
             (lines[1].at_ms, lines[1].hook.as_deref(), lines[1].paused),
             (Some(7), Some("plan"), true)
         );
+    }
+
+    #[test]
+    fn runtime_log_buffer_numbers_lines_across_plugins_from_zero() {
+        let buffer = LogBuffer::new(4);
+        buffer.log("a", Level::Info, "one");
+        buffer.log("b", Level::Info, "two");
+        buffer.record_failure(
+            "a",
+            FailedCall {
+                hook: "plan",
+                message: "three",
+                at_ms: 1,
+                paused: false,
+            },
+        );
+        let seqs = |id| -> Vec<u64> { buffer.lines(id).iter().map(|l| l.seq).collect() };
+        // One counter for the whole buffer: a's lines skip b's.
+        assert_eq!(seqs("a"), [0, 2]);
+        assert_eq!(seqs("b"), [1]);
+    }
+
+    #[test]
+    fn runtime_log_buffer_cuts_a_long_failure_message_at_the_cap() {
+        let buffer = LogBuffer::new(4);
+        let record = |message: &str| {
+            buffer.record_failure(
+                "a",
+                FailedCall {
+                    hook: "plan",
+                    message,
+                    at_ms: 1,
+                    paused: false,
+                },
+            );
+        };
+        record(&"x".repeat(5000));
+        // Two-byte characters after one byte: the cap falls inside one, so
+        // the cut backs up to the boundary before it.
+        record(&format!("a{}", "é".repeat(3000)));
+        let lines = buffer.lines("a");
+        assert_eq!(lines[0].message.len(), MAX_LOG_MESSAGE_BYTES);
+        assert!(lines[0].message.bytes().all(|b| b == b'x'));
+        // 'a' and 2047 whole characters: 4095 bytes, no replacement character.
+        let cut = &lines[1].message;
+        assert_eq!(cut.len(), MAX_LOG_MESSAGE_BYTES - 1);
+        assert_eq!(cut.chars().count(), 1 + (MAX_LOG_MESSAGE_BYTES - 2) / 2);
+        assert!(cut.starts_with('a') && cut[1..].chars().all(|c| c == 'é'));
     }
 }

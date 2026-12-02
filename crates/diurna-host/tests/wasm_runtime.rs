@@ -271,6 +271,55 @@ fn wasm_runtime_loads_from_a_file() {
     assert!(matches!(missing, Err(WasmLoadError::Read { .. })));
 }
 
+/// A sparse file one byte over the component cap: it takes no disk and can
+/// only be refused quickly if the cap is applied before the read.
+fn oversized_component(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let path = dir.join(name);
+    std::fs::File::create(&path)
+        .unwrap()
+        .set_len(diurna_host::plugin_files::MAX_COMPONENT_BYTES + 1)
+        .unwrap();
+    path
+}
+
+#[test]
+fn wasm_runtime_load_file_refuses_a_file_over_the_component_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = oversized_component(dir.path(), "huge.wasm");
+    let Err(err) = WasmRuntime::load_file(&engine(), &path, Arc::new(LogBuffer::default())) else {
+        panic!("a file over the cap must not load");
+    };
+    let shown = path.display().to_string();
+    let limit = diurna_host::plugin_files::MAX_COMPONENT_BYTES;
+    assert_eq!(
+        err,
+        WasmLoadError::Read {
+            path: shown.clone(),
+            message: format!("it is bigger than {limit} bytes, too big for a plugin"),
+        }
+    );
+    // The path is named once.
+    assert_eq!(
+        err.to_string(),
+        format!("could not read `{shown}`: it is bigger than {limit} bytes, too big for a plugin")
+    );
+}
+
+#[test]
+fn wasm_runtime_load_file_refuses_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let err = WasmRuntime::load_file(&engine(), dir.path(), Arc::new(LogBuffer::default()))
+        .err()
+        .unwrap();
+    assert_eq!(
+        err,
+        WasmLoadError::Read {
+            path: dir.path().display().to_string(),
+            message: "it is not a file".to_owned(),
+        }
+    );
+}
+
 #[test]
 fn wasm_runtime_rejects_a_component_importing_the_filesystem() {
     let bad = r#"(component (import "wasi:filesystem/types@0.2.6" (instance)))"#;
@@ -293,10 +342,13 @@ fn wasm_runtime_rejects_allowed_interfaces_at_unsupported_versions() {
 
 #[test]
 fn wasm_runtime_rejects_a_component_of_another_world() {
-    assert!(matches!(
-        load_text("(component)"),
-        Err(WasmLoadError::Instantiate(_))
-    ));
+    assert_eq!(
+        load_text("(component)").err(),
+        Some(WasmLoadError::Instantiate(
+            "the component does not export `diurna:plugin/manifest` (it is not a Diurna plugin)"
+                .to_owned()
+        ))
+    );
 }
 
 #[test]
@@ -444,18 +496,23 @@ fn wasm_limits_fuel_is_refilled_before_every_call_on_a_live_instance() {
 
 #[test]
 fn wasm_limits_the_deadline_is_set_before_every_call_on_a_live_instance() {
-    // Loading arms the live instance with the load budget: LOAD_BUDGET_FACTOR
-    // times one call's deadline (2.5 s here). The epoch only advances during
-    // a call, so without per-call arming the instance would time out once its
-    // calls have run for that long in total. Calls that together run for one
-    // and a half load budgets must all succeed, because each call arms its
-    // own deadline.
+    // Loading leaves the live instance armed with one call's budget
+    // (`WasmRuntime::load` re-arms it after `describe`), whose deadline the
+    // epoch counts down only while a call is in flight. Without arming before
+    // every call, the instance would therefore time out once its calls have
+    // run for one deadline in total. Calls that together run for one and a
+    // half load budgets (LOAD_BUDGET_FACTOR deadlines, 4 s here) are many
+    // times that, and must all succeed, because each call arms its own
+    // deadline.
     //
     // A single call must stay far below the deadline even on a loaded
     // machine, or the test would fail for the wrong reason: a 120-item
-    // `check` takes a few milliseconds, a fiftieth of the 250 ms deadline,
-    // and still spans epoch ticks (5 ms) when the machine is slow.
-    let deadline = Duration::from_millis(250);
+    // `check` takes a few milliseconds, about a hundredth of the 400 ms
+    // deadline, and still spans epoch ticks (5 ms) when the machine is slow.
+    // The deadline is as wide as it is because the time the calls must fill
+    // grows with it (6 s here); it is the margin a stall of one call has
+    // before it is blamed on the plugin.
+    let deadline = Duration::from_millis(400);
     let Some(rt) = sample_with(CallLimits {
         fuel: PLENTY_OF_FUEL,
         deadline,
@@ -481,10 +538,18 @@ fn wasm_limits_an_oversize_allocation_traps_naming_the_limit() {
     };
     let err = rt.plan(&with_flag("alloc")).unwrap_err();
     assert!(
-        matches!(&err, CallError::Panicked(m) if m.contains("memory")),
+        matches!(&err, CallError::Panicked(m) if is_memory_limit_message(m)),
         "{err:?}"
     );
     assert_eq!(rt.plan(&ctx(vec![], vec![])).unwrap().len(), 1);
+}
+
+/// Whether `m` is the cause the memory limiter gives: it names the size the
+/// plugin tried to grow to (which depends on what it allocated first) and the
+/// limit, 64 MiB.
+fn is_memory_limit_message(m: &str) -> bool {
+    m.starts_with("memory limit exceeded: growing to ")
+        && m.ends_with("the limit is 67108864 bytes")
 }
 
 /// What a failing trigger should look like to the registry.
@@ -505,7 +570,10 @@ const TRIGGERS: [Trigger; 3] = [
     },
     Trigger {
         flag: "alloc",
-        expected: |e| e.contains("memory"),
+        expected: |e| {
+            e.strip_prefix("plugin panicked: ")
+                .is_some_and(is_memory_limit_message)
+        },
     },
 ];
 
@@ -625,7 +693,8 @@ fn wasm_limits_a_runtime_keeps_the_deadline_after_its_engine_handle_is_dropped()
 // --- the plugin built from the tree, optional exports, other contracts ----
 
 use common::base_component::{
-    self, base_component, base_component_with_planner, burner_component, BURNER_ANSWER,
+    self, base_component, base_component_with_planner, burner_component, describe_burner_component,
+    describe_loop_component, leaker_component, BURNER_ANSWER,
 };
 
 #[test]
@@ -1191,4 +1260,138 @@ fn a_successful_migration_call_does_not_end_the_failure_streak_of_ordinary_comma
         Reply::Failed(_)
     ));
     assert!(registry.health("burner").unwrap().is_paused());
+}
+
+// --- the load budget -----------------------------------------------------------
+
+/// What `describe` fails with when it runs out of fuel while loading.
+const OUT_OF_FUEL_TRAP: &str = "wasm trap: all fuel consumed by WebAssembly";
+/// What `describe` fails with when it passes its deadline while loading.
+const INTERRUPT_TRAP: &str = "wasm trap: interrupt";
+
+#[test]
+fn load_runs_describe_under_the_load_budget_not_a_calls() {
+    // `describe` burns about 1.2 million fuel: more than a call's
+    // BURNER_CALL_FUEL, less than LOAD_BUDGET_FACTOR of them.
+    let bytes = describe_burner_component("slowload", BURNER_ITERATIONS);
+    let limits = |fuel| CallLimits {
+        fuel,
+        deadline: Duration::from_secs(60),
+        ..CallLimits::default()
+    };
+
+    let engine = WasmEngine::with_limits(limits(BURNER_CALL_FUEL)).unwrap();
+    let rt = WasmRuntime::load(&engine, &bytes, Arc::new(LogBuffer::default())).unwrap();
+    assert_eq!(rt.info().id, "slowload");
+    assert_eq!(
+        WasmRuntime::inspect(&engine, &bytes).unwrap().info.id,
+        "slowload"
+    );
+
+    // The load budget is a multiple of a call's, not unlimited.
+    let engine = WasmEngine::with_limits(limits(BURNER_TOO_LITTLE)).unwrap();
+    let expected = WasmLoadError::Describe(OUT_OF_FUEL_TRAP.to_owned());
+    assert_eq!(
+        WasmRuntime::load(&engine, &bytes, Arc::new(LogBuffer::default())).err(),
+        Some(expected.clone())
+    );
+    assert_eq!(WasmRuntime::inspect(&engine, &bytes).err(), Some(expected));
+}
+
+#[test]
+fn load_gives_describe_ten_deadlines_and_then_interrupts_it() {
+    // A `describe` that never returns, with fuel to spare: only the deadline
+    // can stop it, and while loading that is LOAD_BUDGET_FACTOR times a call's.
+    let deadline = Duration::from_millis(50);
+    let engine = WasmEngine::with_limits(CallLimits {
+        fuel: PLENTY_OF_FUEL,
+        deadline,
+        ..CallLimits::default()
+    })
+    .unwrap();
+    let bytes = describe_loop_component("endless");
+    // On a thread, so a deadline that never fires fails the test after the
+    // timeout instead of hanging it.
+    let (done, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let result = WasmRuntime::load(&engine, &bytes, Arc::new(LogBuffer::default()));
+        let _ = done.send((result.err(), started.elapsed()));
+    });
+    let (error, took) = answer
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the deadline must stop describe");
+    assert_eq!(
+        error,
+        Some(WasmLoadError::Describe(INTERRUPT_TRAP.to_owned()))
+    );
+    // One call's deadline would have stopped it after 50 ms; the epoch ticks
+    // at least every 5 ms, so ten deadlines cannot pass sooner than 500 ms.
+    assert!(took >= deadline * LOAD_BUDGET_FACTOR, "{took:?}");
+}
+
+#[test]
+fn wasm_limits_a_full_resource_table_fails_the_call_and_the_next_gets_a_fresh_instance() {
+    // Each timer takes two table entries, so 1500 of them fit once (3000 of
+    // 4096) and the second call, on the same instance, runs the table full.
+    let bytes = leaker_component("leaky", 1500);
+    let logs = LogBuffer::default();
+    let rt = WasmRuntime::with_log_buffer(&engine(), &bytes, &logs).unwrap();
+    let c = ctx(vec![], vec![]);
+    let declined = Err(CallError::Plugin(base_component::PLANNER_ANSWER.to_owned()));
+    assert_eq!(rt.plan(&c), declined, "within the cap");
+    let err = rt.plan(&c).unwrap_err();
+    assert!(
+        matches!(&err, CallError::Panicked(m) if m.contains("resource table has no free keys")),
+        "{err:?}"
+    );
+    // The host keeps going: the failed call dropped the instance, so the
+    // table is empty again.
+    assert_eq!(rt.plan(&c), declined, "a fresh instance");
+}
+
+// --- what the sandbox shows a plugin -----------------------------------------
+
+/// The lines the sample logs while planning with the flag `key` on (and
+/// nothing else, so the flag must make it return before its usual log line).
+fn sample_lines_with(key: &str) -> Option<Vec<(Level, String)>> {
+    let bytes = sample_component()?;
+    let logs = LogBuffer::default();
+    let rt = WasmRuntime::with_log_buffer(&engine(), bytes, &logs).unwrap();
+    assert_eq!(rt.plan(&with_flag(key)), Ok(vec![]), "{key}");
+    Some(messages(&logs.lines("sample")))
+}
+
+#[test]
+fn wasm_sandbox_the_wall_clock_always_reads_the_epoch() {
+    let Some(lines) = sample_lines_with("clock") else {
+        return;
+    };
+    assert_eq!(lines, [(Level::Info, "wall clock 0 ns".to_owned())]);
+}
+
+#[test]
+fn wasm_sandbox_a_plugin_sees_no_environment_and_no_arguments() {
+    let Some(lines) = sample_lines_with("env") else {
+        return;
+    };
+    assert_eq!(
+        lines,
+        [(Level::Info, "sees 0 variables and 0 arguments".to_owned())]
+    );
+}
+
+#[test]
+fn wasm_sandbox_a_long_host_log_message_is_cut_at_a_character_boundary() {
+    let Some(lines) = sample_lines_with("longlog") else {
+        return;
+    };
+    // `a` and 4096 two-byte characters: the cap of 4096 bytes falls inside
+    // the 2048th character, so the cut keeps `a` and 2047 whole ones.
+    assert_eq!(lines.len(), 1, "{} lines", lines.len());
+    let (level, message) = &lines[0];
+    assert_eq!(*level, Level::Info);
+    assert_eq!(message.len(), 4095);
+    assert!(message.starts_with('a') && message[1..].chars().all(|c| c == '\u{e9}'));
+    assert_eq!(message.chars().count(), 2048);
 }

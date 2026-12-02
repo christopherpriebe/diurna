@@ -1,6 +1,11 @@
 //! `cargo xtask check`: the steps of the gate, listed without running them.
 
-use xtask::check::{dir_size, needs_clean, steps, Step, CLEAN_THRESHOLD_BYTES};
+use xtask::check::{
+    clean_reason, dir_size, parse_df_available, steps, CleanReason, Step, CLEAN_THRESHOLD_BYTES,
+    MIN_CLEANABLE_BYTES, MIN_FREE_BYTES,
+};
+
+const GIB: u64 = 1024 * 1024 * 1024;
 
 fn plugins() -> Vec<String> {
     ["sample", "running", "geometry-dash", "climbing"]
@@ -88,9 +93,120 @@ fn xtask_check_quick_skips_the_all_features_build_and_the_ui() {
 
 #[test]
 fn xtask_check_cleans_only_a_target_over_the_threshold() {
-    assert_eq!(CLEAN_THRESHOLD_BYTES, 25 * 1024 * 1024 * 1024);
-    assert!(!needs_clean(CLEAN_THRESHOLD_BYTES));
-    assert!(needs_clean(CLEAN_THRESHOLD_BYTES + 1));
+    assert_eq!(CLEAN_THRESHOLD_BYTES, 25 * GIB);
+    for free in [None, Some(MIN_FREE_BYTES), Some(500 * GIB)] {
+        assert_eq!(clean_reason(CLEAN_THRESHOLD_BYTES, free), None, "{free:?}");
+        assert_eq!(
+            clean_reason(CLEAN_THRESHOLD_BYTES + 1, free),
+            Some(CleanReason::Oversized),
+            "{free:?}"
+        );
+    }
+}
+
+#[test]
+fn xtask_check_cleans_a_target_when_free_space_is_low() {
+    assert_eq!(MIN_FREE_BYTES, 4 * GIB);
+    assert_eq!(MIN_CLEANABLE_BYTES, GIB);
+    let low = Some(MIN_FREE_BYTES - 1);
+    let low_reason = CleanReason::LowDiskSpace {
+        free: MIN_FREE_BYTES - 1,
+    };
+    // A target of at least MIN_CLEANABLE_BYTES is cleaned; a smaller one is not.
+    assert_eq!(clean_reason(MIN_CLEANABLE_BYTES, low), Some(low_reason));
+    assert_eq!(clean_reason(MIN_CLEANABLE_BYTES - 1, low), None);
+    assert_eq!(clean_reason(0, low), None);
+    // Exactly MIN_FREE_BYTES is enough; one byte under is not.
+    assert_eq!(clean_reason(5 * GIB, Some(MIN_FREE_BYTES)), None);
+    assert_eq!(clean_reason(5 * GIB, low), Some(low_reason));
+    assert_eq!(
+        clean_reason(5 * GIB, Some(0)),
+        Some(CleanReason::LowDiskSpace { free: 0 })
+    );
+    // Oversized wins over low space.
+    assert_eq!(
+        clean_reason(CLEAN_THRESHOLD_BYTES + 1, low),
+        Some(CleanReason::Oversized)
+    );
+    // Unknown free space behaves as before.
+    assert_eq!(clean_reason(5 * GIB, None), None);
+}
+
+#[test]
+fn xtask_check_parses_gnu_df_output() {
+    let out = "Filesystem     1024-blocks      Used Available Capacity Mounted on\n\
+               /dev/sda1        490000000 300000000 123456     71% /\n";
+    assert_eq!(parse_df_available(out), Some(123_456 * 1024));
+    assert_eq!(parse_df_available(out), Some(126_418_944));
+}
+
+#[test]
+fn xtask_check_parses_bsd_df_output() {
+    let out = "Filesystem   1024-blocks      Used Available Capacity  Mounted on\n\
+               /dev/disk3s1s1   488245288  15067240 123456   11%  /\n";
+    assert_eq!(parse_df_available(out), Some(126_418_944));
+}
+
+#[test]
+fn xtask_check_parses_df_output_with_spaces_in_names() {
+    let name = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
+                my fancy disk 1000 400 600 40% /\n";
+    assert_eq!(parse_df_available(name), Some(600 * 1024));
+    let mount = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
+                 /dev/sdb1 1000 400 600 40% /mnt/my backup 99%\n";
+    assert_eq!(parse_df_available(mount), Some(600 * 1024));
+    let both = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
+                //srv/a share 1000 400 600 40% /Volumes/a share\n";
+    assert_eq!(parse_df_available(both), Some(600 * 1024));
+}
+
+#[test]
+fn xtask_check_rejects_unusable_df_output() {
+    assert_eq!(parse_df_available(""), None);
+    assert_eq!(
+        parse_df_available("Filesystem 1024-blocks Used Available Capacity Mounted on\n"),
+        None
+    );
+    assert_eq!(parse_df_available("not df output at all"), None);
+    assert_eq!(parse_df_available("header\nfoo bar baz\n"), None);
+    assert_eq!(parse_df_available("header\n/dev/x 1 2 lots 3% /\n"), None);
+    // The Capacity column is first, so there is no Available before it.
+    assert_eq!(parse_df_available("header\n/dev/x 3% /\n"), None);
+    // Too few columns before the Capacity column.
+    assert_eq!(parse_df_available("header\n/dev/x 600 40% /\n"), None);
+    // KiB x 1024 overflowing u64 is rejected, not wrapped.
+    assert_eq!(
+        parse_df_available("header\n/dev/x 1 2 18446744073709551615 3% /\n"),
+        None
+    );
+}
+
+#[test]
+fn xtask_check_parses_df_output_with_a_percent_in_the_filesystem_name() {
+    assert_eq!(
+        parse_df_available("header\na 12 34% 1000 400 600 40% /\n"),
+        Some(600 * 1024)
+    );
+}
+
+#[test]
+fn xtask_check_reads_a_negative_available_as_no_free_space() {
+    // df prints a negative Available past the reserved blocks, with a Capacity
+    // over 100%.
+    assert_eq!(
+        parse_df_available("header\n/dev/x 1000 1100 -1234 103% /\n"),
+        Some(0)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn xtask_check_reads_the_free_space_of_a_folder() {
+    use xtask::check::free_space;
+
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(free_space(tmp.path()).is_some_and(|bytes| bytes > 0));
+    assert_eq!(free_space(&tmp.path().join("missing")), None);
 }
 
 #[test]

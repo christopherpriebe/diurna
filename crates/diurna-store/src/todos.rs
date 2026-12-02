@@ -18,16 +18,17 @@
 //!
 //! # Task fields and trees
 //!
-//! Beyond its text a todo carries the task fields: an optional
-//! `due` date, an optional [`Priority`] (`None` inherits from the parent and
-//! means normal at the root), an optional estimate in minutes (1 to 1440) and
-//! `parent_id`, the todo it is a part of. [`TaskFields`] groups the four
-//! editable ones; [`Store::add_task`] creates a todo with them and
-//! [`Store::update_task`] replaces them in one undo step. `done_at` is the
-//! epoch-millisecond time of completion: [`Store::set_todo_done`] and
-//! [`Store::toggle_todo`] take the caller's clock reading (the store has no
-//! clock) and set it on completing and clear it on reopening. A done todo may
-//! have no `done_at` (the schema allows it); an open one never has.
+//! Beyond its text a todo carries the task fields: an optional `due` date, an
+//! optional [`Priority`] (`None` inherits from the parent and means normal at
+//! the root), an optional estimate in minutes (1 to 1440) and `parent_id`, the
+//! todo it is a part of. [`TaskFields`] groups the text with the due date,
+//! priority and estimate (not the parent); [`Store::add_task`] creates a todo
+//! with them and [`Store::update_task`] replaces them in one undo step.
+//! `done_at` is the epoch-millisecond time of completion:
+//! [`Store::set_todo_done`] and [`Store::toggle_todo`] take the caller's clock
+//! reading (the store has no clock) and set it on completing and clear it on
+//! reopening. A done todo may have no `done_at` (the schema allows it); an
+//! open one never has.
 //!
 //! # Trees
 //!
@@ -90,9 +91,10 @@
 
 use diurna_core::tasks::{Priority, TaskFields, MAX_ESTIMATE_MIN, MIN_ESTIMATE_MIN};
 use diurna_core::{Date, Minutes};
+use rusqlite::types::FromSql;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
-use crate::columns::{opt_date_col, SqlDate};
+use crate::columns::{collect_rows, opt_date_col, SqlDate};
 use crate::items::new_id;
 use crate::occurrences::require_occurrence;
 use crate::{Store, StoreError};
@@ -279,11 +281,9 @@ pub(crate) fn query_todos_with_block(
     where_sql: &str,
     params: impl rusqlite::Params,
 ) -> Result<Vec<TodoWithBlock>, StoreError> {
-    let mut stmt = conn.prepare(&format!("{TODO_SELECT} {where_sql} ORDER BY t.position"))?;
-    let raw = stmt
-        .query_map(params, |row| Ok(RawTodo::from_row(row)))?
-        .collect::<Result<Vec<_>, _>>()?;
-    raw.into_iter().map(|row| row?.into_todo()).collect()
+    let mut stmt =
+        conn.prepare_cached(&format!("{TODO_SELECT} {where_sql} ORDER BY t.position"))?;
+    collect_rows(&mut stmt, params, |row| RawTodo::from_row(row)?.into_todo())
 }
 
 /// Like [`query_todos_with_block`], for callers that do not label the todos.
@@ -338,6 +338,18 @@ pub(crate) fn require_todo(conn: &Connection, id: &str) -> Result<(), StoreError
     } else {
         Err(StoreError::TodoNotFound(id.to_string()))
     }
+}
+
+/// Reads the first column of the todo `id` selected by `sql` (one `?1`
+/// parameter, the id).
+///
+/// # Errors
+///
+/// [`StoreError::TodoNotFound`] if there is no such todo.
+fn todo_column<T: FromSql>(conn: &Connection, sql: &str, id: &str) -> Result<T, StoreError> {
+    conn.query_row(sql, [id], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| StoreError::TodoNotFound(id.to_string()))
 }
 
 /// Fails with [`StoreError::TodoNotFound`] unless a statement changed a row.
@@ -414,12 +426,22 @@ fn complete_subtree(conn: &Connection, id: &str, now_ms: i64) -> Result<(), Stor
     Ok(())
 }
 
+/// Completes `id` with its open subtree (as of `now_ms`) if `done`, else
+/// reopens `id` with its done ancestors.
+fn apply_done(conn: &Connection, id: &str, done: bool, now_ms: i64) -> Result<(), StoreError> {
+    if done {
+        complete_subtree(conn, id, now_ms)
+    } else {
+        reopen_done_ancestors(conn, id)
+    }
+}
+
 /// `id` and the ids of its ancestors, in no particular order. Empty if `id`
 /// does not exist. At most [`TODO_DEPTH_CAP`] long, since the store keeps the
 /// trees within the cap; `UNION` ends the walk on a cycle written outside the
 /// store, so it is never longer than the number of todos.
 fn self_and_ancestors(conn: &Connection, id: &str) -> Result<Vec<String>, StoreError> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare_cached(
         "WITH RECURSIVE up(id) AS (
              SELECT id FROM todos WHERE id = ?1
              UNION
@@ -642,7 +664,8 @@ impl Store {
     /// # Errors
     ///
     /// Returns [`StoreError::MalformedRow`] if its stored date is not a real
-    /// day and [`StoreError::Sqlite`] on database failure.
+    /// day, [`StoreError::MalformedValue`] if its stored priority or estimate
+    /// is out of range and [`StoreError::Sqlite`] on database failure.
     pub fn get_todo(&self, id: &str) -> Result<Option<Todo>, StoreError> {
         Ok(query_todos(&self.conn, "WHERE t.id = ?1", [id])?.pop())
     }
@@ -652,7 +675,8 @@ impl Store {
     /// # Errors
     ///
     /// Returns [`StoreError::MalformedRow`] if a stored date is not a real
-    /// day and [`StoreError::Sqlite`] on database failure.
+    /// day, [`StoreError::MalformedValue`] if a stored priority or estimate is
+    /// out of range and [`StoreError::Sqlite`] on database failure.
     pub fn list_todos(&self) -> Result<Vec<Todo>, StoreError> {
         query_todos(&self.conn, "", [])
     }
@@ -692,11 +716,7 @@ impl Store {
     pub fn set_todo_done(&mut self, id: &str, done: bool, now_ms: i64) -> Result<(), StoreError> {
         let tx = self.begin_step(done_label(done))?;
         require_todo(&tx, id)?;
-        if done {
-            complete_subtree(&tx, id, now_ms)?;
-        } else {
-            reopen_done_ancestors(&tx, id)?;
-        }
+        apply_done(&tx, id, done, now_ms)?;
         tx.commit()
     }
 
@@ -711,16 +731,9 @@ impl Store {
     /// [`StoreError::Sqlite`] on database failure.
     pub fn toggle_todo(&mut self, id: &str, now_ms: i64) -> Result<bool, StoreError> {
         let tx = self.begin_step("Toggle todo")?;
-        let was_done: bool = tx
-            .query_row("SELECT done FROM todos WHERE id = ?1", [id], |r| r.get(0))
-            .optional()?
-            .ok_or_else(|| StoreError::TodoNotFound(id.to_string()))?;
+        let was_done: bool = todo_column(&tx, "SELECT done FROM todos WHERE id = ?1", id)?;
         let done = !was_done;
-        if done {
-            complete_subtree(&tx, id, now_ms)?;
-        } else {
-            reopen_done_ancestors(&tx, id)?;
-        }
+        apply_done(&tx, id, done, now_ms)?;
         tx.set_label(done_label(done))?;
         tx.commit()?;
         Ok(done)
@@ -761,12 +774,8 @@ impl Store {
     /// ```
     pub fn set_todo_parent(&mut self, id: &str, parent_id: Option<&str>) -> Result<(), StoreError> {
         let tx = self.begin_step("Move todo")?;
-        let current: Option<String> = tx
-            .query_row("SELECT parent_id FROM todos WHERE id = ?1", [id], |r| {
-                r.get(0)
-            })
-            .optional()?
-            .ok_or_else(|| StoreError::TodoNotFound(id.to_string()))?;
+        let current: Option<String> =
+            todo_column(&tx, "SELECT parent_id FROM todos WHERE id = ?1", id)?;
         if current.as_deref() == parent_id {
             return Ok(());
         }

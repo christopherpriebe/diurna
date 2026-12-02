@@ -192,45 +192,76 @@ CREATE VIRTUAL TABLE search_fts USING fts5(
     tokenize = 'trigram'
 );
 
+-- The row map. FTS5 finds a row quickly only by rowid; `kind`, `ref_id` and
+-- `day` are UNINDEXED columns, so looking a row up by them scans the whole
+-- index on every edit. `search_fts_rows` is an ordinary table whose rowid is
+-- the FTS row's rowid, with a B-tree index on the lookup key, so the UPDATE
+-- and DELETE triggers below find their row by an index search and then by
+-- rowid. Derived data like `search_fts` itself: only these triggers write it,
+-- and it is left out of the undo log (undo replays fire the triggers).
+CREATE TABLE search_fts_rows (
+    rowid  INTEGER PRIMARY KEY,
+    kind   TEXT NOT NULL,
+    ref_id TEXT NOT NULL,
+    day    TEXT
+);
+CREATE INDEX search_fts_rows_ref ON search_fts_rows (ref_id, kind, day);
+
+-- Inside a trigger `last_insert_rowid()` is the row the trigger just inserted,
+-- here the new FTS row.
 CREATE TRIGGER search_items_insert AFTER INSERT ON items
 BEGIN
     INSERT INTO search_fts (text, kind, ref_id, day) VALUES (NEW.title, 'title', NEW.id, NULL);
+    INSERT INTO search_fts_rows (rowid, kind, ref_id, day) VALUES (last_insert_rowid(), 'title', NEW.id, NULL);
 END;
 CREATE TRIGGER search_items_update AFTER UPDATE OF title ON items
 BEGIN
-    UPDATE search_fts SET text = NEW.title WHERE kind = 'title' AND ref_id = OLD.id;
+    UPDATE search_fts SET text = NEW.title
+    WHERE rowid = (SELECT rowid FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'title' AND day IS NULL);
 END;
 CREATE TRIGGER search_items_delete AFTER DELETE ON items
 BEGIN
-    DELETE FROM search_fts WHERE kind = 'title' AND ref_id = OLD.id;
+    DELETE FROM search_fts
+    WHERE rowid IN (SELECT rowid FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'title' AND day IS NULL);
+    DELETE FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'title' AND day IS NULL;
 END;
 
 -- Deleting an item cascades to its notes, which fires this trigger too.
 CREATE TRIGGER search_notes_insert AFTER INSERT ON item_notes
 BEGIN
     INSERT INTO search_fts (text, kind, ref_id, day) VALUES (NEW.body, 'note', NEW.item_id, NEW.date);
+    INSERT INTO search_fts_rows (rowid, kind, ref_id, day) VALUES (last_insert_rowid(), 'note', NEW.item_id, NEW.date);
 END;
 CREATE TRIGGER search_notes_update AFTER UPDATE ON item_notes
 BEGIN
-    DELETE FROM search_fts WHERE kind = 'note' AND ref_id = OLD.item_id AND day IS OLD.date;
+    DELETE FROM search_fts
+    WHERE rowid IN (SELECT rowid FROM search_fts_rows WHERE ref_id = OLD.item_id AND kind = 'note' AND day IS OLD.date);
+    DELETE FROM search_fts_rows WHERE ref_id = OLD.item_id AND kind = 'note' AND day IS OLD.date;
     INSERT INTO search_fts (text, kind, ref_id, day) VALUES (NEW.body, 'note', NEW.item_id, NEW.date);
+    INSERT INTO search_fts_rows (rowid, kind, ref_id, day) VALUES (last_insert_rowid(), 'note', NEW.item_id, NEW.date);
 END;
 CREATE TRIGGER search_notes_delete AFTER DELETE ON item_notes
 BEGIN
-    DELETE FROM search_fts WHERE kind = 'note' AND ref_id = OLD.item_id AND day IS OLD.date;
+    DELETE FROM search_fts
+    WHERE rowid IN (SELECT rowid FROM search_fts_rows WHERE ref_id = OLD.item_id AND kind = 'note' AND day IS OLD.date);
+    DELETE FROM search_fts_rows WHERE ref_id = OLD.item_id AND kind = 'note' AND day IS OLD.date;
 END;
 
 CREATE TRIGGER search_todos_insert AFTER INSERT ON todos
 BEGIN
     INSERT INTO search_fts (text, kind, ref_id, day) VALUES (NEW.text, 'todo', NEW.id, NULL);
+    INSERT INTO search_fts_rows (rowid, kind, ref_id, day) VALUES (last_insert_rowid(), 'todo', NEW.id, NULL);
 END;
 CREATE TRIGGER search_todos_update AFTER UPDATE OF text ON todos
 BEGIN
-    UPDATE search_fts SET text = NEW.text WHERE kind = 'todo' AND ref_id = OLD.id;
+    UPDATE search_fts SET text = NEW.text
+    WHERE rowid = (SELECT rowid FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'todo' AND day IS NULL);
 END;
 CREATE TRIGGER search_todos_delete AFTER DELETE ON todos
 BEGIN
-    DELETE FROM search_fts WHERE kind = 'todo' AND ref_id = OLD.id;
+    DELETE FROM search_fts
+    WHERE rowid IN (SELECT rowid FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'todo' AND day IS NULL);
+    DELETE FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'todo' AND day IS NULL;
 END;
 
 -- Undo history (see src/undo.rs): the steps, the inverse statements logged

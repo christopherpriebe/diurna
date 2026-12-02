@@ -46,7 +46,70 @@ fn gd_the_wind_down_setting_changes_when_the_bedtime_rule_fires() {
     let calm = ctx_with(items.clone(), vec![num("wind_down_minutes", 15.0)]);
     assert!(host_check(&calm).is_empty());
     let strict = ctx_with(items, vec![num("wind_down_minutes", 60.0)]);
-    assert_eq!(host_check(&strict).len(), 1);
+    assert_eq!(
+        host_check(&strict),
+        [Warning::item(
+            "s",
+            Severity::Warn,
+            "Practice ends at 9:30pm, 30 min before bedtime (10pm): a late session makes it harder to sleep."
+        )]
+    );
+}
+
+#[test]
+fn gd_the_wind_down_edge_and_a_session_that_starts_after_bedtime() {
+    // Bedtime 10pm, the default wind-down 60 min: a session may end at 9pm.
+    let on = |start: i32, end: i32| {
+        host_check(&ctx(vec![
+            planned("s", "2026-10-21", start, end),
+            night("2026-10-21", 1320, 1860),
+        ]))
+    };
+    assert_eq!(on(1200, 1260), []);
+    assert_eq!(
+        on(1201, 1261),
+        [Warning::item(
+            "s",
+            Severity::Warn,
+            "Practice ends at 9:01pm, 59 min before bedtime (10pm): a late session makes it harder to sleep."
+        )]
+    );
+    // Starting after bedtime is not "practice before bed".
+    assert_eq!(on(1350, 1380), []);
+}
+
+#[test]
+fn gd_a_session_that_ends_at_bedtime_says_so() {
+    // Session 21:00-22:00, bedtime 22:00.
+    let items = vec![
+        planned("s", "2026-10-21", 1260, 1320),
+        night("2026-10-21", 1320, 1860),
+    ];
+    assert_eq!(
+        host_check(&ctx(items)),
+        [Warning::item(
+            "s",
+            Severity::Warn,
+            "Practice ends at bedtime (10pm): a late session makes it harder to sleep."
+        )]
+    );
+}
+
+#[test]
+fn gd_a_session_that_runs_past_bedtime_says_by_how_much() {
+    // Session 21:30-22:30, bedtime 22:00.
+    let items = vec![
+        planned("s", "2026-10-21", 1290, 1350),
+        night("2026-10-21", 1320, 1860),
+    ];
+    assert_eq!(
+        host_check(&ctx(items)),
+        [Warning::item(
+            "s",
+            Severity::Warn,
+            "Practice runs 30 min past bedtime (10pm): a late session makes it harder to sleep."
+        )]
+    );
 }
 
 #[test]

@@ -21,6 +21,37 @@ fn running_warns_about_hard_runs_on_consecutive_days() {
 }
 
 #[test]
+fn running_hard_runs_on_consecutive_days_are_found_across_the_iso_week_boundary() {
+    // Sunday of W43 and Monday of W44.
+    let items = vec![
+        run("l", "2026-10-25", "long", 10.0, None),
+        run("t", "2026-10-26", "tempo", 10.0, None),
+    ];
+    let warnings = host_check_window(
+        &ctx_on("2026-10-25", 480, items, vec![]),
+        d("2026-10-19"),
+        d("2026-11-01"),
+    );
+    assert_eq!(
+        warnings,
+        [Warning::item(
+            "t",
+            Severity::Warn,
+            "Hard runs on consecutive days: tempo after long."
+        )]
+    );
+}
+
+#[test]
+fn running_two_hard_runs_on_the_same_day_are_not_consecutive_days() {
+    let items = vec![
+        run("t", "2026-10-21", "tempo", 10.0, None),
+        run("i", "2026-10-21", "intervals", 10.0, None),
+    ];
+    assert_eq!(host_check(&ctx(items)), []);
+}
+
+#[test]
 fn running_hard_runs_with_a_day_between_or_easy_runs_do_not_warn() {
     let items = vec![
         run("t", "2026-10-20", "intervals", 10.0, None),

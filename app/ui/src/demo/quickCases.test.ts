@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import cases from "../../../../crates/diurna-core/tests/quick_cases.json";
 import { expectKnownKeys, expectUniqueNames } from "../test/caseKeys";
 import type { DemoQuickType } from "./slash";
-import { readItem } from "./quickLine";
+import { namesTime, readItem } from "./quickLine";
 
 /** One type of the shared case file, as the core's `QuickType::new` takes it. */
 interface FileType {
@@ -31,6 +31,10 @@ interface Case {
     preset: string | null;
     open: boolean;
     warnings: string[];
+    /** Whether the line names a start time; absent means not checked. */
+    timed?: boolean;
+    /** The core's title words as typed; absent means not checked. The demo reader does not return them, so only the core checks this. */
+    words?: string[];
   };
 }
 
@@ -61,7 +65,7 @@ describe("quick_cases_json_matches: the demo quick-add reader matches quick_case
       type: demoType(type),
       commands: c.commands ?? file.context.commands,
     });
-    const want = c.expected;
+    const { timed, words: _words, ...want } = c.expected;
     expect({
       type_id: got.type_id,
       title: got.title,
@@ -74,5 +78,6 @@ describe("quick_cases_json_matches: the demo quick-add reader matches quick_case
       open: got.open ?? false,
       warnings: got.warnings ?? [],
     }).toEqual({ ...want, until: want.until ?? null });
+    if (timed !== undefined) expect(namesTime(c.line), "timed").toBe(timed);
   });
 });

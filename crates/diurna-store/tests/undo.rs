@@ -1339,11 +1339,24 @@ fn undo_survives_a_failed_or_empty_value_rewrite() {
         ..values[0].clone()
     };
     let new = FieldValue::Number(1.0);
-    assert!(s.replace_values("p", &[(&gone, &new)]).is_err());
-    assert!(s
-        .replace_values("p", &[(&values[0], &FieldValue::Number(f64::NAN))])
-        .is_err());
+    let label = s.next_undo_label().unwrap();
+    assert_eq!(label.as_deref(), Some("Change setting"));
+    let result = s.replace_values("p", &[(&gone, &new)]);
+    assert!(
+        matches!(result, Err(StoreError::InvalidPluginData(_))),
+        "{result:?}"
+    );
+    assert_eq!(s.plugin_values("p").unwrap(), values);
+    assert_eq!(s.next_undo_label().unwrap(), label);
+    let result = s.replace_values("p", &[(&values[0], &FieldValue::Number(f64::NAN))]);
+    assert!(
+        matches!(result, Err(StoreError::InvalidPluginData(_))),
+        "{result:?}"
+    );
+    assert_eq!(s.plugin_values("p").unwrap(), values);
+    assert_eq!(s.next_undo_label().unwrap(), label);
     s.replace_values("p", &[]).unwrap();
+    assert_eq!(s.plugin_values("p").unwrap(), values);
     assert_eq!(
         s.next_undo_label().unwrap().as_deref(),
         Some("Change setting")

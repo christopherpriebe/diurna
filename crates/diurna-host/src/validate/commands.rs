@@ -44,7 +44,8 @@ use crate::{
 /// - `type_id` is one of the plugin's own item types, and the title is not
 ///   blank;
 /// - strings stay within [`MAX_STRING_BYTES`];
-/// - a planned span is not inverted and inside the span limits;
+/// - a planned span is one the calendar can store (not inverted, inside the
+///   span limits, and plannable: see the module docs of `validate`);
 /// - plan fields are declared for the plan phase by the type or one of the
 ///   plugin's extensions that applies to it, set once and fit their kind.
 ///

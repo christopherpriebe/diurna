@@ -687,12 +687,7 @@ impl Forest {
     fn recent_done(&self, mut done_roots: Vec<usize>) -> Vec<usize> {
         // Best first: the latest time (a tree without one last), then the
         // later position.
-        done_roots.sort_by_cached_key(|&root| {
-            (
-                std::cmp::Reverse(self.latest_done_at(root)),
-                std::cmp::Reverse(root),
-            )
-        });
+        done_roots.sort_by_cached_key(|&root| (Reverse(self.latest_done_at(root)), Reverse(root)));
         done_roots.truncate(RECENT_DONE);
         done_roots.sort_unstable();
         done_roots
@@ -735,7 +730,8 @@ impl Store {
     /// # Errors
     ///
     /// Returns [`StoreError::MalformedRow`] if a stored date is not a real
-    /// day and [`StoreError::Sqlite`] on database failure.
+    /// day, [`StoreError::MalformedValue`] if a stored priority or estimate is
+    /// out of range and [`StoreError::Sqlite`] on database failure.
     ///
     /// # Examples
     ///
@@ -766,7 +762,8 @@ impl Store {
     /// # Errors
     ///
     /// Returns [`StoreError::MalformedRow`] if a stored date is not a real
-    /// day and [`StoreError::Sqlite`] on database failure.
+    /// day, [`StoreError::MalformedValue`] if a stored priority or estimate is
+    /// out of range and [`StoreError::Sqlite`] on database failure.
     pub fn tasks(&self, filter: TaskFilter) -> Result<Vec<TodoNode>, StoreError> {
         Ok(Forest::load(&self.conn)?.tasks(filter))
     }
@@ -786,7 +783,8 @@ impl Store {
     /// # Errors
     ///
     /// Returns [`StoreError::MalformedRow`] if a stored date is not a real
-    /// day and [`StoreError::Sqlite`] on database failure.
+    /// day, [`StoreError::MalformedValue`] if a stored priority or estimate is
+    /// out of range and [`StoreError::Sqlite`] on database failure.
     ///
     /// # Examples
     ///

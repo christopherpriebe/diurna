@@ -58,6 +58,26 @@ fn a_batch(item: &str) -> Vec<StoreEdit> {
     ]
 }
 
+/// The item `CreateItem` of [`a_batch`] made: the batch reported its id, the
+/// stored item is the one it described and its `effort` plan field holds 2.
+fn assert_made(s: &Store, applied: &diurna_store::EditsApplied) {
+    assert_eq!(applied.created.len(), 1, "the new item's id is reported");
+    let made = s
+        .get_item(&applied.created[0])
+        .unwrap()
+        .expect("the reported id is the stored item");
+    assert_eq!(made.id, applied.created[0]);
+    assert_eq!(made.title, "Made");
+    assert_eq!(made.date, d("2026-10-13"));
+    let data = s.fields_for(&made.id, d("2026-10-13")).unwrap();
+    assert_eq!(data.len(), 1);
+    assert_eq!(data[0].plugin, "sample");
+    assert_eq!(
+        data[0].plan,
+        [Field::new("effort", FieldValue::Number(2.0))]
+    );
+}
+
 #[test]
 fn store_apply_edits_is_one_undo_step() {
     let mut s = Store::open_in_memory().unwrap();
@@ -69,7 +89,7 @@ fn store_apply_edits_is_one_undo_step() {
 
     let applied = s.apply_edits("Go", &a_batch(&item)).unwrap();
 
-    assert_eq!(applied.created.len(), 1, "the new item's id is reported");
+    assert_made(&s, &applied);
     assert_eq!(undo_step_count(&s), steps + 1, "one step for six edits");
     assert_eq!(s.next_undo_label().unwrap().as_deref(), Some("Go"));
     assert_eq!(s.list_collection_entries(TAGS).unwrap().len(), 2);
@@ -77,7 +97,10 @@ fn store_apply_edits_is_one_undo_step() {
         s.get_actual(&item, d("2026-10-12")).unwrap(),
         Some(Span::new(540, 600))
     );
-    assert_eq!(s.settings("sample").unwrap().len(), 1);
+    assert_eq!(
+        s.settings("sample").unwrap(),
+        [Field::new("max_minutes", FieldValue::Number(90.0))]
+    );
     assert_ne!(snapshot(&s), before);
 
     // One undo reverts all of it, and nothing else.
@@ -249,7 +272,7 @@ fn store_apply_edits_unlogged_records_no_step_and_cuts_history() {
     // A good batch makes the same changes as `apply_edits`, records no step
     // and is an undo barrier: the step recorded before it is gone.
     let applied = s.apply_edits_unlogged(&a_batch(&item)).unwrap();
-    assert_eq!(applied.created.len(), 1);
+    assert_made(&s, &applied);
     assert_ne!(snapshot(&s), before);
     assert_eq!(s.list_collection_entries(TAGS).unwrap().len(), 2);
     assert_eq!(undo_step_count(&s), 0);

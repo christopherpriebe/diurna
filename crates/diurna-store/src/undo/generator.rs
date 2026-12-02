@@ -18,8 +18,9 @@ struct LoggedTable {
 }
 
 /// The tables the triggers cover, with their columns as `baseline.sql` creates
-/// them. `search_fts` is derived data, and `app_settings` holds preferences
-/// that are not calendar edits; both are left out.
+/// them. `search_fts` and its row map `search_fts_rows` are derived data, and
+/// `app_settings` holds preferences that are not calendar edits; all three are
+/// left out.
 const LOGGED_TABLES: &[LoggedTable] = &[
     LoggedTable {
         name: "items",

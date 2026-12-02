@@ -236,6 +236,11 @@ fn items_span_limits_refuse_values_the_calendar_cannot_show() {
         .unwrap();
     s.create_item(&new_item("Edge", "2026-10-11", 2879, 0))
         .unwrap();
+    // The latest start is 2879, even for an item with no duration.
+    invalid(
+        s.create_item(&new_item("Past edge", "2026-10-11", 2880, 0)),
+        "start_min",
+    );
 
     // Edits are held to the same limits, and nothing changes on refusal.
     let long = ItemEdit {
@@ -334,6 +339,27 @@ fn items_range_query_looks_back_over_midnight() {
         (1410, 1860)
     );
     assert!(last_night.recurring);
+}
+
+#[test]
+fn items_range_query_includes_a_series_on_its_last_day_through_the_lookback() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = s
+        .create_item(&NewItem {
+            recur: Some(Rule::Daily),
+            until: Some(d("2026-10-10")),
+            ..new_item("Sleep", "2026-10-01", 1410, 450)
+        })
+        .unwrap();
+
+    // The last night starts on the 10th and ends on the 11th, so a query for
+    // the 11th alone sees its tail although the series ends the day before.
+    let occ = s.occurrences(d("2026-10-11"), d("2026-10-11")).unwrap();
+    assert_eq!(occ.len(), 1);
+    assert_eq!(occ[0].item_id, id);
+    assert_eq!(occ[0].date, d("2026-10-10"));
+    assert_eq!(occ[0].planned, Span::new(1410, 1860));
+    assert!(occ[0].recurring);
 }
 
 #[test]
@@ -643,6 +669,38 @@ fn items_scope_future_splits_the_series() {
     assert_eq!(running_date(&s, &new).as_deref(), Some("2026-10-07"));
     assert_eq!(todo_link(&s, "early"), Some((old, "2026-10-04".into())));
     assert_eq!(todo_link(&s, "late"), Some((new, "2026-10-09".into())));
+}
+
+#[test]
+fn items_scope_future_moves_the_timer_and_todo_of_the_cut_day() {
+    let mut s = Store::open_in_memory().unwrap();
+    let old = s
+        .create_item(&series("Gym", "2026-10-01", Rule::Daily, None))
+        .unwrap();
+    set_running(&mut s, &old, "2026-10-05");
+    add_todo(&mut s, "on the cut", Some((&old, "2026-10-05")));
+    add_todo(&mut s, "before the cut", Some((&old, "2026-10-04")));
+
+    let edit = ItemEdit {
+        dur_min: Some(120),
+        ..ItemEdit::default()
+    };
+    let new = s
+        .edit_occurrence(&old, d("2026-10-05"), EditScope::Future, &edit)
+        .unwrap();
+    assert_ne!(new, old);
+
+    // The cut day itself belongs to the new series.
+    assert_eq!(running_date(&s, &old), None);
+    assert_eq!(running_date(&s, &new).as_deref(), Some("2026-10-05"));
+    assert_eq!(
+        todo_link(&s, "on the cut"),
+        Some((new, "2026-10-05".into()))
+    );
+    assert_eq!(
+        todo_link(&s, "before the cut"),
+        Some((old, "2026-10-04".into()))
+    );
 }
 
 #[test]

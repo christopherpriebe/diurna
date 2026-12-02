@@ -17,6 +17,7 @@ import { pluginStatRows } from "./lib/pluginStats";
 import { rangeWords } from "./lib/proposals";
 import { standingNights } from "./lib/standing";
 import { createAppState } from "./state/app";
+import { MinuteClockContext } from "./state/minuteClock";
 import { CollectionsContext } from "./state/collections";
 import type { PluginEvents } from "./state/plugins";
 import { useShortcuts } from "./state/shortcuts";
@@ -214,13 +215,15 @@ export function App(props: AppProps) {
   );
 
   return (
-    <CollectionsContext.Provider value={app.collections}>
-      {calendar()}
-      {/* Outside the calendar, which is inert while Settings is open: toasts stay visible and announced. */}
-      <ToastRegion toasts={app.toasts} />
-      <Show when={settings.open()}>
-        <SettingsScreen settings={settings} plugins={app.plugins.state().plugins} />
-      </Show>
-    </CollectionsContext.Provider>
+    <MinuteClockContext.Provider value={app.now}>
+      <CollectionsContext.Provider value={app.collections}>
+        {calendar()}
+        {/* Outside the calendar, which is inert while Settings is open: toasts stay visible and announced. */}
+        <ToastRegion toasts={app.toasts} />
+        <Show when={settings.open()}>
+          <SettingsScreen settings={settings} plugins={app.plugins.state().plugins} />
+        </Show>
+      </CollectionsContext.Provider>
+    </MinuteClockContext.Provider>
   );
 }

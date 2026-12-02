@@ -586,6 +586,50 @@ fn validate_ref_in_proposals_must_exist_in_the_snapshot() {
 }
 
 #[test]
+fn validate_ref_in_proposals_must_be_into_a_collection_in_the_context() {
+    let info = Info::new("planner", "Planner", "0.1.0")
+        .reads("gd/levels")
+        .item_type(ItemType::new("practice", "Practice", "#111111").field(
+            "level",
+            Kind::reference("gd/levels"),
+            Phase::Plan,
+        ));
+    let proposal = Proposal::new(
+        "p",
+        "planner/practice",
+        "Practice",
+        d(12),
+        Span::new(480, 540),
+        "because",
+    )
+    .field("level", FieldValue::Ref("k1".into()));
+    // The plugin was handed no snapshot of `gd/levels` at all.
+    let mut ctx = common::ctx();
+    assert!(ctx.collections.is_empty());
+    let err = validate::proposal_refs(&info, &ctx, std::slice::from_ref(&proposal)).unwrap_err();
+    assert!(
+        matches!(&err, CallError::InvalidOutput(m) if m.contains(
+            "proposal `p` field `level` refers to the collection `gd/levels`, which was not in the context"
+        )),
+        "{err:?}"
+    );
+    // A snapshot of another collection does not stand in for it.
+    ctx.collections = vec![Collection {
+        id: "stats/notes".into(),
+        entries: vec![Entry {
+            key: "k1".into(),
+            fields: name("A"),
+        }],
+        complete: true,
+    }];
+    let err = validate::proposal_refs(&info, &ctx, std::slice::from_ref(&proposal)).unwrap_err();
+    assert!(
+        matches!(&err, CallError::InvalidOutput(m) if m.contains("which was not in the context")),
+        "{err:?}"
+    );
+}
+
+#[test]
 fn registry_plan_refuses_a_proposal_with_a_missing_ref() {
     struct Pointing;
     impl Plugin for Pointing {

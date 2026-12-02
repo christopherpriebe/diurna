@@ -45,6 +45,53 @@ fn running_holds_when_less_than_90_percent_of_the_plan_was_run() {
     assert_eq!(week[0].reason, "Last week 23 of 32 km, effort 6: hold.");
 }
 
+/// Last week (W42): one run planned at 30 km, `logged` km run at `effort`.
+fn one_run_last_week(logged: f64, effort: f64) -> Vec<Item> {
+    vec![run(
+        "a",
+        "2026-10-13",
+        "long",
+        30.0,
+        Some((logged, effort, 120)),
+    )]
+}
+
+/// The km and the reason the planner gives the week W43.
+fn week_43(items: Vec<Item>) -> (f64, String) {
+    let proposals = plan(&ctx(items));
+    let week = in_week(&proposals, "2026-W43");
+    let total: f64 = week.iter().map(|p| distance(p)).sum();
+    (total, week[0].reason.clone())
+}
+
+#[test]
+fn running_exactly_90_percent_of_the_plan_is_a_good_week() {
+    // 27 of 30 km is exactly 90%: grows by 10% (29.7), not held at 27.
+    let (total, reason) = week_43(one_run_last_week(27.0, 6.0));
+    assert!((total - 29.7).abs() < 0.05, "{total}");
+    assert_eq!(reason, "Last week 27 of 30 km, effort 6: +10%.");
+}
+
+#[test]
+fn running_a_hair_under_90_percent_of_the_plan_holds_the_logged_km() {
+    // 26.9 of 30 km is 89.7%: held at the 26.9 logged, not grown.
+    let (total, reason) = week_43(one_run_last_week(26.9, 6.0));
+    assert!((total - 26.9).abs() < 0.05, "{total}");
+    assert_eq!(reason, "Last week 26.9 of 30 km, effort 6: hold.");
+}
+
+#[test]
+fn running_an_average_effort_between_seven_and_eight_holds() {
+    // The plan was met, but the average effort of 7 and 8 is 7.5.
+    let items = vec![
+        run("a", "2026-10-13", "easy", 15.0, Some((15.0, 7.0, 90))),
+        run("b", "2026-10-15", "easy", 15.0, Some((15.0, 8.0, 90))),
+    ];
+    let (total, reason) = week_43(items);
+    assert!((total - 30.0).abs() < 0.05, "{total}");
+    assert_eq!(reason, "Last week 30 of 30 km, effort 7.5: hold.");
+}
+
 #[test]
 fn running_holds_when_the_effort_was_high() {
     let items = vec![

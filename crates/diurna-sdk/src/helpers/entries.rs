@@ -233,4 +233,49 @@ mod tests {
             "Couldn't read climbs entry 1: bad 1. 3 more entries can't be read."
         );
     }
+
+    #[test]
+    fn unreadable_rows_warning_names_the_first_row_and_counts_the_rest() {
+        let errors: Vec<_> = (1..=3).map(error).collect();
+        let warning = unreadable_rows_warning("i", "climbs", &errors).unwrap();
+        assert_eq!(warning.item_id(), Some("i"));
+        assert_eq!(warning.severity, Severity::Warn);
+        assert_eq!(
+            warning.message,
+            "Couldn't read climbs row 1: bad 1. 2 more rows can't be read."
+        );
+        // The row of the field reference is 0-based.
+        assert_eq!(warning.field, Some(FieldRef::row("climbs", 0)));
+    }
+
+    #[test]
+    fn unreadable_rows_warning_counts_one_more_row_in_the_singular() {
+        let errors = [error(2), error(5)];
+        let warning = unreadable_rows_warning("i", "climbs", &errors).unwrap();
+        assert_eq!(
+            warning.message,
+            "Couldn't read climbs row 2: bad 2. 1 more row can't be read."
+        );
+        assert_eq!(warning.field, Some(FieldRef::row("climbs", 1)));
+    }
+
+    #[test]
+    fn unreadable_rows_warning_of_one_error_has_no_count() {
+        let warning = unreadable_rows_warning("i", "climbs", &[error(4)]).unwrap();
+        assert_eq!(warning.message, "Couldn't read climbs row 4: bad 4.");
+        assert_eq!(warning.field, Some(FieldRef::row("climbs", 3)));
+    }
+
+    #[test]
+    fn unreadable_rows_warning_without_errors_is_none() {
+        assert!(unreadable_rows_warning("i", "climbs", &[]).is_none());
+    }
+
+    #[test]
+    fn unreadable_rows_warning_survives_entry_zero() {
+        // Entries are 1-based; a 0 must not underflow the 0-based row.
+        let warning = unreadable_rows_warning("i", "climbs", &[error(0)]).unwrap();
+        assert_eq!(warning.message, "Couldn't read climbs row 0: bad 0.");
+        assert_eq!(warning.field, Some(FieldRef::row("climbs", 0)));
+    }
 }

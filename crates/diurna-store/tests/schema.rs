@@ -127,6 +127,7 @@ fn store_opens_a_fresh_database_at_the_baseline() {
         "undo_log",
         "undo_state",
         "search_fts",
+        "search_fts_rows",
     ] {
         assert!(table_exists(s.conn(), t), "missing table {t}");
     }
@@ -134,6 +135,7 @@ fn store_opens_a_fresh_database_at_the_baseline() {
         "item_actuals_date",
         "item_exceptions_date",
         "items_date",
+        "search_fts_rows_ref",
         "todos_parent",
     ] {
         assert!(index_exists(s.conn(), i), "missing index {i}");
@@ -165,6 +167,26 @@ fn store_refuses_a_database_from_an_older_build() {
         assert_eq!(pragma_int(&conn, "user_version"), i64::from(version));
         assert!(!table_exists(&conn, "undo_state"));
     }
+}
+
+#[test]
+fn store_refuses_a_diurna_database_below_the_baseline_as_too_old() {
+    // Diurna's application id with a version below the baseline's: what a
+    // database from before the next baseline bump will look like. It is
+    // Diurna's own (too old), not someone else's.
+    let (_dir, path) = temp_db();
+    {
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE items (id TEXT PRIMARY KEY NOT NULL);")
+            .unwrap();
+        conn.pragma_update(None, "application_id", 0x4455_524E_i32)
+            .unwrap();
+        conn.pragma_update(None, "user_version", 0).unwrap();
+    }
+    let err = Store::open(&path).unwrap_err();
+    assert!(matches!(err, StoreError::DatabaseTooOld), "{err:?}");
+    let conn = Connection::open(&path).unwrap();
+    assert!(!table_exists(&conn, "undo_state"), "nothing was changed");
 }
 
 #[test]
@@ -524,6 +546,72 @@ fn concurrent_first_open_creates_the_schema_once() {
     for h in handles {
         assert_eq!(h.join().unwrap().unwrap(), latest_version());
     }
+}
+
+/// A first open syncs the disk several times while it holds the lock (the
+/// switch to WAL, the baseline's commit, the checkpoint on close); on a slow
+/// disk under load that took longer than the 5 s the busy timeout used to
+/// allow, and a second opener failed with SQLITE_BUSY (D76).
+#[test]
+fn open_waits_out_a_lock_held_longer_than_a_slow_first_open() {
+    let (_dir, path) = temp_db();
+    let holder = Connection::open(&path).unwrap();
+    holder.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let held = std::time::Duration::from_secs(6);
+    // Taken before the release is scheduled, so it cannot come after it.
+    let started = std::time::Instant::now();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(held);
+        holder.execute_batch("COMMIT").unwrap();
+    });
+    let store = Store::open(&path).unwrap();
+    assert!(
+        started.elapsed() >= held,
+        "opened before the lock was released"
+    );
+    assert_eq!(store.schema_version().unwrap(), latest_version());
+    release.join().unwrap();
+}
+
+/// A RESERVED lock lets the header check read, but the switch to WAL then
+/// fails with SQLITE_BUSY without consulting the busy handler, so it is
+/// `Store::open`'s own retry loop that has to wait (D76). It used to give up
+/// after about 2 s.
+#[test]
+fn open_retries_the_wal_switch_while_another_connection_is_writing() {
+    let (_dir, path) = temp_db();
+    let holder = Connection::open(&path).unwrap();
+    holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let held = std::time::Duration::from_secs(3);
+    let started = std::time::Instant::now();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(held);
+        holder.execute_batch("COMMIT").unwrap();
+    });
+    let store = Store::open(&path).unwrap();
+    assert!(
+        started.elapsed() >= held,
+        "opened before the lock was released"
+    );
+    let mode: String = store
+        .conn()
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "wal");
+    release.join().unwrap();
+}
+
+/// The long wait is for opening only: once open, a locked database fails
+/// after the usual 5 s, so a command does not stall for half a minute (D76).
+#[test]
+fn an_open_store_waits_5_seconds_for_a_lock() {
+    let (_dir, path) = temp_db();
+    let store = Store::open(&path).unwrap();
+    let ms: i64 = store
+        .conn()
+        .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(ms, 5000);
 }
 
 // The core enums and the schema's CHECK constraints spell the same strings in

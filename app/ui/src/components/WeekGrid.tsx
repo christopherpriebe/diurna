@@ -24,7 +24,7 @@ import { type RunningTimer, elapsedMinutes, withRunning } from "../lib/running";
 import { formatDuration } from "../lib/timeInput";
 import { formatTime } from "../lib/time";
 import { createGridScroll } from "../state/gridScroll";
-import { createMinuteClock } from "../state/minuteClock";
+import { useNow } from "../state/minuteClock";
 import type { PluginView } from "../state/plugins";
 import type { ScrollTarget } from "../state/view";
 import { DayColumn } from "./DayColumn";
@@ -95,7 +95,7 @@ const NOW_LABEL_OFFSET_PX = 8;
  */
 export function WeekGrid(props: WeekGridProps) {
   const win = () => props.window ?? DEFAULT_WINDOW;
-  const now = createMinuteClock(props.clock);
+  const now = useNow(props.clock);
   const stamp = createMemo<Stamp>(() => ({ date: dateOf(now()), minutes: minutesOf(now()) }));
   const placement = createMemo(() => nowPlacement(props.days, stamp(), win()));
   // The layout follows the minute clock only while a timer runs (its fill grows); otherwise a tick changes nothing here.

@@ -364,6 +364,9 @@ impl Recurrence {
         self.expand_from(series_id, from, lookback, to, exceptions)
     }
 
+    /// Occurrences starting in `[scan_from, to]`, where `scan_from` is
+    /// `view_from` or the day before it. Empty if the view itself is empty
+    /// (`view_from > to`), so the lookback day alone never produces a result.
     fn expand_from(
         &self,
         series_id: &str,
@@ -486,14 +489,20 @@ mod tests {
             Err(CoreError::UnknownExceptionKind("x".into()))
         );
         // Mismatched kind / id pairs are rejected.
-        assert!(matches!(
+        assert_eq!(
             ExceptionKind::from_columns("skip", Some("i")),
-            Err(CoreError::MismatchedException { .. })
-        ));
-        assert!(matches!(
+            Err(CoreError::MismatchedException {
+                kind: "skip".into(),
+                detached_id: Some("i".into()),
+            })
+        );
+        assert_eq!(
             ExceptionKind::from_columns("detached", None),
-            Err(CoreError::MismatchedException { .. })
-        ));
+            Err(CoreError::MismatchedException {
+                kind: "detached".into(),
+                detached_id: None,
+            })
+        );
     }
 
     #[test]

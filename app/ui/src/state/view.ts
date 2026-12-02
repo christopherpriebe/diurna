@@ -13,6 +13,7 @@ import {
   type QueryRange,
   type Step,
   type ViewMode,
+  dataRange,
   effectiveMode,
   queryRange,
   rangeTitle,
@@ -43,8 +44,10 @@ export interface ViewState {
   days: Accessor<DateString[]>;
   /** Toolbar title of the visible range. */
   title: Accessor<string>;
-  /** The range to load; only changes when the visible range does. */
+  /** The visible range: the days on screen (and the day after), which is the window the plugins compute for. Only changes when the visible range does. */
   range: Accessor<QueryRange>;
+  /** The range to read the occurrences for: `range`, but the whole week in the day view, so stepping inside a week reads nothing. Only changes when the week (or month) does. */
+  dataRange: Accessor<QueryRange>;
   /** Counts the requests to scroll the time grid to "now"; changes on Today only (a change of week, mode or selection keeps the scroll position, D53). */
   scrollRequest: Accessor<number>;
   /** Where the time grid was scrolled to; the day and week views share it, so a switch between them keeps the position. */
@@ -90,6 +93,7 @@ export function createViewState(clock: Clock, narrow: Accessor<boolean>): ViewSt
     days: createMemo(() => visibleDays(mode(), selected())),
     title: createMemo(() => rangeTitle(mode(), selected())),
     range: createMemo(() => queryRange(mode(), selected()), undefined, { equals: sameRange }),
+    dataRange: createMemo(() => dataRange(mode(), selected()), undefined, { equals: sameRange }),
     scrollRequest,
     scrollMemory: { top: null },
     scrollTarget,

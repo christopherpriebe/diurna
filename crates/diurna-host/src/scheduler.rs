@@ -91,8 +91,10 @@
 //! - [`Scheduler::on_change`] and [`Scheduler::on_visible_window`] as the
 //!   user edits and navigates.
 //! - [`Scheduler::requeue`] with the batch when a recompute failed with an
-//!   error, so the work is not lost.
-//! - [`Scheduler::on_recomputed`] with every successful result.
+//!   error, so the work is not lost. It also starts a backoff: the batch is
+//!   not handed out again at once (see "Retrying").
+//! - [`Scheduler::on_recomputed`] with every successful result. Besides the
+//!   feedback, this ends the backoff, even when the result marks nothing.
 //!
 //! # Debounce
 //!
@@ -105,7 +107,26 @@
 //! [`DEFAULT_MAX_WAIT_MS`] (1 s, see [`Scheduler::with_max_wait_ms`]) after
 //! the first event of its burst, however long the burst goes on.
 //!
+//! # Retrying
+//!
+//! A recompute that fails because of the store or the host would fail again at
+//! once, so [`Scheduler::requeue`] makes the batch wait. The wait grows with
+//! each failure in a row: [`RETRY_BASE_MS`] (500 ms) after the first, then
+//! 1 s, 2 s, 4 s and so on, at most [`RETRY_CAP_MS`] (60 s) from the 8th on,
+//! counted from the call. [`Scheduler::next_due_ms`] and [`Scheduler::due`]
+//! respect it, and the maximum wait does not shorten it. Nothing else does
+//! either: changes, a moved window and [`Scheduler::mark_all`] still mark
+//! plugins dirty and restart the quiet period (the failure comes from the
+//! store or the host, not from what changed), but what they marked is handed
+//! out with the batch at the retry time, and the cap bounds how stale results
+//! get. [`Scheduler::due`] and [`Scheduler::unregister`] leave the backoff
+//! alone, so it carries across due/requeue cycles. Only a successful
+//! recompute ends it: [`Scheduler::on_recomputed`] resets the count (see
+//! [`Scheduler::consecutive_failures`]) and the retry time, whatever the
+//! result holds.
+//!
 //! # State
+//!
 //!
 //! | Field | Meaning | Set by | Cleared by |
 //! | --- | --- | --- | --- |
@@ -116,10 +137,12 @@
 //! | `feedback_hops` | Feedback rounds since the last external event | `on_recomputed`, when it marks something (+1) | `on_change`, `mark_all`, `requeue` |
 //! | `feedback_limited` | The last feedback was refused at the hop limit | `on_recomputed`, at the limit | as `feedback_hops` |
 //! | `visible` | The window last reported | `on_visible_window` | never |
+//! | `consecutive_failures` | Failed recomputes since the last success | `requeue` (+1, saturating, even for an empty batch) | `on_recomputed`, with any result |
+//! | `retry_at_ms` | No batch is handed out before this time | `requeue`: `now_ms` + the backoff for the new count | `on_recomputed`, with any result |
 //!
-//! [`Scheduler::next_due_ms`] is `min(last_change_ms + debounce_ms,
-//! first_change_ms + max_wait_ms)` while anything is dirty, and `None` when
-//! nothing is.
+//! [`Scheduler::next_due_ms`] is `max(min(last_change_ms + debounce_ms,
+//! first_change_ms + max_wait_ms), retry_at_ms)` while anything is dirty (the
+//! `retry_at_ms` term only when it is set), and `None` when nothing is.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -133,6 +156,13 @@ pub const DEFAULT_DEBOUNCE_MS: u64 = 150;
 /// The default longest wait from the first change of a burst, in
 /// milliseconds.
 pub const DEFAULT_MAX_WAIT_MS: u64 = 1_000;
+
+/// The wait after the first failed recompute, in milliseconds; it doubles
+/// with each failure in a row up to [`RETRY_CAP_MS`].
+pub const RETRY_BASE_MS: u64 = 500;
+
+/// The longest wait after a failed recompute, in milliseconds.
+pub const RETRY_CAP_MS: u64 = 60_000;
 
 /// How many times in a row [`Scheduler::on_recomputed`] marks plugins
 /// without an external event in between.
@@ -285,6 +315,12 @@ pub struct Scheduler {
     feedback_hops: u32,
     /// Whether the last feedback was refused for reaching the limit.
     feedback_limited: bool,
+    /// Failed recomputes ([`Scheduler::requeue`] calls) since the last
+    /// success ([`Scheduler::on_recomputed`]).
+    consecutive_failures: u32,
+    /// Not before this time is a batch handed out: the end of the backoff
+    /// after the last failure.
+    retry_at_ms: Option<u64>,
 }
 
 impl Default for Scheduler {
@@ -309,6 +345,8 @@ impl Scheduler {
             visible: None,
             feedback_hops: 0,
             feedback_limited: false,
+            consecutive_failures: 0,
+            retry_at_ms: None,
         }
     }
 
@@ -482,7 +520,13 @@ impl Scheduler {
     /// in the module docs). After [`MAX_FEEDBACK_HOPS`] rounds in a row
     /// without an external event it marks nothing and sets
     /// [`Scheduler::feedback_limit_reached`].
+    ///
+    /// Every successful result ends the retry backoff, whether or not it
+    /// marks anything: the failure count returns to 0 and the retry time is
+    /// forgotten.
     pub fn on_recomputed(&mut self, result: &RecomputeResult, now_ms: u64) {
+        self.consecutive_failures = 0;
+        self.retry_at_ms = None;
         if result.standing_types.is_empty() {
             return;
         }
@@ -515,6 +559,11 @@ impl Scheduler {
     /// Puts a batch back, e.g. after its recompute failed with an error, and
     /// restarts the quiet period. Plugins unregistered since are dropped.
     ///
+    /// Each call is one more failure in a row, even with an empty batch: the
+    /// batch is not handed out again before [`RETRY_BASE_MS`] doubled for
+    /// each earlier failure (500 ms, 1 s, 2 s, ... up to [`RETRY_CAP_MS`])
+    /// have passed since this call. See "Retrying" in the module docs.
+    ///
     /// Like any external event this starts the feedback count again. That is
     /// harmless: a failed recompute committed nothing and was never passed to
     /// [`Scheduler::on_recomputed`], so it was no feedback round and cannot be
@@ -522,6 +571,8 @@ impl Scheduler {
     /// `on_recomputed`; one that recovers gets at most [`MAX_FEEDBACK_HOPS`]
     /// more rounds per failure, so the loop still ends.
     pub fn requeue(&mut self, batch: &Batch, now_ms: u64) {
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+        self.retry_at_ms = Some(now_ms.saturating_add(self.retry_delay_ms()));
         self.reset_feedback();
         let mut marked = batch.occupancy;
         self.dirty_occupancy |= batch.occupancy;
@@ -570,6 +621,14 @@ impl Scheduler {
         self.touch(now_ms, any);
     }
 
+    /// How many recomputes failed since the last success: the number of
+    /// [`Scheduler::requeue`] calls since [`Scheduler::on_recomputed`] last
+    /// ran. The app can log it or show it. It sets the length of the retry
+    /// backoff (see "Retrying" in the module docs).
+    pub fn consecutive_failures(&self) -> u32 {
+        self.consecutive_failures
+    }
+
     /// The window last reported with [`Scheduler::on_visible_window`].
     pub fn visible_window(&self) -> Option<(Date, Date)> {
         self.visible
@@ -605,19 +664,22 @@ impl Scheduler {
     /// The time at which [`Scheduler::due`] will return a batch if nothing
     /// else happens, or `None` if nothing is dirty: the end of the quiet
     /// period, but not later than the maximum wait after the first change of
-    /// the burst. For setting a timer.
+    /// the burst, and never before the end of the retry backoff after a
+    /// failed recompute (which the maximum wait does not shorten). For setting
+    /// a timer.
     pub fn next_due_ms(&self) -> Option<u64> {
         if self.is_clean() {
             return None;
         }
         let quiet = self.last_change_ms?.saturating_add(self.debounce_ms);
         let cap = self.first_change_ms?.saturating_add(self.max_wait_ms);
-        Some(quiet.min(cap))
+        let due = quiet.min(cap);
+        Some(self.retry_at_ms.map_or(due, |retry| due.max(retry)))
     }
 
     /// The batch to recompute, if something is dirty and at least
     /// `debounce_ms` have passed since the last change (or the maximum wait
-    /// since the first). Hands the dirty set out and starts a clean one.
+    /// since the first) and the retry backoff, if any, is over. Hands the dirty set out and starts a clean one.
     pub fn due(&mut self, now_ms: u64) -> Option<Batch> {
         if now_ms < self.next_due_ms()? {
             return None;
@@ -642,6 +704,17 @@ impl Scheduler {
         self.last_change_ms = None;
         self.first_change_ms = None;
         (!batch.is_empty()).then_some(batch)
+    }
+
+    /// The backoff for the current failure count: [`RETRY_BASE_MS`] doubled
+    /// for each failure after the first, at most [`RETRY_CAP_MS`].
+    fn retry_delay_ms(&self) -> u64 {
+        // 2^17 times the base is far past the cap; clamping the exponent keeps
+        // the shift from overflowing.
+        let exponent = self.consecutive_failures.saturating_sub(1).min(17);
+        RETRY_BASE_MS
+            .saturating_mul(1 << exponent)
+            .min(RETRY_CAP_MS)
     }
 
     /// Starts the feedback count again, as every external event does.

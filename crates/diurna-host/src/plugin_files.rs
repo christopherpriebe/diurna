@@ -8,7 +8,8 @@
 //! - A plugin is stored as `<plugin id>.wasm`; the id is restricted to
 //!   `[A-Za-z0-9_-]` by manifest validation, so it is a safe file name.
 //! - A component file is read through [`read_component`]: a regular file of at
-//!   most [`MAX_COMPONENT_BYTES`].
+//!   most [`MAX_COMPONENT_BYTES`]. [`WasmRuntime::load_file`], and so
+//!   [`scan_folder`], applies the same cap.
 //! - A component is validated with the host's own load path before anything is
 //!   written, and the bytes that were validated are the bytes that are
 //!   written, through a temporary file and a rename ([`install_validated`]).
@@ -179,6 +180,25 @@ pub enum ReadError {
         /// The I/O error.
         message: String,
     },
+}
+
+impl ReadError {
+    /// Why the file was not read, without the path: for callers that name the
+    /// path themselves ([`WasmLoadError::Read`]).
+    /// For the I/O variants it is the I/O error; the others are phrased to
+    /// follow "could not read `<path>`: ".
+    #[must_use]
+    pub fn reason(&self) -> String {
+        match self {
+            ReadError::Inaccessible { message, .. } | ReadError::Io { message, .. } => {
+                message.clone()
+            }
+            ReadError::NotAFile(_) => "it is not a file".to_owned(),
+            ReadError::TooBig { limit, .. } => {
+                format!("it is bigger than {limit} bytes, too big for a plugin")
+            }
+        }
+    }
 }
 
 /// Reads the component file at `path`: it must be a regular file of at most
@@ -540,7 +560,9 @@ impl Scan {
 
 /// Loads every `*.wasm` in `dir` and groups the valid ones by plugin id (see
 /// the module docs for the rules on duplicates and invalid files); the plugins
-/// log to `sink`. A folder that does not exist yet is an empty scan. Hidden
+/// log to `sink`. Each file is read through [`WasmRuntime::load_file`], so one
+/// over [`MAX_COMPONENT_BYTES`] is reported as [`SkipReason::Invalid`]
+/// without being read in full. A folder that does not exist yet is an empty scan. Hidden
 /// files (names starting with a dot) and other extensions are ignored. The
 /// caller registers the candidates with [`Scan::resolve`].
 ///
@@ -681,6 +703,33 @@ mod tests {
         undo_install(&installed(None, None)).unwrap();
         assert!(!path.exists());
         undo_install(&installed(None, None)).unwrap();
+    }
+
+    #[test]
+    fn plugin_files_read_error_reason_leaves_the_path_out() {
+        let path = "/x/p.wasm".to_owned();
+        let too_big = ReadError::TooBig {
+            path: path.clone(),
+            limit: 5,
+        };
+        assert_eq!(
+            too_big.reason(),
+            "it is bigger than 5 bytes, too big for a plugin"
+        );
+        assert_eq!(
+            ReadError::NotAFile(path.clone()).reason(),
+            "it is not a file"
+        );
+        let io = ReadError::Io {
+            path: path.clone(),
+            message: "boom".into(),
+        };
+        assert_eq!(io.reason(), "boom");
+        let inaccessible = ReadError::Inaccessible {
+            path,
+            message: "gone".into(),
+        };
+        assert_eq!(inaccessible.reason(), "gone");
     }
 
     #[test]

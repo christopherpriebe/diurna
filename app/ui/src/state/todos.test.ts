@@ -542,3 +542,61 @@ describe("createTodos: the plan follows the time", () => {
     });
   });
 });
+
+describe("createTodos: the split threshold", () => {
+  it("keeps the newest change when an older save fails after it", async () => {
+    const first = deferred<void>();
+    const second = deferred<void>();
+    const pending = [first, second];
+    // The first read (the start) answers; later ones never do, so only the guard in setThreshold decides the value.
+    let reads = 0;
+    const fake = createTodoApi({
+      todos: [makeTodo("a")],
+      overrides: {
+        todoSettings: async () => (++reads === 1 ? { split_threshold_min: 90 } : new Promise<never>(() => {})),
+        setTodoSplitThreshold: () => pending.shift()?.promise ?? Promise.resolve(),
+      },
+    });
+    await createRoot(async (dispose) => {
+      const todos = createTodos(fake.api, () => "2026-10-14");
+      await tick();
+      expect(todos.threshold()).toBe(90);
+
+      const a = todos.setThreshold(120);
+      const b = todos.setThreshold(180);
+      expect(todos.threshold()).toBe(180);
+      expect(fake.calls("setTodoSplitThreshold")).toEqual([[120], [180]]);
+
+      second.resolve();
+      expect(await b).toBe(true);
+      first.reject(new ApiError("internal", "disk full"));
+      expect(await a).toBe(false);
+
+      // The failure of the older save does not put its old value back over the newer one.
+      expect(todos.threshold()).toBe(180);
+      expect(todos.thresholdError()).toBeNull();
+      dispose();
+    });
+  });
+
+  it("puts the old value back and says so when the latest save fails", async () => {
+    let reads = 0;
+    const fake = createTodoApi({
+      todos: [makeTodo("a")],
+      overrides: {
+        todoSettings: async () => (++reads === 1 ? { split_threshold_min: 90 } : new Promise<never>(() => {})),
+        setTodoSplitThreshold: async () => {
+          throw new ApiError("internal", "disk full");
+        },
+      },
+    });
+    await createRoot(async (dispose) => {
+      const todos = createTodos(fake.api, () => "2026-10-14");
+      await tick();
+      expect(await todos.setThreshold(120)).toBe(false);
+      expect(todos.threshold()).toBe(90);
+      expect(todos.thresholdError()).toBe("Could not save the split threshold: disk full");
+      dispose();
+    });
+  });
+});

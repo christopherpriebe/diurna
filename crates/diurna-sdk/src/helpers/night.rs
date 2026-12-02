@@ -72,3 +72,74 @@ impl Context {
             .min()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::helpers::test_support::{ctx, d};
+    use crate::types::Item;
+    use diurna_core::Span;
+
+    const NIGHT: &str = "core-sleep/night";
+
+    fn night_on(date: Date, start: Minutes) -> Item {
+        Item::new("n", NIGHT, "Sleep", date, Span::new(start, start + 480))
+    }
+
+    /// The bedtime on 2026-10-19 given `items`.
+    fn bedtime(items: Vec<Item>) -> Option<Minutes> {
+        ctx(items).bedtime_on(NIGHT, d("2026-10-19"))
+    }
+
+    #[test]
+    fn night_clock_moves_a_start_before_noon_past_midnight() {
+        assert_eq!(night_clock(NIGHT_CUTOFF - 1), 2159);
+        assert_eq!(night_clock(NIGHT_CUTOFF), 720);
+        assert_eq!(night_clock(0), 1440);
+        assert_eq!(night_clock(1439), 1439);
+    }
+
+    #[test]
+    fn a_night_on_the_date_counts_from_the_cutoff() {
+        let day = d("2026-10-19");
+        assert_eq!(bedtime(vec![night_on(day, 720)]), Some(720));
+        // Before the cutoff, on its own date, it is no night's start.
+        assert_eq!(bedtime(vec![night_on(day, 719)]), None);
+    }
+
+    #[test]
+    fn a_night_on_the_next_date_counts_before_the_cutoff() {
+        let next = d("2026-10-20");
+        assert_eq!(bedtime(vec![night_on(next, 719)]), Some(2159));
+        assert_eq!(bedtime(vec![night_on(next, 30)]), Some(1470));
+        // From the cutoff on, it begins that date's evening, not this one's.
+        assert_eq!(bedtime(vec![night_on(next, 720)]), None);
+    }
+
+    #[test]
+    fn the_earliest_start_is_the_bedtime() {
+        let day = d("2026-10-19");
+        let items = vec![
+            night_on(day, 1380),
+            night_on(day, 1320),
+            night_on(d("2026-10-20"), 30),
+        ];
+        assert_eq!(bedtime(items), Some(1320));
+    }
+
+    #[test]
+    fn only_items_of_the_night_type_count() {
+        let day = d("2026-10-19");
+        let mut nap = night_on(day, 1300);
+        nap.type_id = "core-sleep/nap".into();
+        assert_eq!(bedtime(vec![nap, night_on(day, 1380)]), Some(1380));
+    }
+
+    #[test]
+    fn the_last_date_has_no_next_day_but_still_has_its_own_night() {
+        let last = d("9999-12-31");
+        assert!(last.add_days(1).is_err());
+        let context = ctx(vec![night_on(last, 1380)]);
+        assert_eq!(context.bedtime_on(NIGHT, last), Some(1380));
+    }
+}

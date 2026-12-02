@@ -153,24 +153,13 @@ fn plan_week(
         .collect();
     let Claims { consumed, extras } = Claims::of(ctx, &slots, &dates, &in_week);
 
-    let (past, mut open): (Vec<&Slot>, Vec<&Slot>) = slots
-        .iter()
-        .zip(&consumed)
-        .filter(|(_, consumed)| !**consumed)
-        .map(|(slot, _)| slot)
-        .partition(|s| dates[s.day] < ctx.today);
-    open.truncate(open.len().saturating_sub(extras.saturating_sub(past.len())));
+    let open = open_slots(&slots, &consumed, &dates, ctx.today, extras);
 
     // Days with a session, and days a taken slot has left empty (a session
     // accepted from it and moved): those go first when another slot needs a
     // new day.
     let taken: Vec<Date> = in_week.iter().map(|i| i.date).collect();
-    let vacated: Vec<Date> = slots
-        .iter()
-        .zip(&consumed)
-        .filter(|(s, consumed)| **consumed && !taken.contains(&dates[s.day]))
-        .map(|(s, _)| dates[s.day])
-        .collect();
+    let vacated = vacated_days(&slots, &consumed, &dates, &taken);
     placer.start_week(
         week,
         taken
@@ -208,6 +197,37 @@ fn plan_week(
                 focus.take(),
             ))
         })
+        .collect()
+}
+
+/// The slots of a week that are left to propose: those no item stands for,
+/// except that `extras` (sessions by hand) first stand in for slots already
+/// behind `today`, and only then take the last open slots.
+fn open_slots<'s>(
+    slots: &'s [Slot],
+    consumed: &[bool],
+    dates: &[Date; 7],
+    today: Date,
+    extras: usize,
+) -> Vec<&'s Slot> {
+    let (past, mut open): (Vec<&Slot>, Vec<&Slot>) = slots
+        .iter()
+        .zip(consumed)
+        .filter(|(_, consumed)| !**consumed)
+        .map(|(slot, _)| slot)
+        .partition(|s| dates[s.day] < today);
+    open.truncate(open.len().saturating_sub(extras.saturating_sub(past.len())));
+    open
+}
+
+/// The dates of slots an item stands for whose day has no session (the item
+/// was accepted from the slot and moved), given the `taken` session dates.
+fn vacated_days(slots: &[Slot], consumed: &[bool], dates: &[Date; 7], taken: &[Date]) -> Vec<Date> {
+    slots
+        .iter()
+        .zip(consumed)
+        .filter(|(s, consumed)| **consumed && !taken.contains(&dates[s.day]))
+        .map(|(s, _)| dates[s.day])
         .collect()
 }
 

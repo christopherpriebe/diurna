@@ -65,8 +65,10 @@ describe("view modes", () => {
     expect(heading()).toBe("Wed, Oct 14, 2026");
     expect(screen.getByRole("region", { name: "Day" })).toBeInTheDocument();
     expect(screen.getAllByRole("group")).toHaveLength(1);
-    // (The sidebar's week stats read the whole week separately in the day view.)
-    await waitFor(() => expect(api.occurrenceCalls).toContainEqual({ from: "2026-10-14", to: "2026-10-15" }));
+    // The day view's data is the selected week (so ←/→ inside it reads nothing); some read covers the day.
+    await waitFor(() =>
+      expect(api.occurrenceCalls.some((c) => c.from <= "2026-10-14" && c.to >= "2026-10-15")).toBe(true),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Next day" }));
     expect(heading()).toBe("Thu, Oct 15, 2026");
 

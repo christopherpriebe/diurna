@@ -9,11 +9,16 @@ use serde::Deserialize;
 const CASES: &str = include_str!("slash_cases.json");
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
+    /// Free text for the reader of the file; not checked.
+    #[serde(rename = "description")]
+    _description: String,
     tables: Vec<Group>,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Group {
     name: String,
     types: Vec<Type>,
@@ -24,6 +29,7 @@ struct Group {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Type {
     id: String,
     label: String,
@@ -31,6 +37,7 @@ struct Type {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Plugin {
     plugin: String,
     keywords: Vec<String>,
@@ -38,6 +45,7 @@ struct Plugin {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ExpectedEntry {
     name: String,
     aliases: Vec<String>,
@@ -48,6 +56,7 @@ struct ExpectedEntry {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ExpectedDrop {
     plugin: String,
     word: String,
@@ -55,15 +64,17 @@ struct ExpectedDrop {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Line {
     line: String,
     expected: Expected,
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Expected {
-    Plain,
+    // A struct variant, not a unit one: serde does not reject unknown fields of a unit variant.
+    Plain {},
     Command { name: String, rest: String },
     Unknown { name: String, warning: String },
 }
@@ -147,7 +158,7 @@ fn slash_cases_json_matches() {
         for case in &group.lines {
             let line = &case.line;
             match (resolve(&got, line), &case.expected) {
-                (Resolved::Plain, Expected::Plain) => {}
+                (Resolved::Plain, Expected::Plain {}) => {}
                 (Resolved::Command { entry, rest }, Expected::Command { name, rest: want }) => {
                     assert_eq!(&entry.name, name, "{gname}: {line:?}");
                     assert_eq!(rest, want, "{gname}: rest of {line:?}");
@@ -165,7 +176,7 @@ fn slash_cases_json_matches() {
                 (have, want) => panic!(
                     "{gname}: {line:?} resolved to {have:?}, expected {}",
                     match want {
-                        Expected::Plain => "plain",
+                        Expected::Plain {} => "plain",
                         Expected::Command { .. } => "a command",
                         Expected::Unknown { .. } => "unknown",
                     }

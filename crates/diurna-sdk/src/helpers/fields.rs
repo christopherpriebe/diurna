@@ -52,6 +52,11 @@ impl Item {
     /// Like [`field`](Item::field) for a text field: the text, trimmed.
     /// A blank text, and a field of any other kind, count as absent.
     ///
+    /// For [`Phase::Both`] a blank plan text also counts as absent, so the
+    /// actual's text is used when it is not blank. A plan value that is not
+    /// text still wins, and the result is `None`: only a blank text falls
+    /// through to the actual.
+    ///
     /// ```
     /// use diurna_sdk::prelude::*;
     ///
@@ -63,16 +68,33 @@ impl Item {
     ///         Field::new("route", FieldValue::Text("  river loop ".into())),
     ///         Field::new("note", FieldValue::Text("   ".into())),
     ///     ],
-    ///     actual: vec![],
+    ///     actual: vec![Field::new("note", FieldValue::Text(" felt good ".into()))],
     /// });
     ///
     /// assert_eq!(run.field_text("running", "route", Phase::Plan), Some("river loop"));
     /// assert_eq!(run.field_text("running", "note", Phase::Plan), None);
+    /// // A blank plan text does not hide the actual's.
+    /// assert_eq!(run.field_text("running", "note", Phase::Both), Some("felt good"));
     /// ```
     pub fn field_text(&self, plugin: &str, key: &str, phase: Phase) -> Option<&str> {
-        match self.field(plugin, key, phase)? {
-            FieldValue::Text(text) => Some(text.trim()).filter(|text| !text.is_empty()),
-            _ => None,
+        /// The trimmed, non-blank text of `value`.
+        fn text_of(value: Option<&FieldValue>) -> Option<&str> {
+            match value? {
+                FieldValue::Text(text) => Some(text.trim()).filter(|text| !text.is_empty()),
+                _ => None,
+            }
+        }
+        if phase != Phase::Both {
+            return text_of(self.field(plugin, key, phase));
+        }
+        // A set plan, or a plan value of another kind, is the answer; no plan
+        // or a blank plan text leaves it to the actual.
+        match self.field(plugin, key, Phase::Plan) {
+            None => text_of(self.field(plugin, key, Phase::Actual)),
+            Some(FieldValue::Text(text)) if text.trim().is_empty() => {
+                text_of(self.field(plugin, key, Phase::Actual))
+            }
+            plan => text_of(plan),
         }
     }
 }
@@ -102,5 +124,51 @@ mod tests {
             vec![],
         );
         assert_eq!(number.field_text("x", "t", Phase::Plan), None);
+    }
+
+    #[test]
+    fn helpers_field_text_both_falls_through_a_blank_plan_to_the_actual() {
+        let both = |plan: &str, actual: Option<&str>| {
+            let text = |v: &str| crate::Field::new("t", FieldValue::Text(v.into()));
+            with_data(
+                item("x/y", "2026-10-19", 420, 480),
+                "x",
+                vec![text(plan)],
+                actual.map(text).into_iter().collect(),
+            )
+        };
+        // A blank plan counts as absent, so the actual shows.
+        assert_eq!(
+            both("  ", Some(" done ")).field_text("x", "t", Phase::Both),
+            Some("done")
+        );
+        // A set plan wins over the actual.
+        assert_eq!(
+            both("planned", Some("done")).field_text("x", "t", Phase::Both),
+            Some("planned")
+        );
+        // Nothing but blanks, or a blank plan and no actual: absent.
+        assert_eq!(both("", Some("  ")).field_text("x", "t", Phase::Both), None);
+        assert_eq!(both("  ", None).field_text("x", "t", Phase::Both), None);
+        // Plan and Actual read only their own half.
+        assert_eq!(
+            both("", Some("done")).field_text("x", "t", Phase::Plan),
+            None
+        );
+        assert_eq!(
+            both("planned", Some("done")).field_text("x", "t", Phase::Actual),
+            Some("done")
+        );
+    }
+
+    #[test]
+    fn helpers_field_text_both_keeps_a_non_text_plan_value_in_front() {
+        let item = with_data(
+            item("x/y", "2026-10-19", 420, 480),
+            "x",
+            vec![num("t", 1.0)],
+            vec![crate::Field::new("t", FieldValue::Text("done".into()))],
+        );
+        assert_eq!(item.field_text("x", "t", Phase::Both), None);
     }
 }

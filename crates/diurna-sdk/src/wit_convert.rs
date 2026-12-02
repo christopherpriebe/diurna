@@ -19,10 +19,41 @@
 //! What the macro defines: `From<Sdk> for Wit` for every type, and
 //! `From<Wit> for Sdk` (`TryFrom` where a `date` is inside, which can be
 //! malformed) in the other direction, plus the small list and option helpers
-//! they share. Types the SDK models differently on the two sides (the log
+//! they share. The payload-free enums are listed once, in a call to the
+//! helper macro `wit_convert_unit_enums!` (also `#[doc(hidden)]`). Types the SDK models differently on the two sides (the log
 //! level) are converted by hand next to the expansion.
 //!
 //! This is not part of the SDK's API; it is public for the host's sake.
+
+/// Expands to `From` in both directions for each listed pair of payload-free
+/// enums, mapping variants by name. The variants are listed once, and the
+/// `match`es it generates are exhaustive, so a variant added on either side
+/// stops the build until it is listed here.
+///
+/// Used by [`wit_convert!`](crate::wit_convert); not meant to be called on its own.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! wit_convert_unit_enums {
+    ($($sdk:ident <-> $wit:path { $($variant:ident),+ $(,)? };)+) => {
+        $(
+            impl From<$sdk> for $wit {
+                fn from(v: $sdk) -> Self {
+                    match v {
+                        $($sdk::$variant => Self::$variant,)+
+                    }
+                }
+            }
+
+            impl From<$wit> for $sdk {
+                fn from(v: $wit) -> Self {
+                    match v {
+                        $(<$wit>::$variant => Self::$variant,)+
+                    }
+                }
+            }
+        )+
+    };
+}
 
 /// Expands to the conversions described in the [module docs](self).
 #[doc(hidden)]
@@ -73,6 +104,21 @@ macro_rules! wit_convert {
             }
         }
 
+        // ---- enums without payload ----
+
+        $crate::wit_convert_unit_enums! {
+            Phase <-> wit_types::Phase { Plan, Actual, Both };
+            Layer <-> wit_manifest::Layer { Block, Background, Marker };
+            Hook <-> wit_manifest::Hook {
+                Timing, Plan, Check, Summarize, Parse, Command, Validate, Upgrade
+            };
+            DurationPrecision <-> wit_manifest::DurationPrecision { Seconds, Minutes };
+            CommandTarget <-> wit_manifest::CommandTarget { None, Item, Day };
+            Mode <-> wit_planner::Mode { Ghost, Standing };
+            Severity <-> wit_rules::Severity { Info, Warn, Conflict };
+            ViewKind <-> wit_stats::ViewKind { Day, Week, Month };
+        }
+
         // ---- types ----
 
         impl From<Segment> for wit_types::Segment {
@@ -89,26 +135,6 @@ macro_rules! wit_convert {
                 Segment {
                     label: s.label,
                     minutes: s.minutes,
-                }
-            }
-        }
-
-        impl From<Phase> for wit_types::Phase {
-            fn from(p: Phase) -> Self {
-                match p {
-                    Phase::Plan => Self::Plan,
-                    Phase::Actual => Self::Actual,
-                    Phase::Both => Self::Both,
-                }
-            }
-        }
-
-        impl From<wit_types::Phase> for Phase {
-            fn from(p: wit_types::Phase) -> Self {
-                match p {
-                    wit_types::Phase::Plan => Self::Plan,
-                    wit_types::Phase::Actual => Self::Actual,
-                    wit_types::Phase::Both => Self::Both,
                 }
             }
         }
@@ -375,56 +401,6 @@ macro_rules! wit_convert {
 
         // ---- manifest ----
 
-        impl From<Layer> for wit_manifest::Layer {
-            fn from(l: Layer) -> Self {
-                match l {
-                    Layer::Block => Self::Block,
-                    Layer::Background => Self::Background,
-                    Layer::Marker => Self::Marker,
-                }
-            }
-        }
-
-        impl From<wit_manifest::Layer> for Layer {
-            fn from(l: wit_manifest::Layer) -> Self {
-                match l {
-                    wit_manifest::Layer::Block => Self::Block,
-                    wit_manifest::Layer::Background => Self::Background,
-                    wit_manifest::Layer::Marker => Self::Marker,
-                }
-            }
-        }
-
-        impl From<Hook> for wit_manifest::Hook {
-            fn from(h: Hook) -> Self {
-                match h {
-                    Hook::Timing => Self::Timing,
-                    Hook::Plan => Self::Plan,
-                    Hook::Check => Self::Check,
-                    Hook::Summarize => Self::Summarize,
-                    Hook::Parse => Self::Parse,
-                    Hook::Command => Self::Command,
-                    Hook::Validate => Self::Validate,
-                    Hook::Upgrade => Self::Upgrade,
-                }
-            }
-        }
-
-        impl From<wit_manifest::Hook> for Hook {
-            fn from(h: wit_manifest::Hook) -> Self {
-                match h {
-                    wit_manifest::Hook::Timing => Self::Timing,
-                    wit_manifest::Hook::Plan => Self::Plan,
-                    wit_manifest::Hook::Check => Self::Check,
-                    wit_manifest::Hook::Summarize => Self::Summarize,
-                    wit_manifest::Hook::Parse => Self::Parse,
-                    wit_manifest::Hook::Command => Self::Command,
-                    wit_manifest::Hook::Validate => Self::Validate,
-                    wit_manifest::Hook::Upgrade => Self::Upgrade,
-                }
-            }
-        }
-
         impl From<NumberSpec> for wit_manifest::NumberSpec {
             fn from(n: NumberSpec) -> Self {
                 wit_manifest::NumberSpec {
@@ -443,24 +419,6 @@ macro_rules! wit_convert {
                     min: n.min,
                     max: n.max,
                     step: n.step,
-                }
-            }
-        }
-
-        impl From<DurationPrecision> for wit_manifest::DurationPrecision {
-            fn from(p: DurationPrecision) -> Self {
-                match p {
-                    DurationPrecision::Seconds => Self::Seconds,
-                    DurationPrecision::Minutes => Self::Minutes,
-                }
-            }
-        }
-
-        impl From<wit_manifest::DurationPrecision> for DurationPrecision {
-            fn from(p: wit_manifest::DurationPrecision) -> Self {
-                match p {
-                    wit_manifest::DurationPrecision::Seconds => Self::Seconds,
-                    wit_manifest::DurationPrecision::Minutes => Self::Minutes,
                 }
             }
         }
@@ -771,26 +729,6 @@ macro_rules! wit_convert {
             }
         }
 
-        impl From<CommandTarget> for wit_manifest::CommandTarget {
-            fn from(t: CommandTarget) -> Self {
-                match t {
-                    CommandTarget::None => Self::None,
-                    CommandTarget::Item => Self::Item,
-                    CommandTarget::Day => Self::Day,
-                }
-            }
-        }
-
-        impl From<wit_manifest::CommandTarget> for CommandTarget {
-            fn from(t: wit_manifest::CommandTarget) -> Self {
-                match t {
-                    wit_manifest::CommandTarget::None => Self::None,
-                    wit_manifest::CommandTarget::Item => Self::Item,
-                    wit_manifest::CommandTarget::Day => Self::Day,
-                }
-            }
-        }
-
         impl From<CommandDef> for wit_manifest::CommandDef {
             fn from(c: CommandDef) -> Self {
                 wit_manifest::CommandDef {
@@ -875,24 +813,6 @@ macro_rules! wit_convert {
             }
         }
 
-        impl From<Mode> for wit_planner::Mode {
-            fn from(m: Mode) -> Self {
-                match m {
-                    Mode::Ghost => Self::Ghost,
-                    Mode::Standing => Self::Standing,
-                }
-            }
-        }
-
-        impl From<wit_planner::Mode> for Mode {
-            fn from(m: wit_planner::Mode) -> Self {
-                match m {
-                    wit_planner::Mode::Ghost => Self::Ghost,
-                    wit_planner::Mode::Standing => Self::Standing,
-                }
-            }
-        }
-
         impl From<Proposal> for wit_planner::Proposal {
             fn from(p: Proposal) -> Self {
                 wit_planner::Proposal {
@@ -922,26 +842,6 @@ macro_rules! wit_convert {
                     reason: p.reason,
                     mode: p.mode.into(),
                 })
-            }
-        }
-
-        impl From<Severity> for wit_rules::Severity {
-            fn from(s: Severity) -> Self {
-                match s {
-                    Severity::Info => Self::Info,
-                    Severity::Warn => Self::Warn,
-                    Severity::Conflict => Self::Conflict,
-                }
-            }
-        }
-
-        impl From<wit_rules::Severity> for Severity {
-            fn from(s: wit_rules::Severity) -> Self {
-                match s {
-                    wit_rules::Severity::Info => Self::Info,
-                    wit_rules::Severity::Warn => Self::Warn,
-                    wit_rules::Severity::Conflict => Self::Conflict,
-                }
             }
         }
 
@@ -1023,26 +923,6 @@ macro_rules! wit_convert {
                 Stat {
                     label: s.label,
                     value: s.value,
-                }
-            }
-        }
-
-        impl From<ViewKind> for wit_stats::ViewKind {
-            fn from(k: ViewKind) -> Self {
-                match k {
-                    ViewKind::Day => Self::Day,
-                    ViewKind::Week => Self::Week,
-                    ViewKind::Month => Self::Month,
-                }
-            }
-        }
-
-        impl From<wit_stats::ViewKind> for ViewKind {
-            fn from(k: wit_stats::ViewKind) -> Self {
-                match k {
-                    wit_stats::ViewKind::Day => Self::Day,
-                    wit_stats::ViewKind::Week => Self::Week,
-                    wit_stats::ViewKind::Month => Self::Month,
                 }
             }
         }

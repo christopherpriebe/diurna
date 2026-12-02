@@ -892,3 +892,305 @@ fn a_malformed_date_anywhere_is_a_convert_error() {
     row.cells[0].value = wit_types::CellValue::Day("z".into());
     assert_eq!(Row::try_from(row), Err(ConvertError("z".into())));
 }
+
+// ---- one-to-one variant mappings ----
+//
+// A round trip cannot see two variants swapped in both directions of the
+// conversion macro, so each variant is pinned to the WIT variant it must
+// become, and each WIT variant to the SDK one it must read as.
+
+/// Every `Sdk` variant converts to the `Wit` variant on its row and back.
+macro_rules! maps_one_to_one {
+    ($sdk:ty => $wit:ty { $($s:ident => $w:ident),+ $(,)? }) => {
+        $(
+            assert!(
+                matches!(<$wit>::from(<$sdk>::$s), <$wit>::$w),
+                concat!(stringify!($sdk), "::", stringify!($s), " must become ", stringify!($w)),
+            );
+            assert_eq!(
+                <$sdk>::from(<$wit>::$w),
+                <$sdk>::$s,
+                concat!(stringify!($w), " must read as ", stringify!($s)),
+            );
+        )+
+    };
+}
+
+#[test]
+fn severities_map_one_to_one() {
+    maps_one_to_one!(Severity => rules::Severity {
+        Info => Info,
+        Warn => Warn,
+        Conflict => Conflict,
+    });
+}
+
+#[test]
+fn view_kinds_map_one_to_one() {
+    maps_one_to_one!(ViewKind => stats::ViewKind {
+        Day => Day,
+        Week => Week,
+        Month => Month,
+    });
+}
+
+#[test]
+fn modes_map_one_to_one() {
+    maps_one_to_one!(Mode => planner::Mode {
+        Ghost => Ghost,
+        Standing => Standing,
+    });
+}
+
+#[test]
+fn hooks_map_one_to_one() {
+    maps_one_to_one!(Hook => manifest::Hook {
+        Timing => Timing,
+        Plan => Plan,
+        Check => Check,
+        Summarize => Summarize,
+        Parse => Parse,
+        Command => Command,
+        Validate => Validate,
+        Upgrade => Upgrade,
+    });
+    // Every hook is on a row above.
+    assert_eq!(Hook::ALL.len(), 8);
+}
+
+#[test]
+fn command_targets_map_one_to_one() {
+    maps_one_to_one!(CommandTarget => manifest::CommandTarget {
+        None => None,
+        Item => Item,
+        Day => Day,
+    });
+}
+
+#[test]
+fn duration_precisions_map_one_to_one() {
+    maps_one_to_one!(DurationPrecision => manifest::DurationPrecision {
+        Seconds => Seconds,
+        Minutes => Minutes,
+    });
+}
+
+#[test]
+fn field_values_map_one_to_one() {
+    use wit_types::FieldValue as W;
+    let sdk_to_wit = |v: FieldValue| W::from(v);
+    let wit_to_sdk = |v: W| FieldValue::try_from(v).expect("valid");
+
+    assert!(matches!(sdk_to_wit(FieldValue::Number(1.5)), W::Number(n) if n == 1.5));
+    assert!(matches!(sdk_to_wit(FieldValue::Text("t".into())), W::Text(s) if s == "t"));
+    assert!(matches!(
+        sdk_to_wit(FieldValue::Duration(90)),
+        W::Duration(90)
+    ));
+    assert!(matches!(sdk_to_wit(FieldValue::Choice("a".into())), W::Choice(s) if s == "a"));
+    assert!(matches!(
+        sdk_to_wit(FieldValue::Choices(vec!["a".into(), "b".into()])),
+        W::Choices(c) if c == ["a", "b"]
+    ));
+    assert!(matches!(sdk_to_wit(FieldValue::Flag(true)), W::Flag(true)));
+    assert!(matches!(sdk_to_wit(FieldValue::Day(day())), W::Day(d) if d == "2026-10-12"));
+    assert!(matches!(sdk_to_wit(FieldValue::Time(615)), W::Time(615)));
+    assert!(matches!(
+        sdk_to_wit(FieldValue::Segments(vec![Segment::new("s", 5)])),
+        W::Segments(s) if s.len() == 1 && s[0].label == "s" && s[0].minutes == 5
+    ));
+    assert!(matches!(sdk_to_wit(FieldValue::Ref("e1".into())), W::Ref(r) if r == "e1"));
+    let W::Rows(rows) = sdk_to_wit(FieldValue::Rows(vec![
+        Row::new().cell("a", CellValue::Time(5)),
+        Row::new(),
+    ])) else {
+        panic!("rows must stay rows");
+    };
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].cells.len(), 1);
+    assert_eq!(rows[0].cells[0].key, "a");
+    assert!(matches!(
+        rows[0].cells[0].value,
+        wit_types::CellValue::Time(5)
+    ));
+    assert!(rows[1].cells.is_empty());
+
+    assert_eq!(wit_to_sdk(W::Number(1.5)), FieldValue::Number(1.5));
+    assert_eq!(
+        wit_to_sdk(W::Text("t".into())),
+        FieldValue::Text("t".into())
+    );
+    assert_eq!(wit_to_sdk(W::Duration(90)), FieldValue::Duration(90));
+    assert_eq!(
+        wit_to_sdk(W::Choice("a".into())),
+        FieldValue::Choice("a".into())
+    );
+    assert_eq!(
+        wit_to_sdk(W::Choices(vec!["a".into(), "b".into()])),
+        FieldValue::Choices(vec!["a".into(), "b".into()])
+    );
+    assert_eq!(wit_to_sdk(W::Flag(true)), FieldValue::Flag(true));
+    assert_eq!(
+        wit_to_sdk(W::Day("2026-10-12".into())),
+        FieldValue::Day(day())
+    );
+    assert_eq!(wit_to_sdk(W::Time(615)), FieldValue::Time(615));
+    assert_eq!(
+        wit_to_sdk(W::Segments(vec![wit_types::Segment {
+            label: "s".into(),
+            minutes: 5
+        }])),
+        FieldValue::Segments(vec![Segment::new("s", 5)])
+    );
+    assert_eq!(
+        wit_to_sdk(W::Ref("e1".into())),
+        FieldValue::Ref("e1".into())
+    );
+    let wit_rows = vec![
+        wit_types::Row {
+            cells: vec![wit_types::Cell {
+                key: "a".into(),
+                value: wit_types::CellValue::Time(5),
+            }],
+        },
+        wit_types::Row { cells: vec![] },
+    ];
+    assert_eq!(
+        wit_to_sdk(W::Rows(wit_rows)),
+        FieldValue::Rows(vec![Row::new().cell("a", CellValue::Time(5)), Row::new()])
+    );
+}
+
+#[test]
+fn cell_values_map_one_to_one() {
+    use wit_types::CellValue as W;
+    let sdk_to_wit = |v: CellValue| W::from(v);
+    let wit_to_sdk = |v: W| CellValue::try_from(v).expect("valid");
+
+    assert!(matches!(sdk_to_wit(CellValue::Number(1.5)), W::Number(n) if n == 1.5));
+    assert!(matches!(sdk_to_wit(CellValue::Text("t".into())), W::Text(s) if s == "t"));
+    assert!(matches!(
+        sdk_to_wit(CellValue::Duration(90)),
+        W::Duration(90)
+    ));
+    assert!(matches!(sdk_to_wit(CellValue::Choice("a".into())), W::Choice(s) if s == "a"));
+    assert!(matches!(
+        sdk_to_wit(CellValue::Choices(vec!["a".into(), "b".into()])),
+        W::Choices(c) if c == ["a", "b"]
+    ));
+    assert!(matches!(sdk_to_wit(CellValue::Flag(true)), W::Flag(true)));
+    assert!(matches!(sdk_to_wit(CellValue::Day(day())), W::Day(d) if d == "2026-10-12"));
+    assert!(matches!(sdk_to_wit(CellValue::Time(615)), W::Time(615)));
+    assert!(matches!(
+        sdk_to_wit(CellValue::Segments(vec![Segment::new("s", 5)])),
+        W::Segments(s) if s.len() == 1 && s[0].label == "s" && s[0].minutes == 5
+    ));
+    assert!(matches!(sdk_to_wit(CellValue::Ref("e1".into())), W::Ref(r) if r == "e1"));
+
+    assert_eq!(wit_to_sdk(W::Number(1.5)), CellValue::Number(1.5));
+    assert_eq!(wit_to_sdk(W::Text("t".into())), CellValue::Text("t".into()));
+    assert_eq!(wit_to_sdk(W::Duration(90)), CellValue::Duration(90));
+    assert_eq!(
+        wit_to_sdk(W::Choice("a".into())),
+        CellValue::Choice("a".into())
+    );
+    assert_eq!(
+        wit_to_sdk(W::Choices(vec!["a".into(), "b".into()])),
+        CellValue::Choices(vec!["a".into(), "b".into()])
+    );
+    assert_eq!(wit_to_sdk(W::Flag(true)), CellValue::Flag(true));
+    assert_eq!(
+        wit_to_sdk(W::Day("2026-10-12".into())),
+        CellValue::Day(day())
+    );
+    assert_eq!(wit_to_sdk(W::Time(615)), CellValue::Time(615));
+    assert_eq!(
+        wit_to_sdk(W::Segments(vec![wit_types::Segment {
+            label: "s".into(),
+            minutes: 5
+        }])),
+        CellValue::Segments(vec![Segment::new("s", 5)])
+    );
+    assert_eq!(wit_to_sdk(W::Ref("e1".into())), CellValue::Ref("e1".into()));
+}
+
+#[test]
+fn cell_kinds_map_one_to_one() {
+    use manifest::CellKind as W;
+    let sdk_to_wit = |k: CellKind| W::from(k);
+    let wit_to_sdk = |k: W| CellKind::from(k);
+
+    let number = NumberSpec {
+        unit: Some("kg".into()),
+        min: Some(1.0),
+        max: Some(9.0),
+        step: Some(0.5),
+    };
+    let duration = DurationSpec {
+        unit: Some("min".into()),
+        min: Some(2),
+        max: Some(8),
+        precision: DurationPrecision::Minutes,
+    };
+    let options = || vec!["a".to_owned(), "b".to_owned()];
+
+    assert!(matches!(
+        sdk_to_wit(CellKind::Number(number.clone())),
+        W::Number(n) if n.unit.as_deref() == Some("kg")
+            && n.min == Some(1.0) && n.max == Some(9.0) && n.step == Some(0.5)
+    ));
+    assert!(matches!(
+        sdk_to_wit(CellKind::Text(TextSpec { multiline: true })),
+        W::Text(t) if t.multiline
+    ));
+    assert!(matches!(
+        sdk_to_wit(CellKind::Duration(duration.clone())),
+        W::Duration(d) if d.unit.as_deref() == Some("min") && d.min == Some(2)
+            && d.max == Some(8) && matches!(d.precision, manifest::DurationPrecision::Minutes)
+    ));
+    assert!(matches!(sdk_to_wit(CellKind::Choice(options())), W::Choice(o) if o == ["a", "b"]));
+    assert!(matches!(sdk_to_wit(CellKind::Choices(options())), W::Choices(o) if o == ["a", "b"]));
+    assert!(matches!(sdk_to_wit(CellKind::Flag), W::Flag));
+    assert!(matches!(sdk_to_wit(CellKind::Day), W::Day));
+    assert!(matches!(sdk_to_wit(CellKind::Time), W::Time));
+    assert!(matches!(sdk_to_wit(CellKind::Segments), W::Segments));
+    assert!(matches!(sdk_to_wit(CellKind::Ref("t/levels".into())), W::Ref(r) if r == "t/levels"));
+
+    let wit_number = manifest::NumberSpec {
+        unit: Some("kg".into()),
+        min: Some(1.0),
+        max: Some(9.0),
+        step: Some(0.5),
+    };
+    let wit_duration = manifest::DurationSpec {
+        unit: Some("min".into()),
+        min: Some(2),
+        max: Some(8),
+        precision: manifest::DurationPrecision::Minutes,
+    };
+    assert_eq!(wit_to_sdk(W::Number(wit_number)), CellKind::Number(number));
+    assert_eq!(
+        wit_to_sdk(W::Text(manifest::TextSpec { multiline: true })),
+        CellKind::Text(TextSpec { multiline: true })
+    );
+    assert_eq!(
+        wit_to_sdk(W::Duration(wit_duration)),
+        CellKind::Duration(duration)
+    );
+    assert_eq!(
+        wit_to_sdk(W::Choice(options())),
+        CellKind::Choice(options())
+    );
+    assert_eq!(
+        wit_to_sdk(W::Choices(options())),
+        CellKind::Choices(options())
+    );
+    assert_eq!(wit_to_sdk(W::Flag), CellKind::Flag);
+    assert_eq!(wit_to_sdk(W::Day), CellKind::Day);
+    assert_eq!(wit_to_sdk(W::Time), CellKind::Time);
+    assert_eq!(wit_to_sdk(W::Segments), CellKind::Segments);
+    assert_eq!(
+        wit_to_sdk(W::Ref("t/levels".into())),
+        CellKind::Ref("t/levels".into())
+    );
+}

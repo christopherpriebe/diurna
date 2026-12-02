@@ -75,7 +75,7 @@ describe("layoutColumn", () => {
     });
 
     it("treats a span ending exactly at the window start as earlier", () => {
-      expect(layoutColumn(MON, [occ("a", MON, [300, 360])]).earlier).toHaveLength(1);
+      expect(layoutColumn(MON, [occ("a", MON, [300, 360])]).earlier.map((h) => h.key)).toEqual([`a@${MON}`]);
       expect(layoutColumn(MON, [occ("z", MON, [360, 360])]).earlier).toEqual([]);
     });
 

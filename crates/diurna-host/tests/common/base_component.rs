@@ -46,6 +46,28 @@ pub fn burner_component(id: &str, iterations: u32) -> Vec<u8> {
     build(id, &[COMMAND, UPGRADE], Extra::Burner(iterations))
 }
 
+/// A component of the `base` world whose `describe` burns about
+/// `6 * iterations` units of fuel before it answers (a manifest with id `id`
+/// and no hooks). For proving which budget loading runs under.
+pub fn describe_burner_component(id: &str, iterations: u32) -> Vec<u8> {
+    build(id, &[], Extra::DescribeBurner(iterations))
+}
+
+/// A component of the `base` world whose `describe` never returns. For
+/// proving that loading has a deadline.
+pub fn describe_loop_component(id: &str) -> Vec<u8> {
+    build(id, &[], Extra::DescribeLoop)
+}
+
+/// A component whose `plan` subscribes to `pollables` monotonic-clock timers
+/// and drops none of them, then answers `Err(`[`PLANNER_ANSWER`]`)`. Every call
+/// leaves its pollables in the instance's WASI resource table, so a few calls
+/// fill it. It declares the `plan` hook. For proving that a full table fails
+/// the call.
+pub fn leaker_component(id: &str, pollables: u32) -> Vec<u8> {
+    build(id, &[PLAN], Extra::Leaker(pollables))
+}
+
 /// What `prepare` of [`burner_component`] declines with.
 pub const BURNER_ANSWER: &str = "nothing to do";
 
@@ -55,10 +77,13 @@ enum Extra {
     Nothing,
     Planner,
     Burner(u32),
+    DescribeBurner(u32),
+    DescribeLoop,
+    Leaker(u32),
 }
 
 fn build(id: &str, hooks: &[u8], extra: Extra) -> Vec<u8> {
-    let with_planner = matches!(extra, Extra::Planner);
+    let with_planner = matches!(extra, Extra::Planner | Extra::Leaker(_));
     // Linear memory: the strings, the hooks, then the 104-byte return area of
     // `describe` (13 string-or-list fields of a pointer and a length).
     let mut memory: Vec<u8> = Vec::new();
@@ -116,7 +141,19 @@ fn build(id: &str, hooks: &[u8], extra: Extra) -> Vec<u8> {
     let data: String = memory.iter().map(|b| format!("\\{b:02x}")).collect();
     // `plan` takes the context, which flattens to 13 words, and returns a
     // pointer to the result.
-    let planner = if with_planner {
+    let planner = if let Extra::Leaker(pollables) = extra {
+        format!(
+            r#"(func (export "diurna:plugin/planner@0.2.0#plan")
+                (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)
+                (local $n i32)
+                (local.set $n (i32.const {pollables}))
+                (loop $again
+                    (drop (call $subscribe (i64.const 0)))
+                    (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+                    (br_if $again (local.get $n)))
+                i32.const {plan_ret})"#
+        )
+    } else if with_planner {
         format!(
             r#"(func (export "diurna:plugin/planner@0.2.0#plan")
                 (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)
@@ -152,11 +189,31 @@ fn build(id: &str, hooks: &[u8], extra: Extra) -> Vec<u8> {
     } else {
         String::new()
     };
+    // What `describe` does before it answers.
+    let describe_work = match extra {
+        Extra::DescribeBurner(iterations) => format!(
+            r#"(local.set $n (i32.const {iterations}))
+                (loop $again
+                    (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+                    (br_if $again (local.get $n)))"#
+        ),
+        Extra::DescribeLoop => "(loop $forever (br $forever))".to_owned(),
+        _ => String::new(),
+    };
+    let imports = if matches!(extra, Extra::Leaker(_)) {
+        r#"(import "wasi:clocks/monotonic-clock@0.2.6" "subscribe-duration"
+                (func $subscribe (param i64) (result i32)))"#
+    } else {
+        ""
+    };
     let wat = format!(
         r#"(module
+            {imports}
             (memory (export "memory") 1)
             (data (i32.const 0) "{data}")
             (func (export "diurna:plugin/manifest@0.2.0#describe") (result i32)
+                (local $n i32)
+                {describe_work}
                 i32.const {ret})
             (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32)
                 i32.const 0)
@@ -169,6 +226,12 @@ fn build(id: &str, hooks: &[u8], extra: Extra) -> Vec<u8> {
     let wit = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../wit");
     let (package, _) = resolve.push_dir(&wit).expect("the WIT parses");
     let world = if let Some((name, exports)) = test_world(extra) {
+        if matches!(extra, Extra::Leaker(_)) {
+            // Just the parts of WASI the test component uses.
+            for source in [WASI_POLL, WASI_CLOCK] {
+                resolve.push_str("wasi.wit", source).expect("WASI subset");
+            }
+        }
         let source = format!(
             "package local:test;\nworld {name} {{\n  include diurna:plugin/base@0.2.0;\n{exports}}}\n"
         );
@@ -193,14 +256,30 @@ fn build(id: &str, hooks: &[u8], extra: Extra) -> Vec<u8> {
         .expect("the component encodes")
 }
 
+/// The part of `wasi:io/poll` the leaker needs.
+const WASI_POLL: &str = "package wasi:io@0.2.6;\ninterface poll { resource pollable {} }\n";
+
+/// The part of `wasi:clocks/monotonic-clock` the leaker needs.
+const WASI_CLOCK: &str = "package wasi:clocks@0.2.6;
+interface monotonic-clock {
+  use wasi:io/poll@0.2.6.{pollable};
+  type duration = u64;
+  subscribe-duration: func(when: duration) -> pollable;
+}
+";
+
 /// The name and exports of the extra world a component with `extra` is
 /// built for; `None` for the plain `base` world.
 fn test_world(extra: Extra) -> Option<(&'static str, &'static str)> {
     match extra {
-        Extra::Nothing => None,
+        Extra::Nothing | Extra::DescribeBurner(_) | Extra::DescribeLoop => None,
         Extra::Planner => Some((
             "with-planner",
             "  export diurna:plugin/planner@0.2.0;\n",
+        )),
+        Extra::Leaker(_) => Some((
+            "with-leaker",
+            "  export diurna:plugin/planner@0.2.0;\n  import wasi:clocks/monotonic-clock@0.2.6;\n",
         )),
         Extra::Burner(_) => Some((
             "with-burner",

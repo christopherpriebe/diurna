@@ -272,7 +272,7 @@ pub(crate) fn query_items(
     where_sql: &str,
     params: impl rusqlite::Params,
 ) -> Result<Vec<StoredItem>, StoreError> {
-    let mut stmt = conn.prepare(&format!("SELECT {ITEM_COLUMNS} FROM items {where_sql}"))?;
+    let mut stmt = conn.prepare_cached(&format!("SELECT {ITEM_COLUMNS} FROM items {where_sql}"))?;
     collect_rows(&mut stmt, params, StoredItem::from_row)
 }
 
@@ -614,7 +614,7 @@ impl Store {
     ///
     /// Returns [`StoreError::Sqlite`] on database failure.
     pub fn detached_types(&self, series_id: &str) -> Result<Vec<String>, StoreError> {
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.conn.prepare_cached(
             "SELECT DISTINCT i.type_id FROM item_exceptions e
              JOIN items i ON i.id = e.detached_id
              WHERE e.series_id = ?1 AND e.kind = 'detached'

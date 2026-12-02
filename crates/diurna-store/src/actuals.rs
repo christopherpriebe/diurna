@@ -15,10 +15,16 @@
 //! operations take "now" as epoch milliseconds, and a `midnight_ms` function
 //! that gives the epoch milliseconds of the first instant of a local date
 //! (usually midnight; on a day where daylight saving skips midnight, the first
-//! instant that exists). The caller owns both, so daylight-saving days work
-//! out as the local clock says and tests can pin them. A timer is stored by
-//! its start instant (epoch ms), and is converted with the midnight of the
-//! date it belongs to, like the prototype's `minsSince`.
+//! instant that exists). The caller owns both, so tests can pin them. A timer
+//! is stored by its start instant (epoch ms), and is converted with the
+//! midnight of the date it belongs to, like the prototype's `minsSince`.
+//!
+//! Start and end are minutes from that day's first instant, counted in real
+//! time. Across a daylight-saving change the duration is therefore the time
+//! that really passed, and the end can differ by the shift from what the wall
+//! clock showed. A timer from 23:00 across the autumn change, stopped when the
+//! clock reads 01:30, records 23:00 to 02:30 of the next day (`1380..1590`)
+//! and lasts 3½ hours.
 //!
 //! # Examples
 //!
@@ -232,8 +238,9 @@ impl Store {
     /// The store has no clock and no time zone. `now_ms` is the caller's
     /// current time, and `midnight_ms` gives the epoch milliseconds of the
     /// first instant of a local date: midnight, or on a day where daylight
-    /// saving skips midnight, the first instant that exists (so
-    /// daylight-saving days come out as the local clock shows them). It is
+    /// saving skips midnight, the first instant that exists. A stopped
+    /// timer's span is counted in real elapsed minutes from that instant (see
+    /// the module docs for daylight-saving days). It is
     /// only called for the date of a timer that has to be stopped. Starting a
     /// timer on an item whose own timer runs on the same day is a no-op that
     /// keeps its start (`None` is returned); if it runs on another day, that
@@ -305,9 +312,13 @@ impl Store {
     /// Stops the timer of `item_id` at `now_ms` (epoch milliseconds) and turns
     /// it into the actual of the occurrence it measured (the prototype's
     /// `stopRun`). The span runs from the start instant to `now_ms`, both
-    /// counted in minutes from `midnight_ms(date)` and rounded to the nearest
-    /// minute; a span of less than a minute becomes one minute. An actual
-    /// already logged for that day is replaced.
+    /// counted in real elapsed minutes from `midnight_ms(date)` and rounded to
+    /// the nearest minute; a span of less than a minute becomes one minute. So
+    /// across a daylight-saving change the duration is the time that passed,
+    /// and the end can differ by the shift from what the wall clock showed
+    /// (a timer from 23:00 across the autumn change, stopped when the clock
+    /// reads 01:30, ends at 1590 and lasts 3½ hours). An actual already logged
+    /// for that day is replaced.
     ///
     /// Returns what was stored, or `None` if the item has no running timer.
     ///

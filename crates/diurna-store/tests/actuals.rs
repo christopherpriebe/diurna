@@ -178,6 +178,45 @@ fn actuals_logging_stops_a_timer_on_the_same_occurrence_only() {
 }
 
 #[test]
+fn actuals_refuse_a_detached_day_of_the_series() {
+    let mut s = Store::open_in_memory().unwrap();
+    let gym = daily(&mut s, "Gym", "2026-10-05");
+    let day = d("2026-10-06");
+    let copy = s
+        .edit_occurrence(&gym, day, EditScope::This, &ItemEdit::default())
+        .unwrap();
+
+    // The day now belongs to the copy: the series no longer occurs on it.
+    match s.set_actual(&gym, day, Span::new(10, 20)) {
+        Err(StoreError::NotAnOccurrence { item_id, date }) => {
+            assert_eq!(item_id, gym);
+            assert_eq!(date, day);
+        }
+        other => panic!("expected NotAnOccurrence, got {other:?}"),
+    }
+    assert_eq!(s.get_actual(&gym, day).unwrap(), None);
+    // The copy takes the actual.
+    s.set_actual(&copy, day, Span::new(10, 20)).unwrap();
+    assert_eq!(s.get_actual(&copy, day).unwrap(), Some(Span::new(10, 20)));
+}
+
+#[test]
+fn actuals_logging_on_one_item_leaves_another_items_timer_running() {
+    let mut s = Store::open_in_memory().unwrap();
+    let gym = daily(&mut s, "Gym", "2026-10-05");
+    let run = one_off(&mut s, "Run", "2026-10-06", 600, 30);
+    let day = d("2026-10-06");
+    s.start_timer(&gym, day, at("2026-10-06", 430), midnight)
+        .unwrap();
+
+    // Same day, different item: the timer is not on this occurrence.
+    s.set_actual(&run, day, Span::new(600, 630)).unwrap();
+    assert_eq!(running_date(&s, &gym).as_deref(), Some("2026-10-06"));
+    assert_eq!(s.get_actual(&gym, day).unwrap(), None);
+    assert_eq!(s.get_actual(&run, day).unwrap(), Some(Span::new(600, 630)));
+}
+
+#[test]
 fn timer_stop_turns_the_elapsed_time_into_the_days_actual() {
     let mut s = Store::open_in_memory().unwrap();
     let id = one_off(&mut s, "Run", "2026-10-11", 420, 45);
@@ -273,6 +312,26 @@ fn timer_uses_the_midnight_of_the_occurrence_date() {
         .unwrap()
         .unwrap();
     assert_eq!(stopped.actual, Span::new(430, 475));
+}
+
+#[test]
+fn timer_across_the_autumn_change_counts_real_elapsed_time() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = one_off(&mut s, "Night", "2026-10-25", 1380, 120);
+    let day = d("2026-10-25");
+    // The clocks go back an hour during the night: the day's first instant is
+    // epoch 0 here, and a timer from 23:00 stopped when the wall clock reads
+    // 01:30 has really run 3.5 hours, so it ends at 02:30 of the next day.
+    let midnight = |_: Date| 0;
+    let since = 1380 * MINUTE;
+    s.start_timer(&id, day, since, midnight).unwrap();
+    let stopped = s
+        .stop_timer(&id, since + 210 * MINUTE, midnight)
+        .unwrap()
+        .unwrap();
+    assert_eq!(stopped.actual, Span::new(1380, 1590));
+    assert_eq!(stopped.actual.end - stopped.actual.start, 210);
+    assert_eq!(s.get_actual(&id, day).unwrap(), Some(Span::new(1380, 1590)));
 }
 
 #[test]

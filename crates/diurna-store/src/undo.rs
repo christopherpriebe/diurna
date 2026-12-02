@@ -24,8 +24,9 @@
 //!   step is discarded and [`StoreError::UndoFailed`] is returned, so that one
 //!   stale step cannot block the older ones. Any other failure leaves the
 //!   step in place for a retry.
-//! - `search_fts` has no undo triggers: its own triggers fire when the
-//!   inverse statements run and bring the index back in step.
+//! - `search_fts` and its row map `search_fts_rows` have no undo triggers:
+//!   the search triggers fire when the inverse statements run and bring both
+//!   back in step.
 //! - History is capped at [`UNDO_HISTORY_LIMIT`] steps; older ones are
 //!   trimmed when a step commits. There is no redo.
 //! - A value rewrite ([`Store::replace_values`]) is an **undo barrier**: it

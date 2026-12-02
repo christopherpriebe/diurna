@@ -1,6 +1,8 @@
 //! The plugin's two rules: a session too close to bedtime, and too many
 //! practice days in a row.
 
+use std::cmp::Ordering;
+
 use diurna_sdk::prelude::*;
 
 use crate::model::{History, Session, NIGHT_TYPE_ID};
@@ -17,7 +19,8 @@ pub(crate) fn check(ctx: &Context) -> Vec<Warning> {
 }
 
 /// A warning on every session that ends within the wind-down before the
-/// bedtime of its day (and starts before it).
+/// bedtime of its day (and starts before it). The message says how long
+/// before bedtime it ends, that it ends at bedtime, or how far past it runs.
 fn close_to_bedtime(ctx: &Context, sessions: &[Session], settings: &Settings) -> Vec<Warning> {
     sessions
         .iter()
@@ -26,16 +29,24 @@ fn close_to_bedtime(ctx: &Context, sessions: &[Session], settings: &Settings) ->
             let bed = ctx.bedtime_on(NIGHT_TYPE_ID, s.date)?;
             let end = s.planned.end;
             (s.planned.start < bed && end > bed - settings.wind_down).then(|| {
-                Warning::item(
-                    &s.id,
-                    Severity::Warn,
-                    format!(
+                let message = match end.cmp(&bed) {
+                    Ordering::Less => format!(
                         "Practice ends at {}, {} min before bedtime ({}): a late session makes it harder to sleep.",
                         fmt_time(end),
-                        (bed - end).max(0),
+                        bed - end,
                         fmt_time(bed)
                     ),
-                )
+                    Ordering::Equal => format!(
+                        "Practice ends at bedtime ({}): a late session makes it harder to sleep.",
+                        fmt_time(bed)
+                    ),
+                    Ordering::Greater => format!(
+                        "Practice runs {} min past bedtime ({}): a late session makes it harder to sleep.",
+                        end - bed,
+                        fmt_time(bed)
+                    ),
+                };
+                Warning::item(&s.id, Severity::Warn, message)
             })
         })
         .collect()

@@ -445,6 +445,24 @@
       }
     },
     {
+      "name": "too_big_needs_every_block_to_be_shorter",
+      "note": "One block is shorter than the estimate but another one is long enough (it is only full): not too big, so no_space.",
+      "units": [
+        {"id": "a", "estimate_min": 45, "due": null, "priority": "normal", "position": 0}
+      ],
+      "targets": [
+        {"item_id": "b1", "date": "2026-10-20", "start_min": 540, "remaining_min": 60, "capacity_min": 0},
+        {"item_id": "b2", "date": "2026-10-20", "start_min": 660, "remaining_min": 30, "capacity_min": 30}
+      ],
+      "skips": [],
+      "expected": {
+        "assignments": [],
+        "unplaced": [
+          {"unit_id": "a", "reason": "no_space"}
+        ]
+      }
+    },
+    {
       "name": "no_targets",
       "note": "With no blocks nothing is too big: the due date decides between no_space_before_due and no_space.",
       "units": [

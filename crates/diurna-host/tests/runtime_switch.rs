@@ -36,6 +36,34 @@ fn runtime_log_records_failed_calls_with_hook_time_and_pause_marker() {
     );
 }
 
+/// `plan` fails with an error far longer than a log message.
+struct LongError;
+impl Plugin for LongError {
+    const HOOKS: &'static [diurna_sdk::Hook] = diurna_sdk::Hook::CLASSIC;
+
+    fn describe() -> Info {
+        info("long")
+    }
+    fn plan(_: &Context) -> Result<Vec<Proposal>, String> {
+        Err("x".repeat(5000))
+    }
+}
+
+#[test]
+fn runtime_log_cuts_a_long_error_at_the_message_cap_but_the_reply_keeps_it_whole() {
+    let log = LogBuffer::default();
+    let reg = Registry::with_failure_log(log.clone());
+    reg.register(native::<LongError>()).unwrap();
+    let outcome = reg.plan("long", 1, &ctx()).unwrap();
+    // What the caller is told, and what the health state keeps, is whole ...
+    assert_eq!(outcome.error.as_deref().map(str::len), Some(5000));
+    // ... the log line is cut at the documented cap.
+    let lines = log.lines("long");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0].message.len(), diurna_host::MAX_LOG_MESSAGE_BYTES);
+    assert!(lines[0].message.bytes().all(|b| b == b'x'));
+}
+
 #[test]
 fn runtime_a_registry_without_a_log_records_nothing() {
     let log = LogBuffer::default();

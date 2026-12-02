@@ -210,4 +210,32 @@ mod tests {
         t.reset();
         assert_eq!(t.health(), Health::Healthy);
     }
+
+    #[test]
+    fn runtime_health_keeps_the_pause_time_while_failures_pile_up() {
+        let mut t = HealthTracker::default();
+        for now in 1..=3 {
+            t.record_failure(Hook::Plan, "p".into(), now);
+        }
+        // Further failures count and carry the latest error, but the plugin
+        // was paused at the third, and `since` says so.
+        t.record_failure(Hook::Plan, "p4".into(), 4);
+        assert_eq!(
+            t.health(),
+            Health::Paused {
+                error: "p4".into(),
+                consecutive_failures: 4,
+                since: 3
+            }
+        );
+        t.record_failure(Hook::Plan, "p5".into(), 5);
+        assert_eq!(
+            t.health(),
+            Health::Paused {
+                error: "p5".into(),
+                consecutive_failures: 5,
+                since: 3
+            }
+        );
+    }
 }

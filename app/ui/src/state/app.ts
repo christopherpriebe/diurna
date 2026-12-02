@@ -3,8 +3,8 @@
  * layout, the DOM refs and the keyboard map; the pieces below it live in their
  * own modules and this one only connects them:
  *
- * - `view` (mode and selected date) decides the range, `data` loads its
- *   occurrences, and `detail` (the panel) reloads them after each action.
+ * - `view` (mode and selected date) decides the range, `data` loads the
+ *   occurrences of its data range (the whole week in the day view, D81), and `detail` (the panel) reloads them after each action.
  * - A change of the calendar can move or unlink a todo (a block skipped or
  *   deleted, moved to another day), so {@link AppState.calendar} reloads the
  *   range *and* the todo lists; every writer of the calendar goes through it.
@@ -59,7 +59,7 @@ import { type WeekData, createWeekOccurrences } from "./weekOccurrences";
 export interface AppState {
   /** Mode, selected date and the visible range. */
   view: ViewState;
-  /** The occurrences of the visible range. */
+  /** The occurrences of the data range (`view.dataRange`: the visible range, or the whole week in the day view, D81). */
   data: RangeData;
   /** The item detail panel. */
   detail: Detail;
@@ -107,6 +107,8 @@ export interface AppState {
   toggleSettings: () => void;
   /** Undo the latest change: ⌘Z. Reloads the screen and shows what was undone. */
   undo: () => Promise<void>;
+  /** The current time, moving once a minute (and at once on focus and wake): the app's one minute clock, which `App` shares with the grids and the panel. */
+  now: Accessor<Date>;
   /** The current date, which moves on at midnight. */
   today: Accessor<DateString>;
   /** The occurrences of the selected week and its Monday. */
@@ -137,7 +139,7 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
   const slash = createSlashCommands(api, () => plugins.state().plugins);
   const kinds = createMemo(() => kindLabels(plugins.state().plugins, slash.list()));
   const pluginNames = createMemo(() => new Map(plugins.state().plugins.map((p) => [p.id, p.name])));
-  const data = createRangeData(api, view.range);
+  const data = createRangeData(api, view.dataRange);
   const now = createMinuteClock(clock);
   const today = createMemo(() => dateOf(now()));
   // Past midnight a view that was on the old today follows to the new one; a view on any other date stays put.
@@ -178,8 +180,8 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
   );
   const presets = createPresets(api);
   const blockTodos = createBlockTodoList(api, todos, detail);
-  const weekData = createWeekOccurrences(api, view, data);
-  const blockLoads = createBlockLoads(api, view, todos.loads);
+  const weekData = createWeekOccurrences(api, { selected: view.selected, range: view.dataRange }, data);
+  const blockLoads = createBlockLoads(api, { range: view.dataRange, selected: view.selected }, todos.loads);
   let held: WeekStats | null = null;
   const stats = createMemo(() => {
     const { occurrences, week } = weekData();
@@ -332,6 +334,7 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
       settings.toggle();
     },
     undo: undo.run,
+    now,
     today,
     weekData,
     stats,

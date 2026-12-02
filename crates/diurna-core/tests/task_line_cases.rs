@@ -10,7 +10,11 @@ use serde::Deserialize;
 const CASES: &str = include_str!("task_line_cases.json");
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
+    /// Free text for the reader of the file; not checked.
+    #[serde(rename = "description")]
+    _description: String,
     today: Date,
     cases: Vec<Case>,
 }
@@ -27,6 +31,7 @@ struct Case {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Expected {
     text: String,
     due: Option<Date>,

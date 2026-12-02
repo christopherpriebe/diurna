@@ -367,3 +367,47 @@ fn gd_a_stalled_session_is_never_longer_than_two_hours() {
         .iter()
         .all(|p| minutes_of(p) == 120));
 }
+
+#[test]
+fn gd_a_stalled_week_is_stretched_to_two_hours_unless_the_usual_length_is_longer() {
+    // A usual 150 min is already over two hours: the stalled sessions keep it
+    // (not 187.5 stretched, not cut to 120).
+    let proposals = plan(&ctx_with(
+        stalled(),
+        [vec![num("session_minutes", 150.0)], four_days()].concat(),
+    ));
+    let week = in_week(&proposals, "2026-W43");
+    assert_eq!(week.len(), 4, "{week:?}");
+    assert!(week.iter().all(|p| minutes_of(p) == 150), "{week:?}");
+    assert!(
+        week[0].reason.starts_with(
+            "Best run 52% on Bloodbath has not moved in the last 4 sessions: 4 sessions of 150 min"
+        ),
+        "{}",
+        week[0].reason
+    );
+}
+
+#[test]
+fn gd_a_record_older_than_the_latest_four_sessions_does_not_hide_a_stall() {
+    // 40, 52 (a record, the fifth latest), then 50, 51, 49, 50: none of the
+    // latest four is a record.
+    let items = vec![
+        bloodbath("t1", "2026-10-01", 40.0),
+        bloodbath("t2", "2026-10-03", 52.0),
+        bloodbath("t3", "2026-10-06", 50.0),
+        bloodbath("t4", "2026-10-08", 51.0),
+        bloodbath("t5", "2026-10-10", 49.0),
+        bloodbath("t6", "2026-10-13", 50.0),
+    ];
+    let proposals = plan(&ctx_with(items, four_days()));
+    let week = in_week(&proposals, "2026-W43");
+    assert_eq!(week.len(), 4, "stalled: {week:?}");
+    assert!(
+        week[0].reason.starts_with(
+            "Best run 52% on Bloodbath has not moved in the last 4 sessions: 4 sessions of 55 min"
+        ),
+        "{}",
+        week[0].reason
+    );
+}

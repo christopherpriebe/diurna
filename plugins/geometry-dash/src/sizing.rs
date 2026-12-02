@@ -8,8 +8,8 @@ use crate::settings::Settings;
 const STALL_LENGTH_FACTOR: f64 = 1.25;
 /// Stalled sessions are rounded to a multiple of this many minutes.
 const LENGTH_STEP: f64 = 5.0;
-/// Stalled sessions are not stretched beyond this many minutes, unless the
-/// usual length already is longer.
+/// Stalled sessions are not stretched beyond this many minutes (a usual length
+/// that is already longer is kept as it is, see [`stalled_minutes`]).
 const STALL_CAP: i32 = 120;
 
 /// The size of a week of practice.
@@ -89,6 +89,11 @@ pub(crate) fn size(progress: &Progress, settings: &Settings, days: usize) -> Opt
 
 /// The week for a level whose best run has not moved: one more session than
 /// usual (at most one per practice day) and longer, the first with a focus.
+///
+/// A stall is only reached with a best run to stall on ([`Progress::read`]
+/// never gives `logged >= TREND_SESSIONS` without one), but `Progress` does not
+/// enforce that, so the no-best wording here and in [`focus`] keeps the
+/// function total instead of resting on an invariant of another module.
 fn stalled(progress: &Progress, settings: &Settings, days: usize) -> Sizing {
     let wanted = settings.sessions as usize + 1;
     let sessions = wanted.min(days);
@@ -125,7 +130,7 @@ fn stalled(progress: &Progress, settings: &Settings, days: usize) -> Sizing {
 /// further than two hours (or the usual length, if that is longer).
 fn stalled_minutes(usual: i32) -> i32 {
     let stretched = (f64::from(usual) * STALL_LENGTH_FACTOR / LENGTH_STEP).round() * LENGTH_STEP;
-    (stretched as i32).min(STALL_CAP.max(usual)).max(usual)
+    (stretched as i32).min(STALL_CAP).max(usual)
 }
 
 /// Whether `focus` is one this module wrote for a stalled week.
@@ -134,8 +139,8 @@ pub(crate) fn is_stall_focus(focus: &str) -> bool {
 }
 
 /// What the first session of a stalled week works on: "Push past 52% on
-/// Bloodbath", or without a best run "Get a run going on Bloodbath". `None`
-/// without a level.
+/// Bloodbath", or without a best run "Get a run from 0% going on Bloodbath".
+/// `None` without a level.
 fn focus(progress: &Progress) -> Option<String> {
     let level = progress.level.as_ref()?;
     Some(match progress.best {

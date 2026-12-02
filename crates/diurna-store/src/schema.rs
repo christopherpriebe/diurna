@@ -67,7 +67,9 @@ enum Header {
     Current,
     /// Made by a newer build of Diurna.
     Newer(u32),
-    /// Made by an older build of Diurna: no application id, a nonzero version.
+    /// Made by an older build of Diurna: no application id and a nonzero
+    /// version (the migration chain before the baseline), or Diurna's id and a
+    /// version below the baseline's (a baseline since replaced).
     Older,
     /// Not a Diurna database: another application's id, or no id and no
     /// version but tables.
@@ -91,6 +93,7 @@ fn read_header(conn: &Connection) -> Result<Header, StoreError> {
         (0, _) => Header::Older,
         (APPLICATION_ID, BASELINE_VERSION) => Header::Current,
         (APPLICATION_ID, v) if v > BASELINE_VERSION => Header::Newer(v),
+        (APPLICATION_ID, _) => Header::Older,
         _ => Header::Foreign,
     })
 }

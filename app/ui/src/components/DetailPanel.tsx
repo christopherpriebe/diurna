@@ -10,7 +10,7 @@ import { findNode, linkableNodes, parentIdOf } from "../lib/todoTree";
 import { runningSpan, timerOn } from "../lib/running";
 import type { BlockTodoList } from "../state/blockTodos";
 import type { Detail } from "../state/detail";
-import { createMinuteClock } from "../state/minuteClock";
+import { useNow } from "../state/minuteClock";
 import type { Todos } from "../state/todos";
 import { applicableFields, type FieldSlot, gridFields, isOverheadChain, itemWarnings, otherStepLists, rowsFields, warningsAbout } from "../lib/fieldSlots";
 import type { PluginView } from "../state/plugins";
@@ -95,7 +95,7 @@ export interface DetailPanelProps {
 export function DetailPanel(props: DetailPanelProps) {
   const d = () => props.detail;
   const titleId = createUniqueId();
-  const now = createMinuteClock(props.clock);
+  const now = useNow(props.clock);
   /** What "Move from inbox…" offers; it only changes when the lists do. */
   const linkable = createMemo(() => {
     const lists = props.todos.groups();

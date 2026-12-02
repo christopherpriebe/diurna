@@ -59,10 +59,12 @@ fn xtask_install_refuses_to_overwrite_a_different_plugin() {
     let clash = tmp.path().join("sample.wasm");
     fs::copy(&running, &clash).unwrap();
     let err = install(&sample, tmp.path()).unwrap_err();
-    let text = format!("{err:#}");
-    assert!(
-        text.contains("running") && text.contains("sample"),
-        "{text}"
+    assert_eq!(
+        format!("{err:#}"),
+        format!(
+            "{} holds the plugin `running`, not `sample`; remove it first if you mean to replace it",
+            clash.display()
+        )
     );
     assert_eq!(fs::read(&clash).unwrap(), fs::read(&running).unwrap());
 }

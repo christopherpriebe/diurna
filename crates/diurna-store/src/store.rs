@@ -6,11 +6,30 @@
 //! is ready to use.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
 use crate::{schema, StoreError};
+
+/// How long each wait for the lock lasts while [`Store::open`] runs, before
+/// it fails with SQLITE_BUSY.
+///
+/// A first open syncs the disk several times while it holds the lock (the
+/// switch to WAL, the baseline's commit, the checkpoint on close); on a slow
+/// disk under load that has taken over 5 s, so the wait is generous (D76).
+const OPEN_BUSY_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long each wait for the lock lasts once the store is open, so a
+/// command against a database another process holds fails after a few
+/// seconds instead of stalling (D76).
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How many prepared statements a connection keeps for `prepare_cached`.
+const STATEMENT_CACHE_CAPACITY: usize = 64;
+
+/// How long [`enable_wal`] sleeps between attempts.
+const WAL_RETRY_INTERVAL: Duration = Duration::from_millis(20);
 
 /// An open Diurna database with the baseline schema.
 ///
@@ -26,9 +45,10 @@ impl Store {
     /// Opens (creating if needed) the database at `path`, enables foreign keys
     /// and WAL, and creates the schema if the database is new.
     ///
-    /// Concurrent openers are safe: a locked database is waited on for a few
-    /// seconds, and the schema is created under the write lock so it is
-    /// created once.
+    /// Concurrent openers are safe: while opening, each wait for a locked
+    /// database lasts up to 30 seconds, and the schema is created under the
+    /// write lock so it is created once. Once open, a wait lasts up to 5
+    /// seconds.
     ///
     /// # Errors
     ///
@@ -41,12 +61,14 @@ impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         let conn = Connection::open(path)?;
         // Wait for a concurrent opener instead of failing with SQLITE_BUSY.
-        conn.busy_timeout(Duration::from_secs(5))?;
+        conn.busy_timeout(OPEN_BUSY_TIMEOUT)?;
         // Before WAL: a refused file must not be switched to another journal
         // mode (a persistent change).
         schema::check_header(&conn)?;
         enable_wal(&conn)?;
-        Self::init(conn)
+        let store = Self::init(conn)?;
+        store.conn.busy_timeout(BUSY_TIMEOUT)?;
+        Ok(store)
     }
 
     /// Opens a private in-memory database, for tests. It gets the schema like
@@ -76,6 +98,11 @@ impl Store {
         // delete triggers unless this is on, which would leave stale rows in
         // the search index (`search_fts`).
         conn.pragma_update(None, "recursive_triggers", "ON")?;
+        // The hot reads (the range query, item and todo reads, field and
+        // collection reads) use `prepare_cached`; rusqlite keeps 16 by default,
+        // fewer than those plus the per-query variants search builds, so a view
+        // load would re-prepare statements it evicted itself.
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
         schema::prepare(&mut conn)?;
         Ok(Self { conn })
     }
@@ -110,17 +137,18 @@ impl Store {
 }
 
 /// Switches to WAL. Concurrent openers can make the first switch fail with
-/// SQLITE_BUSY without consulting the busy handler, so retry briefly.
+/// SQLITE_BUSY without consulting the busy handler, so it is retried for as
+/// long as the busy handler would wait ([`OPEN_BUSY_TIMEOUT`]).
 fn enable_wal(conn: &Connection) -> Result<(), StoreError> {
-    let mut attempts = 0;
+    let started = Instant::now();
     loop {
         match conn.pragma_update(None, "journal_mode", "WAL") {
             Ok(()) => return Ok(()),
             Err(rusqlite::Error::SqliteFailure(e, _))
-                if e.code == rusqlite::ErrorCode::DatabaseBusy && attempts < 100 =>
+                if e.code == rusqlite::ErrorCode::DatabaseBusy
+                    && started.elapsed() < OPEN_BUSY_TIMEOUT =>
             {
-                attempts += 1;
-                std::thread::sleep(Duration::from_millis(20));
+                std::thread::sleep(WAL_RETRY_INTERVAL);
             }
             Err(e) => return Err(e.into()),
         }

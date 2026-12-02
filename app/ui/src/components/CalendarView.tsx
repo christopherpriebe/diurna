@@ -13,7 +13,7 @@ import { WeekGrid } from "./WeekGrid";
 export interface CalendarViewProps {
   /** Which mode and date to show; it also receives the month view's navigation. */
   view: ViewState;
-  /** The loaded occurrences of the visible range, and the state of the load. */
+  /** The loaded occurrences of the data range (the whole week in the day view, D81), and the state of the load. */
   data: RangeData;
   /** Source of "now" for the views. */
   clock: Clock;

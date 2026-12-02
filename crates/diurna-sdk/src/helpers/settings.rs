@@ -176,4 +176,28 @@ mod tests {
         assert_eq!(c.setting_whole("n", 3.0, 7.0), None);
         assert_eq!(c.setting_whole("missing", 1.0, 7.0), None);
     }
+
+    #[test]
+    fn helpers_setting_whole_rounds_to_the_nearest_not_up() {
+        let whole = |n: f64| with_settings(vec![Field::new("n", FieldValue::Number(n))]);
+        assert_eq!(whole(2.4).setting_whole("n", 1.0, 7.0), Some(2));
+        assert_eq!(whole(2.6).setting_whole("n", 1.0, 7.0), Some(3));
+        assert_eq!(whole(2.0).setting_whole("n", 1.0, 7.0), Some(2));
+    }
+
+    #[test]
+    fn helpers_setting_number_refuses_a_non_finite_number_in_an_unbounded_range() {
+        for n in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let c = with_settings(vec![Field::new("n", FieldValue::Number(n))]);
+            assert_eq!(
+                c.setting_number("n", f64::NEG_INFINITY, f64::INFINITY),
+                None
+            );
+        }
+        let c = with_settings(vec![Field::new("n", FieldValue::Number(1e300))]);
+        assert_eq!(
+            c.setting_number("n", f64::NEG_INFINITY, f64::INFINITY),
+            Some(1e300)
+        );
+    }
 }

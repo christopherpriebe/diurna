@@ -9,7 +9,11 @@ use serde::Deserialize;
 const CASES: &str = include_str!("recur_cases.json");
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
+    /// Free text for the reader of the file; not checked.
+    #[serde(rename = "description")]
+    _description: String,
     cases: Vec<Case>,
 }
 
@@ -30,6 +34,7 @@ struct Case {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Expected {
     expand: Vec<Date>,
     expand_overlapping: Vec<Date>,

@@ -312,7 +312,7 @@ fn climb_a_new_hardest_send_is_hard() {
 
 #[test]
 fn climb_routes_are_hard_within_two_steps_of_the_hardest_route() {
-    // 7a is rank 12; 6c+ is one step under, 6b+ three.
+    // 7a is rank 12; 6c+ is one step under, 6c two, 6b+ three.
     let base = |target: &str| {
         vec![
             played("tue", "2026-10-20", "7a sent"),
@@ -322,6 +322,15 @@ fn climb_routes_are_hard_within_two_steps_of_the_hardest_route() {
     assert_eq!(
         messages(&host_check(&ctx(base("6c+"))), "thu"),
         [too_soon("target 6c+", 46, "2026-10-20", "7a sent", 48)]
+    );
+    // Exactly two steps under is still hard.
+    assert_eq!(
+        host_check(&ctx(base("6c"))),
+        [Warning::item(
+            "thu",
+            Severity::Warn,
+            too_soon("target 6c", 46, "2026-10-20", "7a sent", 48)
+        )]
     );
     assert!(host_check(&ctx(base("6b+"))).is_empty());
 }
@@ -400,6 +409,45 @@ fn climb_the_rest_window_counts_from_the_end_of_the_actual_time() {
     assert_eq!(
         messages(&host_check(&ctx(items)), "thu"),
         [too_soon("target V5", 44, "2026-10-20", "V5 sent", 48)]
+    );
+}
+
+#[test]
+fn climb_a_gap_of_exactly_the_rest_window_is_enough_and_a_minute_less_is_not() {
+    // Tue played 17:00-18:30; Thu 18:30 is exactly 48 h after it.
+    let thu = |start: i32| {
+        let mut thu = targeted("thu", "2026-10-22", "V5");
+        thu.planned = Span::new(start, start + 60);
+        thu
+    };
+    let tue = || played("tue", "2026-10-20", "V5 sent");
+    assert_eq!(host_check(&ctx(vec![tue(), thu(1110)])), []);
+    // A minute earlier is 47 h 59 min, worded as 47 h.
+    assert_eq!(
+        host_check(&ctx(vec![tue(), thu(1109)])),
+        [Warning::item(
+            "thu",
+            Severity::Warn,
+            too_soon("target V5", 47, "2026-10-20", "V5 sent", 48)
+        )]
+    );
+}
+
+#[test]
+fn climb_a_session_across_midnight_ends_on_the_next_day_for_the_rest_window() {
+    // Tue 22:00 to Wed 01:00 (planned and played): Thu 17:00 is 40 h after
+    // the real end, not 41 h after midnight.
+    let mut tue = played("tue", "2026-10-20", "V5 sent");
+    tue.planned = Span::new(1320, 1500);
+    tue.actual = Some(Span::new(1320, 1500));
+    let items = vec![tue, targeted("thu", "2026-10-22", "V5")];
+    assert_eq!(
+        host_check(&ctx(items)),
+        [Warning::item(
+            "thu",
+            Severity::Warn,
+            too_soon("target V5", 40, "2026-10-20", "V5 sent", 48)
+        )]
     );
 }
 

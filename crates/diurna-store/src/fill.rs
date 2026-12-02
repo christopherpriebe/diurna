@@ -208,7 +208,7 @@ fn remaining_min(occurrence: &ItemOccurrence, today: Date, now: Minutes) -> u32 
 /// targets).
 fn load_skips(conn: &Connection, today: Date) -> Result<Vec<Skip>, StoreError> {
     let mut stmt =
-        conn.prepare("SELECT todo_id, item_id, date FROM todo_fill_skips WHERE date >= ?1")?;
+        conn.prepare_cached("SELECT todo_id, item_id, date FROM todo_fill_skips WHERE date >= ?1")?;
     collect_rows(&mut stmt, [SqlDate(today)], |r| {
         let unit_id: String = r.get(0)?;
         let item_id: String = r.get(1)?;

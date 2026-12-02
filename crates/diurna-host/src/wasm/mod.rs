@@ -7,10 +7,13 @@
 //! `diurna:plugin@0.2` (`wit/diurna-plugin.wit`); a component of any other
 //! version is refused (D66). The version is read from its `manifest` export
 //! ([`contract`]); [`convert`] maps between the generated types and the SDK's.
-//! Of a component only `manifest` is required: the other
-//! exports are optional, and a hook is called only if the manifest declares it
-//! and the component exports its interface. WASI is satisfied by a deny-all
-//! context (DECISIONS D36, see [`state`]).
+//! Of a component only `manifest` is required: the other exports are
+//! optional, and a hook is called only if the manifest declares it and the
+//! component exports its interface. WASI is satisfied by a deny-all context
+//! (DECISIONS D36, see [`state`]).
+//!
+//! Compiling, the static checks and instantiating are in [`load`]; this
+//! module has the engine, the runtime and the call path.
 //!
 //! # Limits
 //!
@@ -27,6 +30,15 @@
 //! Tables are capped too ([`TABLE_ELEMENTS_LIMIT`] elements each, at most
 //! [`MAX_TABLES`] tables, [`MAX_MEMORIES`] memories and [`MAX_INSTANCES`] core
 //! instances per plugin instance); growing past a cap traps like memory does.
+//! The WASI resource table (streams and pollables) is capped at 4096 entries
+//! held at once. The store, and so the table, is reused across calls, so a
+//! plugin that leaks a pollable per call reaches the cap after about 2048
+//! calls: that call fails with a trap ([`CallError::Panicked`], "resource
+//! table has no free keys"), the instance is dropped like after any trap, and
+//! the next call gets a fresh one. A component
+//! file is read through the capped read of
+//! [`read_component`](crate::plugin_files::read_component) in
+//! [`WasmRuntime::load_file`].
 //! Instantiating, and at load the `describe` call after it, gets
 //! [`LOAD_BUDGET_FACTOR`] times the fuel and deadline of a call: a plugin that
 //! times out while loading is refused until the user retries, so it gets more
@@ -54,12 +66,15 @@
 //!
 //! Any of the three leaves the instance trapped, so it is dropped and the next
 //! call re-instantiates (DECISIONS D37); the failure counts in the plugin's
-//! health like any other.
+//! health like any other. Dropping the instance drops its stdout and stderr
+//! writers (if the guest has not dropped them already), which log any text
+//! they still hold without a newline.
 
 mod bindings;
 mod contract;
 mod convert;
 mod limits;
+mod load;
 mod state;
 
 use std::num::NonZeroUsize;
@@ -68,21 +83,23 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use diurna_sdk::{
-    is_allowed_import, Attachment, Context, Date, Field, FieldValue, Hook, Info, Invocation, Item,
-    ManifestError, Owner, ParseInput, Prepared, Problem, Proposal, Reading, Stat, Stored, View,
-    Warning,
+    Attachment, Context, Date, Field, FieldValue, Hook, Info, Invocation, Item, ManifestError,
+    Owner, ParseInput, Prepared, Problem, Proposal, Reading, Stat, Stored, View, Warning,
 };
 use thiserror::Error;
-use wasmtime::component::{Component, HasSelf, InstancePre, Linker};
+use wasmtime::component::{HasSelf, InstancePre, Linker};
 use wasmtime::{Config, Engine, Store, Trap};
 
 use crate::logs::LogSink;
 use crate::runtime::{finish_parse, finish_plan, finish_prepare, finish_upgrade, panic_message};
-use crate::{validate, CallError, Level, LogBuffer, PluginRuntime};
+use crate::{validate, CallError, LogBuffer, PluginRuntime};
 use bindings::{Bound, Indices, PlanFailure};
 pub use contract::Contract;
 use convert::ConvertError;
 use limits::{Budget, EpochTicker};
+use load::{
+    describe, instantiate, instantiate_error, instantiate_raw, prepare, Collect, PreparedComponent,
+};
 use state::State;
 
 pub use limits::{
@@ -104,7 +121,8 @@ pub enum WasmLoadError {
     Read {
         /// The path that was read.
         path: String,
-        /// The I/O error.
+        /// Why it was not read: the I/O error, or that the path is not a
+        /// file or is over the component size cap (without the path).
         message: String,
     },
     /// The bytes are not a valid component.
@@ -222,60 +240,6 @@ pub struct Inspection {
     pub contract_version: String,
 }
 
-/// A compiled component that passed the static checks, ready to instantiate.
-struct PreparedComponent {
-    pre: InstancePre<State>,
-    /// Where the interfaces of the component are looked up for this contract.
-    indices: Indices,
-    /// The contract the component speaks and the version it exports.
-    detected: contract::Detected,
-    /// Import names, all within the allowlist.
-    imports: Vec<String>,
-    /// Export names of the component.
-    exports: Vec<String>,
-}
-
-/// Compiles `wasm`, checks its imports against the allowlist, tells which
-/// contract it speaks from its exports and looks the exports of that contract
-/// up: the part of loading before any code runs. (Whether the declared hooks
-/// are exported is checked once `describe` has said which they are.)
-fn prepare(engine: &WasmEngine, wasm: &[u8]) -> Result<PreparedComponent, WasmLoadError> {
-    let component = Component::new(&engine.engine, wasm)
-        .map_err(|e| WasmLoadError::Compile(format!("{e:#}")))?;
-    let exports: Vec<String> = component
-        .component_type()
-        .exports(&engine.engine)
-        .map(|(name, _)| name.to_owned())
-        .collect();
-    // A component of another contract version imports that version's host
-    // interface, which the allowlist refuses; the version is what to report.
-    // Any other `detect` error waits until after the import check, so a
-    // component with no manifest and a disallowed import keeps reporting the
-    // import.
-    let detected = match contract::detect(&exports) {
-        Err(e @ WasmLoadError::UnsupportedContract(_)) => return Err(e),
-        other => other,
-    };
-    let imports = check_imports(&engine.engine, &component)?;
-    let detected = detected?;
-    let to_error = |e: wasmtime::Error| WasmLoadError::Instantiate(format!("{e:#}"));
-    let pre = engine
-        .linker
-        .instantiate_pre(&component)
-        .map_err(to_error)?;
-    let indices = match detected.contract {
-        Contract::V0_2 => Indices::new(&pre),
-    }
-    .map_err(to_error)?;
-    Ok(PreparedComponent {
-        pre,
-        indices,
-        detected,
-        imports,
-        exports,
-    })
-}
-
 /// A live instance of a plugin.
 struct Instance {
     store: Store<State>,
@@ -372,7 +336,7 @@ impl WasmRuntime {
         engine
             .limits
             .arm(&mut live.store, Budget::Call)
-            .map_err(|e| WasmLoadError::Instantiate(format!("{e:#}")))?;
+            .map_err(instantiate_error)?;
         Ok(WasmRuntime {
             info,
             engine: engine.engine.clone(),
@@ -426,18 +390,25 @@ impl WasmRuntime {
 
     /// Loads the plugin component stored at `path`.
     ///
+    /// The file is read through [`read_component`](crate::plugin_files::read_component),
+    /// so it must be a regular file of at most
+    /// [`MAX_COMPONENT_BYTES`](crate::plugin_files::MAX_COMPONENT_BYTES);
+    /// a bigger one is refused before it is all in memory.
+    ///
     /// # Errors
     ///
-    /// [`WasmLoadError::Read`] if the file cannot be read, otherwise as
+    /// [`WasmLoadError::Read`] if the file cannot be read, is not a regular
+    /// file or is over the cap (its `message` is the
+    /// [`ReadError::reason`](crate::plugin_files::ReadError::reason)), otherwise as
     /// [`WasmRuntime::load`].
     pub fn load_file(
         engine: &WasmEngine,
         path: &Path,
         sink: Arc<dyn LogSink>,
     ) -> Result<Self, WasmLoadError> {
-        let bytes = std::fs::read(path).map_err(|e| WasmLoadError::Read {
+        let bytes = crate::plugin_files::read_component(path).map_err(|e| WasmLoadError::Read {
             path: path.display().to_string(),
-            message: e.to_string(),
+            message: e.reason(),
         })?;
         Self::load(engine, &bytes, sink)
     }
@@ -534,107 +505,6 @@ impl WasmRuntime {
     }
 }
 
-/// Remembers what the `describe` instance said on stderr, for the error if
-/// `describe` fails.
-///
-/// Only the line that carries the message is kept: the last `Warn` line other
-/// than Rust's trailing `note: run with RUST_BACKTRACE=1 ...` hint, which
-/// follows the panic message and says nothing about the failure.
-#[derive(Default)]
-struct Collect(Mutex<Option<String>>);
-
-/// Start of the line Rust prints after a panic message.
-const BACKTRACE_HINT: &str = "note: run with `RUST_BACKTRACE=";
-
-impl LogSink for Collect {
-    fn log(&self, _plugin_id: &str, level: Level, message: &str) {
-        if level == Level::Warn && !message.starts_with(BACKTRACE_HINT) {
-            *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(message.to_owned());
-        }
-    }
-}
-
-impl Collect {
-    /// The message line kept so far, if the plugin wrote any.
-    fn message(&self) -> Option<String> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-}
-
-/// Calls `describe` in a fresh instance and validates the manifest.
-fn describe(
-    engine: &Engine,
-    pre: &InstancePre<State>,
-    indices: &Indices,
-    limits: CallLimits,
-    collected: &Arc<Collect>,
-) -> Result<Info, WasmLoadError> {
-    let mut instance = instantiate(
-        engine,
-        pre,
-        indices,
-        limits,
-        Arc::from("?"),
-        collected.clone(),
-    )?;
-    let info = instance
-        .bound
-        .describe(&mut instance.store)
-        .map_err(|e| WasmLoadError::Describe(describe_failure(&e, collected.message())))?
-        .map_err(|e| WasmLoadError::Describe(e.to_string()))?;
-    info.validate()?;
-    Ok(info)
-}
-
-/// The text of a failed `describe`: the trap, then the plugin's last stderr
-/// message line.
-fn describe_failure(error: &wasmtime::Error, stderr: Option<String>) -> String {
-    match stderr {
-        Some(line) => format!("{} ({line})", cause(error)),
-        None => cause(error),
-    }
-}
-
-/// Instantiates the component in a new store for plugin `plugin_id`.
-///
-/// The store is created here, so this is the one place that attaches the
-/// resource limits, for the first instance and every re-instantiation after a
-/// trap. Fuel and the deadline are armed with the [`Budget::Load`] budget for
-/// the instantiation itself (a start function may run code) and, at load, the
-/// `describe` call after it; a hook call arms its own [`Budget::Call`] budget
-/// first.
-fn instantiate_raw(
-    engine: &Engine,
-    pre: &InstancePre<State>,
-    indices: &Indices,
-    limits: CallLimits,
-    plugin_id: Arc<str>,
-    sink: Arc<dyn LogSink>,
-) -> wasmtime::Result<Instance> {
-    let mut store = Store::new(engine, State::new(plugin_id, sink, &limits));
-    store.limiter(State::limiter);
-    limits.arm(&mut store, Budget::Load)?;
-    let instance = pre.instantiate(&mut store)?;
-    let bound = indices.load(&mut store, &instance)?;
-    Ok(Instance { store, bound })
-}
-
-/// [`instantiate_raw`] with the error as text, for loading.
-fn instantiate(
-    engine: &Engine,
-    pre: &InstancePre<State>,
-    indices: &Indices,
-    limits: CallLimits,
-    plugin_id: Arc<str>,
-    sink: Arc<dyn LogSink>,
-) -> Result<Instance, WasmLoadError> {
-    instantiate_raw(engine, pre, indices, limits, plugin_id, sink)
-        .map_err(|e| WasmLoadError::Instantiate(format!("{e:#}")))
-}
-
 /// A failed re-instantiation inside a call: running out of fuel or time in a
 /// start function is reported as such, anything else keeps its whole chain.
 fn classify_instantiation(error: &wasmtime::Error) -> CallError {
@@ -659,20 +529,6 @@ fn classify(error: &wasmtime::Error) -> CallError {
         Some(Trap::OutOfFuel) => CallError::OutOfFuel,
         Some(Trap::Interrupt) => CallError::Timeout,
         _ => CallError::Panicked(cause(error)),
-    }
-}
-
-/// The component's import names, or an error if any is outside the allowlist.
-fn check_imports(engine: &Engine, component: &Component) -> Result<Vec<String>, WasmLoadError> {
-    let (allowed, denied): (Vec<String>, Vec<String>) = component
-        .component_type()
-        .imports(engine)
-        .map(|(name, _)| name.to_owned())
-        .partition(|name| is_allowed_import(name));
-    if denied.is_empty() {
-        Ok(allowed)
-    } else {
-        Err(WasmLoadError::DisallowedImports(denied))
     }
 }
 
@@ -805,6 +661,8 @@ impl PluginRuntime for WasmRuntime {
 
 #[cfg(test)]
 mod tests {
+    use wasmtime::component::Component;
+
     use super::bindings::v02::exports::diurna::plugin::planner::{Mode, Proposal as WitProposal};
     use super::*;
 
@@ -819,7 +677,13 @@ mod tests {
         else {
             return;
         };
-        let deadline = Duration::from_millis(20);
+        // The deadline is the default one, not a short one: the guest's own
+        // `describe` runs under it too, and on a loaded machine it can take
+        // tens of milliseconds, which a 20 ms deadline would turn into a
+        // false timeout. What the test catches does not need a short
+        // deadline, only a lowering that is much longer than it (2 s against
+        // 200 ms), so that arming before lowering would time the call out.
+        let deadline = Duration::from_millis(200);
         let limits = CallLimits {
             deadline,
             ..CallLimits::default()
@@ -830,7 +694,7 @@ mod tests {
         let ran = rt.call(
             Budget::Call,
             || {
-                // Several epoch ticks and ten times the deadline.
+                // Dozens of epoch ticks and ten times the deadline.
                 std::thread::sleep(deadline * 10);
             },
             |i, ()| {
@@ -949,33 +813,6 @@ mod tests {
             classify(&wasmtime::Error::msg("host failure")),
             CallError::Panicked(m) if m == "host failure"
         ));
-    }
-
-    #[test]
-    fn wasm_describe_failure_keeps_the_trap_and_the_plugins_last_words() {
-        let trap = wasmtime::Error::from(Trap::UnreachableCodeReached);
-        let with_panic = describe_failure(&trap, Some("panicked: boom".into()));
-        assert!(with_panic.contains("unreachable"), "{with_panic}");
-        assert!(with_panic.ends_with("(panicked: boom)"), "{with_panic}");
-        assert_eq!(describe_failure(&trap, None), cause(&trap));
-
-        // Output shaped like a real Rust panic: the message is the middle line.
-        let collected = Collect::default();
-        collected.log("?", Level::Info, "hello");
-        collected.log(
-            "?",
-            Level::Warn,
-            "thread '<unnamed>' panicked at src/lib.rs:7:5:",
-        );
-        collected.log("?", Level::Warn, "boom");
-        collected.log(
-            "?",
-            Level::Warn,
-            "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
-        );
-        collected.log("?", Level::Info, "bye");
-        assert_eq!(collected.message().as_deref(), Some("boom"));
-        assert_eq!(Collect::default().message(), None);
     }
 
     #[test]

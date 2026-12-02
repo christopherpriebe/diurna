@@ -776,6 +776,21 @@ fn context_check_takes_previous_day_items_only_when_they_cross_midnight() {
 }
 
 #[test]
+fn context_check_lookback_excludes_an_item_ending_exactly_at_midnight() {
+    let mut store = Store::open_in_memory().unwrap();
+    // Ends at 1440: the last minute of the day, nothing runs into the 12th.
+    add(&mut store, "core/event", "ends 1440", d(11), 1380, 60);
+    // Ends at 1441: one minute into the 12th.
+    add(&mut store, "core/event", "ends 1441", d(11), 1381, 60);
+    add(&mut store, "core/event", "today", d(12), 600, 60);
+    let reg = registry();
+
+    let built = checks(&reg, &store, d(12), d(12), &[]);
+    let ctx = check_of(&built, "watcher");
+    assert_eq!(titles(&ctx.items), ["ends 1441", "today"]);
+}
+
+#[test]
 fn context_plan_takes_real_items_from_the_day_before_history_only_if_they_cross_midnight() {
     /// History starts today (days_back = 0).
     struct TodayOnly;
@@ -814,6 +829,28 @@ fn context_plan_takes_real_items_from_the_day_before_history_only_if_they_cross_
 
     let ctx = plan(&reg, &store, "today-only", &[]).unwrap().context;
     assert_eq!(titles(&ctx.items), ["logged night", "today"]);
+}
+
+#[test]
+fn context_plan_lookback_excludes_an_item_ending_exactly_at_midnight() {
+    /// History starts today (days_back = 0).
+    struct TodayOnly;
+    impl Plugin for TodayOnly {
+        const HOOKS: &'static [diurna_sdk::Hook] = diurna_sdk::Hook::CLASSIC;
+
+        fn describe() -> Info {
+            Info::new("today-only", "Today only", "0.1.0").history(["core/event"], 0, 1)
+        }
+    }
+    let mut store = Store::open_in_memory().unwrap();
+    add(&mut store, "core/event", "ends 1440", d(11), 1380, 60);
+    add(&mut store, "core/event", "ends 1441", d(11), 1381, 60);
+    add(&mut store, "core/event", "today", d(12), 600, 60);
+    let reg = registry();
+    reg.register(native::<TodayOnly>()).unwrap();
+
+    let ctx = plan(&reg, &store, "today-only", &[]).unwrap().context;
+    assert_eq!(titles(&ctx.items), ["ends 1441", "today"]);
 }
 
 #[test]

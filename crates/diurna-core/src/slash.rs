@@ -355,8 +355,11 @@ fn local_id<'a>(id: &'a str, plugin: &str) -> &'a str {
         .unwrap_or(id)
 }
 
-/// The four primary-name candidates of a type, in order.
-fn candidates(ty: &TypeInfo<'_>) -> [String; 4] {
+/// How many primary-name candidates a type has, see [`candidates`].
+const CANDIDATE_COUNT: usize = 4;
+
+/// The primary-name candidates of a type, in order of preference.
+fn candidates(ty: &TypeInfo<'_>) -> [String; CANDIDATE_COUNT] {
     let first = ty.label.split_whitespace().next().unwrap_or("");
     let hyphenated = ty
         .label
@@ -372,9 +375,6 @@ fn candidates(ty: &TypeInfo<'_>) -> [String; 4] {
         ty.id.to_lowercase(),
     ]
 }
-
-/// How many primary-name candidates a type has, see [`candidates`].
-const CANDIDATE_COUNT: usize = 4;
 
 /// Builds the table of slash commands. See the [module docs](self) for the
 /// rules.

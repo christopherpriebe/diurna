@@ -183,6 +183,12 @@ fn quick_duration_over_a_day_is_not_a_length() {
 }
 
 #[test]
+fn quick_typed_duration_is_the_last_length_not_the_first_or_the_longest() {
+    assert_eq!(typed_duration("/sleep 6h 7h"), Some(420));
+    assert_eq!(typed_duration("/sleep 1h 30m"), Some(30));
+}
+
+#[test]
 fn quick_examples_from_prototype_placeholder() {
     let r = q("gym tue 6pm 1h");
     assert_eq!(r.type_id, "core/event");
@@ -919,7 +925,8 @@ fn quick_until_sets_the_end_of_a_series_not_the_start() {
 
 #[test]
 fn quick_until_without_a_repeat_is_ignored_with_a_warning() {
-    let r = q("dentist until fri");
+    // Monday is not the selected Friday, so a date taken from `until` shows.
+    let r = q("dentist until mon");
     assert_eq!(r.title, "Dentist");
     assert_eq!(
         r.date,

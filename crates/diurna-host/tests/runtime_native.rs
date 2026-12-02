@@ -53,12 +53,19 @@ fn runtime_panics_become_errors_in_every_hook() {
         rt.timing_one("panicking/pad", &item("panicking/thing")),
         Err(CallError::Panicked(m)) if m == "timing boom"
     ));
-    assert!(matches!(
+    // `check` panics with a payload that is not a string.
+    assert_eq!(
         rt.check(&ctx(), None),
-        Err(CallError::Panicked(_))
-    ));
-    // The runtime is still usable after panics.
-    assert!(rt.plan(&ctx()).is_err());
+        Err(CallError::Panicked(
+            "panic with a non-string payload".into()
+        ))
+    );
+    // The runtime is still usable after panics: it answers again, and says
+    // the same thing as the first time.
+    assert_eq!(
+        rt.plan(&ctx()),
+        Err(CallError::Panicked("plan boom".into()))
+    );
 }
 
 #[test]

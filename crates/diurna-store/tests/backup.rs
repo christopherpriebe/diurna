@@ -2,8 +2,8 @@
 
 mod common;
 
-use common::{d, new_item};
-use diurna_store::{Store, StoreError};
+use common::{assert_search_row_map, d, new_item};
+use diurna_store::{ItemEdit, Store, StoreError};
 
 #[test]
 fn backup_copies_everything_into_a_fresh_database() {
@@ -28,6 +28,33 @@ fn backup_copies_everything_into_a_fresh_database() {
             .len(),
         1
     );
+}
+
+/// The row map travels with the index in a backup, so the copy's triggers
+/// still find the index rows of its items.
+#[test]
+fn backup_keeps_the_search_row_map_working() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut live = Store::open(dir.path().join("live.sqlite")).unwrap();
+    let id = live
+        .create_item(&new_item("Gym", "2026-10-11", 1080, 60))
+        .unwrap();
+    let target = dir.path().join("backup.sqlite");
+    live.backup_to(&target).unwrap();
+
+    let mut copy = Store::open(&target).unwrap();
+    assert_search_row_map(copy.conn());
+    copy.update_item(
+        &id,
+        &ItemEdit {
+            title: Some("Swimming".into()),
+            ..ItemEdit::default()
+        },
+    )
+    .unwrap();
+    assert_search_row_map(copy.conn());
+    assert_eq!(copy.search("swimm", d("2026-10-11")).unwrap().len(), 1);
+    assert!(copy.search("gym", d("2026-10-11")).unwrap().is_empty());
 }
 
 #[test]

@@ -6,7 +6,8 @@
     "selected": "2026-10-16",
     "presets": [
       "Gym",
-      "commute"
+      "commute",
+      "Todos"
     ],
     "commands": []
   },
@@ -44,6 +45,8 @@
         "recur": null,
         "preset": null,
         "open": false,
+        "timed": false,
+        "words": ["dentist"],
         "warnings": []
       }
     },
@@ -60,6 +63,8 @@
         "recur": null,
         "preset": null,
         "open": false,
+        "timed": false,
+        "words": ["pick", "up", "Sam"],
         "warnings": []
       }
     },
@@ -157,6 +162,8 @@
         "recur": null,
         "preset": null,
         "open": false,
+        "timed": true,
+        "words": ["dinner"],
         "warnings": []
       }
     },
@@ -254,6 +261,8 @@
         "recur": null,
         "preset": null,
         "open": false,
+        "timed": false,
+        "words": ["standup", "9"],
         "warnings": []
       }
     },
@@ -335,6 +344,8 @@
         "recur": null,
         "preset": null,
         "open": false,
+        "timed": true,
+        "words": ["meeting"],
         "warnings": []
       }
     },
@@ -1447,9 +1458,9 @@
     },
     {
       "name": "until_without_a_repeat_is_ignored",
-      "note": "The date is not the start either.",
+      "note": "The date is not the start either: the start stays on the selected day (Fri 10/16), not the Monday after.",
       "type": "event",
-      "line": "dentist until fri",
+      "line": "dentist until mon",
       "expected": {
         "type_id": "core/event",
         "title": "Dentist",
@@ -1552,6 +1563,239 @@
         "until": null,
         "preset": null,
         "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "until_tomorrow_is_read_against_today_not_the_start",
+      "note": "Tomorrow is the 15th (today is Wed 10/14), which is before the start on the 16th, so it is not rolled forward from the start the way a weekday after `until` is.",
+      "type": "event",
+      "line": "gym daily until tomorrow",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "daily",
+        "preset": "Gym",
+        "open": false,
+        "warnings": [
+          "The end date is before the start, so until was ignored"
+        ]
+      }
+    },
+    {
+      "name": "later_date_word_wins",
+      "note": "Later tokens of the same class overwrite earlier ones, so Tuesday beats Friday.",
+      "type": "event",
+      "line": "call fri tue",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-20",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_tmrw",
+      "type": "event",
+      "line": "call tmrw",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-15",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_tues",
+      "type": "event",
+      "line": "call tues",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-20",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_weds_is_today_and_starts_next_hour",
+      "note": "Weds is Wednesday, which is today, so the start is the next full hour.",
+      "type": "event",
+      "line": "call weds",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-14",
+        "start": 900,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_thur",
+      "type": "event",
+      "line": "call thur",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-15",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "day_thurs",
+      "type": "event",
+      "line": "call thurs",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Call",
+        "date": "2026-10-15",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "recur_weekday_is_weekdays",
+      "type": "event",
+      "line": "x weekday",
+      "expected": {
+        "type_id": "core/event",
+        "title": "X",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": "weekdays",
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "filler_before_an_iso_date_is_kept",
+      "note": "An ISO date is not a data token, like M/D: the `on` stays in the title.",
+      "type": "event",
+      "line": "meet on 2026-12-01",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Meet on",
+        "date": "2026-12-01",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "hour_24_is_no_time",
+      "type": "event",
+      "line": "room 24:00",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Room 24:00",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "title_capitalises_a_non_ascii_letter",
+      "type": "event",
+      "line": "élan 6pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Élan",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 60,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "other_unicode_whitespace_separates_tokens",
+      "note": "A no-break space (U+00A0) and an em space (U+2003) split tokens like a blank, so `at` is still a filler before the time.",
+      "type": "event",
+      "line": "gym\u00a0at\u20036pm",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Gym",
+        "date": "2026-10-16",
+        "start": 1080,
+        "dur": 60,
+        "recur": null,
+        "preset": "Gym",
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "range_with_a_colon_start_keeps_its_24_hour_start",
+      "note": "A start with a colon is marked as 24-hour: 12:30 does not flip to 00:30 to come before 1am, so the party runs 12:30 to 1am the next day.",
+      "type": "event",
+      "line": "party 12:30-1am",
+      "expected": {
+        "type_id": "core/event",
+        "title": "Party",
+        "date": "2026-10-16",
+        "start": 750,
+        "dur": 750,
+        "recur": null,
+        "preset": null,
+        "open": false,
+        "warnings": []
+      }
+    },
+    {
+      "name": "block_plus_todos_wins_over_a_preset_called_todos",
+      "note": "The context has a preset called Todos; the flag is reserved, so the line opens the block and selects no preset.",
+      "type": "block",
+      "line": "essay +todos",
+      "expected": {
+        "type_id": "core/block",
+        "title": "Essay",
+        "date": "2026-10-16",
+        "start": 540,
+        "dur": 90,
+        "recur": null,
+        "preset": null,
+        "open": true,
         "warnings": []
       }
     }

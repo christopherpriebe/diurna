@@ -10,13 +10,18 @@ use serde::Deserialize;
 const CASES: &str = include_str!("quick_cases.json");
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
+    /// Free text for the reader of the file; not checked.
+    #[serde(rename = "description")]
+    _description: String,
     context: Context,
     types: HashMap<String, Type>,
     cases: Vec<Case>,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Context {
     today: Date,
     now_min: Minutes,
@@ -26,6 +31,7 @@ struct Context {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Type {
     type_id: String,
     label: String,
@@ -49,6 +55,7 @@ struct Case {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Expected {
     type_id: String,
     title: String,
@@ -62,6 +69,12 @@ struct Expected {
     preset: Option<String>,
     open: bool,
     warnings: Vec<String>,
+    /// Absent means not checked.
+    #[serde(default)]
+    timed: Option<bool>,
+    /// The title words as typed. Absent means not checked.
+    #[serde(default)]
+    words: Option<Vec<String>>,
 }
 
 #[test]
@@ -103,5 +116,11 @@ fn quick_cases_json_matches() {
         assert_eq!(got.preset, want.preset, "preset of {name}");
         assert_eq!(got.open, want.open, "open of {name}");
         assert_eq!(got.warnings, want.warnings, "warnings of {name}");
+        if let Some(timed) = want.timed {
+            assert_eq!(got.timed, timed, "timed of {name}");
+        }
+        if let Some(words) = &want.words {
+            assert_eq!(&got.words, words, "words of {name}");
+        }
     }
 }

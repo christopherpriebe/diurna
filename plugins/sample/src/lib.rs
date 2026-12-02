@@ -40,6 +40,11 @@ fn flag(ctx: &Context, key: &str) -> bool {
     matches!(ctx.setting(key), Some(FieldValue::Flag(true)))
 }
 
+/// The message of the `longlog` setting: `a` and 4096 two-byte characters.
+fn long_message() -> String {
+    format!("a{}", "\u{e9}".repeat(4096))
+}
+
 /// What the `alloc` setting allocates: twice the host's 64 MiB memory cap.
 const ALLOC_BYTES: usize = 128 * 1024 * 1024;
 
@@ -86,6 +91,9 @@ impl Plugin for Sample {
             FieldDef::setting("sleep", Kind::flag()),
             FieldDef::setting("loop", Kind::flag()),
             FieldDef::setting("alloc", Kind::flag()),
+            FieldDef::setting("clock", Kind::flag()),
+            FieldDef::setting("env", Kind::flag()),
+            FieldDef::setting("longlog", Kind::flag()),
         ];
         info
     }
@@ -119,6 +127,25 @@ impl Plugin for Sample {
             let hog = vec![0_u8; ALLOC_BYTES];
             // Read through `black_box` so the optimiser cannot drop the allocation.
             diurna_sdk::log::info!("allocated {} bytes", std::hint::black_box(hog).len());
+        }
+        if flag(ctx, "clock") {
+            match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+                Ok(since) => diurna_sdk::log::info!("wall clock {} ns", since.as_nanos()),
+                Err(_) => diurna_sdk::log::info!("wall clock before the epoch"),
+            }
+            return Ok(vec![]);
+        }
+        if flag(ctx, "env") {
+            diurna_sdk::log::info!(
+                "sees {} variables and {} arguments",
+                std::env::vars_os().count(),
+                std::env::args_os().count()
+            );
+            return Ok(vec![]);
+        }
+        if flag(ctx, "longlog") {
+            diurna_sdk::log::info!("{}", long_message());
+            return Ok(vec![]);
         }
         diurna_sdk::log::info!("planning from {} items", ctx.items.len());
         Ok(vec![Proposal::new(

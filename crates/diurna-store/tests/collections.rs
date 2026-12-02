@@ -344,3 +344,107 @@ fn collections_move_reads_the_order_inside_its_transaction() {
     s.move_collection_entry(LEVELS, &keys[2], 0).unwrap();
     assert_eq!(undo_step_count(&s), steps);
 }
+
+#[test]
+fn saving_an_entry_unchanged_changes_nothing_and_leaves_no_undo_step() {
+    let mut s = Store::open_in_memory().unwrap();
+    let a = put(&mut s, "A", Some(1.0));
+    assert_eq!(undo_step_count(&s), 1);
+    assert_eq!(s.next_undo_label().unwrap().as_deref(), Some("Add entry"));
+    let before = snapshot(&s);
+
+    // The same fields under the same key: no write, no step, and no
+    // `Edit entry` label on the step that is there.
+    let again = s
+        .put_collection_entry("gd", LEVELS, &rules(), Some(&a.key), &level("A", Some(1.0)))
+        .unwrap();
+    assert_eq!(again, a);
+    assert_eq!(undo_step_count(&s), 1);
+    assert_eq!(s.next_undo_label().unwrap().as_deref(), Some("Add entry"));
+    assert_eq!(snapshot(&s), before);
+
+    // A real edit is a step, so the check above is not vacuous.
+    s.put_collection_entry(
+        "gd",
+        LEVELS,
+        &rules(),
+        Some(&a.key),
+        &level("A2", Some(1.0)),
+    )
+    .unwrap();
+    assert_eq!(undo_step_count(&s), 2);
+    assert_eq!(s.next_undo_label().unwrap().as_deref(), Some("Edit entry"));
+}
+
+/// The keys of `collection` in list order.
+fn keys_of(s: &Store, collection: &str) -> Vec<String> {
+    s.list_collection_entries(collection)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.key)
+        .collect()
+}
+
+#[test]
+fn delete_and_move_touch_only_the_named_collection() {
+    const OTHER: &str = "gd/other";
+    let mut s = Store::open_in_memory().unwrap();
+    // The same key "k" in both collections, and one key only OTHER has.
+    for (collection, keys) in [(LEVELS, &["k", "m"][..]), (OTHER, &["k", "m", "solo"][..])] {
+        for key in keys {
+            s.put_collection_entry("gd", collection, &rules(), Some(key), &level(key, None))
+                .unwrap();
+        }
+    }
+    let other_before = s.list_collection_entries(OTHER).unwrap();
+
+    // A key only the other collection has is not found here, and nothing moves.
+    let err = s.move_collection_entry(LEVELS, "solo", 0).unwrap_err();
+    assert!(
+        matches!(&err, StoreError::EntryNotFound { collection, key } if collection == LEVELS && key == "solo"),
+        "{err:?}"
+    );
+    assert_eq!(s.list_collection_entries(OTHER).unwrap(), other_before);
+    assert_eq!(keys_of(&s, LEVELS), ["k", "m"]);
+
+    // A move reorders its own collection only.
+    s.move_collection_entry(LEVELS, "m", 0).unwrap();
+    assert_eq!(keys_of(&s, LEVELS), ["m", "k"]);
+    assert_eq!(s.list_collection_entries(OTHER).unwrap(), other_before);
+
+    // A delete removes the key from its own collection only.
+    assert!(s.delete_collection_entry(LEVELS, "k").unwrap());
+    assert_eq!(keys_of(&s, LEVELS), ["m"]);
+    assert_eq!(s.list_collection_entries(OTHER).unwrap(), other_before);
+    assert!(s.collection_entry_exists(OTHER, "k").unwrap());
+    // And a key only the other collection has is not there to delete.
+    let steps = undo_step_count(&s);
+    assert!(!s.delete_collection_entry(LEVELS, "solo").unwrap());
+    assert_eq!(undo_step_count(&s), steps);
+    assert_eq!(s.list_collection_entries(OTHER).unwrap(), other_before);
+}
+
+#[test]
+fn unique_compares_decoded_values_and_text_exactly() {
+    let mut s = Store::open_in_memory().unwrap();
+    let rules = CollectionRules::new(["level_id"], 100);
+    let put_id = |s: &mut Store, value: FieldValue| {
+        s.put_collection_entry("gd", LEVELS, &rules, None, &[Field::new("level_id", value)])
+    };
+    let text = |t: &str| FieldValue::Text(t.into());
+
+    // A number is not the text that prints like it.
+    put_id(&mut s, FieldValue::Number(7.0)).unwrap();
+    put_id(&mut s, text("7")).unwrap();
+    // Text is compared exactly, case included.
+    put_id(&mut s, text("Ab")).unwrap();
+    put_id(&mut s, text("ab")).unwrap();
+    assert_eq!(s.list_collection_entries(LEVELS).unwrap().len(), 4);
+
+    // The same value again, number or text, is still refused.
+    for same in [FieldValue::Number(7.0), text("7"), text("Ab"), text("ab")] {
+        let err = put_id(&mut s, same).unwrap_err();
+        assert!(matches!(err, StoreError::NotUnique { .. }), "{err:?}");
+    }
+    assert_eq!(s.list_collection_entries(LEVELS).unwrap().len(), 4);
+}

@@ -44,7 +44,7 @@ export interface NightsDeps {
   today: Accessor<DateString>;
   /** The current time, moving once a minute. */
   now: Accessor<Date>;
-  /** The stored occurrences of the visible range, with their actuals. */
+  /** The stored occurrences of the data range (the whole week in the day view, D81), with their actuals. */
   occurrences: Accessor<readonly Occurrence[]>;
   /** The running timer, if any: a night that is being timed counts as logged. */
   running: Accessor<RunningTimer | null>;

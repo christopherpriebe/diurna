@@ -93,6 +93,17 @@ export function queryRange(mode: ViewMode, sel: DateString): QueryRange {
   return { from: first, to: mode === "month" ? last : addDays(last, 1) };
 }
 
+/**
+ * The range to read the calendar's occurrences for: {@link queryRange}, except
+ * that the day view reads its whole week (as the week view does), so stepping
+ * from day to day inside a week needs no read and the sidebar's week stats are
+ * covered by it. The window the plugins are told about stays
+ * {@link queryRange}: the day (and the day after) (D81).
+ */
+export function dataRange(mode: ViewMode, sel: DateString): QueryRange {
+  return queryRange(mode === "day" ? "week" : mode, sel);
+}
+
 /** Whether `loaded` (if any) holds every day of the week starting `week`, a Monday. */
 export function coversWeek(loaded: QueryRange | null, week: DateString): boolean {
   return loaded !== null && loaded.from <= week && loaded.to >= addDays(week, 6);

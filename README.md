@@ -237,7 +237,8 @@ the plugins on `wasm32-wasip2`;
 `cargo doc --workspace --no-deps` with `RUSTDOCFLAGS="-D warnings"`; and the UI
 build, unit tests and browser flow tests (`npm --prefix app/ui run build` /
 `test` / `e2e`). If `target/` is
-over 25 GiB it runs `cargo clean` first and says so. There is no CI; this is
+over 25 GiB, or the disk has under 4 GiB free (and `target/` is at least
+1 GiB), it runs `cargo clean` first and says why. There is no CI; this is
 the check.
 
 The tests that run a plugin as a WASM component build it first, so they need

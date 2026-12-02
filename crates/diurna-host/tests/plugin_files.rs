@@ -7,9 +7,11 @@ use std::fs;
 use std::sync::Arc;
 
 use diurna_host::plugin_files::{
-    install_bytes, scan_folder, InstallError, Replaced, SkipReason, SkippedFile,
+    component_path, install_bytes, install_validated, scan_folder, InstallError, Replaced,
+    SkipReason, SkippedFile, MAX_COMPONENT_BYTES,
 };
-use diurna_host::{LogBuffer, LogSink, WasmEngine};
+use diurna_host::{LogBuffer, LogSink, WasmEngine, WasmLoadError};
+use diurna_sdk::Info;
 
 fn sink() -> Arc<dyn LogSink> {
     Arc::new(LogBuffer::default())
@@ -152,12 +154,15 @@ fn plugin_files_install_names_the_file_after_the_id_and_reports_the_replaced_ver
     let first = install_bytes(&engine, &dir, &[], wasm).unwrap();
     assert_eq!((first.id.as_str(), first.replaced), ("sample", None));
     assert_eq!(first.path, dir.join("sample.wasm"));
+    // The file holds the bytes that were validated, all of them.
+    assert_eq!(fs::read(&first.path).unwrap(), wasm);
 
     let again = install_bytes(&engine, &dir, &[], wasm).unwrap();
     assert_eq!(
         again.replaced,
         Some(Replaced::Version(again.version.clone()))
     );
+    assert_eq!(fs::read(&again.path).unwrap(), wasm);
     assert_eq!(
         fs::read_dir(&dir).unwrap().count(),
         1,
@@ -195,4 +200,76 @@ fn plugin_files_install_refuses_a_folder_in_the_way_before_writing() {
         1,
         "nothing was written"
     );
+}
+
+#[test]
+fn plugin_files_install_refuses_bytes_that_are_not_a_component_before_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("plugins");
+    let engine = WasmEngine::new().unwrap();
+
+    let err = install_bytes(&engine, &dir, &[], b"junk").unwrap_err();
+    assert!(
+        matches!(err, InstallError::Invalid(WasmLoadError::Compile(_))),
+        "{err:?}"
+    );
+    assert!(!dir.exists(), "not even the folder is created");
+}
+
+#[test]
+fn plugin_files_install_refuses_a_file_that_holds_another_plugin_and_leaves_it_alone() {
+    let Some(wasm) = sample() else { return };
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("plugins");
+    fs::create_dir_all(&dir).unwrap();
+    // `other.wasm` holds the sample, whose id is `sample`.
+    let in_the_way = component_path(&dir, "other");
+    fs::write(&in_the_way, wasm).unwrap();
+    let engine = WasmEngine::new().unwrap();
+
+    // A component that validated as the plugin `other` is to be installed.
+    let info = Info::new("other", "Other", "0.1.0");
+    let replacement = b"the replacement bytes";
+    let err = install_validated(&engine, &dir, &[], &info, replacement).unwrap_err();
+    assert_eq!(
+        err,
+        InstallError::Occupied {
+            path: in_the_way.display().to_string(),
+            found: "sample".into(),
+            id: "other".into(),
+        }
+    );
+    assert!(err
+        .to_string()
+        .contains("holds the plugin `sample`, not `other`"));
+    assert_eq!(
+        fs::read(&in_the_way).unwrap(),
+        wasm,
+        "the file is unchanged"
+    );
+    assert_eq!(
+        fs::read_dir(&dir).unwrap().count(),
+        1,
+        "nothing else is written"
+    );
+}
+
+#[test]
+fn plugin_files_scan_reports_a_file_over_the_component_cap() {
+    let tmp = tempfile::tempdir().unwrap();
+    // Sparse: it takes no disk, and the scan must not read it whole.
+    fs::File::create(tmp.path().join("huge.wasm"))
+        .unwrap()
+        .set_len(MAX_COMPONENT_BYTES + 1)
+        .unwrap();
+    let engine = WasmEngine::new().unwrap();
+
+    let scan = scan_folder(&engine, tmp.path(), &sink()).unwrap();
+    assert!(scan.groups.is_empty());
+    assert_eq!(scan.invalid.len(), 1);
+    assert_eq!(scan.invalid[0].file, "huge.wasm");
+    let SkipReason::Invalid(reason) = &scan.invalid[0].reason else {
+        panic!("a too-big file is invalid");
+    };
+    assert!(reason.contains("is bigger than 67108864 bytes"), "{reason}");
 }

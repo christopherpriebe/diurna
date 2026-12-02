@@ -176,10 +176,16 @@ fn gd_set_current_level_command() {
         ))]
     );
     // Nothing selected, another type, no level, a level whose entry is gone.
-    assert!(run(None, &c).is_err());
-    assert!(run(Some(night("2026-10-13", 1380, 1860)), &c).is_err());
+    assert_eq!(run(None, &c).unwrap_err(), "Select a GD session first.");
+    assert_eq!(
+        run(Some(night("2026-10-13", 1380, 1860)), &c).unwrap_err(),
+        "Select a GD session first."
+    );
     let none = session("p", "2026-10-20", "x");
-    assert!(run(Some(none), &c).is_err());
+    assert_eq!(
+        run(Some(none), &c).unwrap_err(),
+        "This session has no level yet."
+    );
     let gone = with_levels(
         ctx(vec![played_rows(
             "l",

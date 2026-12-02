@@ -24,8 +24,17 @@ use crate::Level;
 /// every run and every machine.
 const INSECURE_SEED: u128 = 0x0d1a_7a5e_ed00_c0ff_ee01_u128;
 
+/// How many WASI resources (streams and pollables) a plugin's store may hold
+/// at once: the entries in its resource table, counted over the instance's
+/// whole life, since the store is reused across calls. A pure plugin needs a
+/// handful (a guest's `get-stdout` and `get-stderr` each push an entry, and a
+/// clock timer two), so this only stops a runaway one from growing host
+/// memory: one that leaks a pollable per call reaches it after about 2048
+/// calls, fails that call and gets a fresh instance.
+pub(crate) const MAX_RESOURCES: usize = 4096;
+
 /// The data of one plugin's wasmtime `Store`: its WASI context, resource
-/// table and log destination.
+/// table (capped at [`MAX_RESOURCES`]) and log destination.
 ///
 /// It also holds the instance's resource limiter: the store hands memory,
 /// table and instance requests to [`State::limiter`]. Fuel and the deadline
@@ -42,9 +51,11 @@ impl State {
     /// A fresh state for plugin `plugin_id`, logging to `sink`, whose
     /// resources are capped by `limits`.
     pub(crate) fn new(plugin_id: Arc<str>, sink: Arc<dyn LogSink>, limits: &CallLimits) -> Self {
+        let mut table = ResourceTable::new();
+        table.set_max_capacity(MAX_RESOURCES);
         State {
             wasi: deny_all_wasi(&plugin_id, &sink),
-            table: ResourceTable::new(),
+            table,
             plugin_id,
             sink,
             limiter: limits.limiter(),
@@ -237,8 +248,9 @@ impl StdoutStream for LogStream {
 }
 
 /// Splits what a plugin writes into lines and passes each to the log. Output
-/// without a newline waits for one or for a flush; a line
-/// longer than [`MAX_LOG_MESSAGE_BYTES`] is split.
+/// without a newline waits for one, for a flush or for the writer to be
+/// dropped (the instance is gone); a line longer than
+/// [`MAX_LOG_MESSAGE_BYTES`] is split.
 struct LineWriter {
     target: LogStream,
     pending: Vec<u8>,
@@ -263,6 +275,25 @@ impl LineWriter {
     fn emit_pending(&mut self) {
         let pending = std::mem::take(&mut self.pending);
         self.emit(&pending);
+    }
+}
+
+/// Passes on what the plugin wrote without a newline, so the last line of a
+/// plugin that trapped (or just never flushed) is not lost with its store.
+///
+/// A drop never panics: the store drops outside the call's `catch_unwind`
+/// (when a runtime is dropped, say), and it holds a stdout and a stderr
+/// writer, so a sink that panicked in the second drop while the first was
+/// unwinding would abort the process. A panic is swallowed, and nothing is
+/// logged while the thread is already panicking.
+impl Drop for LineWriter {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            return;
+        }
+        // The pending bytes are only a byte buffer, so a panic in the sink
+        // leaves nothing half-updated.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.emit_pending()));
     }
 }
 
@@ -342,6 +373,7 @@ mod tests {
             .unwrap();
         err.flush().unwrap();
         let got = lines(&buffer);
+        assert_eq!(got.len(), 2, "one full line and the rest");
         assert!(got.iter().all(|(level, _)| *level == Level::Warn));
         assert_eq!(got[0].1.len(), MAX_LOG_MESSAGE_BYTES);
         assert_eq!(got[1].1.len(), 10);
@@ -357,11 +389,130 @@ mod tests {
             .unwrap();
         out.flush().unwrap();
         let got: Vec<_> = lines(&buffer).into_iter().map(|(_, m)| m).collect();
-        assert!(got.len() >= 2);
+        // 8192 bytes: the cut at 4096 falls between two characters.
+        assert_eq!(got.len(), 2);
         assert!(got
             .iter()
             .all(|m| !m.contains('\u{fffd}') && m.len() <= MAX_LOG_MESSAGE_BYTES));
         assert_eq!(got.concat(), text);
+    }
+
+    #[test]
+    fn wasm_stdio_pending_output_is_logged_when_the_writer_is_dropped() {
+        let buffer = LogBuffer::default();
+        let mut out = writer(&buffer, Level::Info);
+        out.write(bytes::Bytes::from_static(b"partial")).unwrap();
+        assert!(lines(&buffer).is_empty(), "no newline, no flush yet");
+        drop(out);
+        assert_eq!(lines(&buffer), [(Level::Info, "partial".to_owned())]);
+
+        let buffer = LogBuffer::default();
+        let mut out = writer(&buffer, Level::Warn);
+        out.write(bytes::Bytes::from_static(b"a\nb")).unwrap();
+        drop(out);
+        let got: Vec<_> = lines(&buffer).into_iter().map(|(_, m)| m).collect();
+        assert_eq!(got, ["a", "b"]);
+
+        // Nothing pending: dropping logs nothing more.
+        let buffer = LogBuffer::default();
+        let mut out = writer(&buffer, Level::Info);
+        out.write(bytes::Bytes::from_static(b"done\n")).unwrap();
+        drop(out);
+        assert_eq!(lines(&buffer).len(), 1);
+    }
+
+    #[test]
+    fn wasm_resource_table_is_capped_and_a_pollable_takes_two_entries() {
+        let sink: Arc<dyn LogSink> = Arc::new(LogBuffer::default());
+        let mut state = State::new(Arc::from("p"), sink, &CallLimits::default());
+        // Nothing has asked for stdin, stdout or stderr yet (each such call
+        // of a guest pushes an entry), so a fresh table is empty and the cap
+        // is the number of pushes that work.
+        assert!(state.table.is_empty());
+        for n in 1..=MAX_RESOURCES {
+            assert!(
+                state.table.push(Ready).is_ok(),
+                "push {n} is within the cap"
+            );
+        }
+        assert!(
+            state.table.push(Ready).is_err(),
+            "push {} is past it",
+            MAX_RESOURCES + 1
+        );
+
+        // The clock's pollables go through the same table, and each takes
+        // two entries: the `Ready` and the `DynPollable` subscribed to it.
+        let mut state = State::new(
+            Arc::from("p"),
+            Arc::new(LogBuffer::default()),
+            &CallLimits::default(),
+        );
+        let mut clock = ReadyClock {
+            table: &mut state.table,
+        };
+        let mut granted = 0;
+        while clock.ready_pollable().is_ok() {
+            granted += 1;
+            assert!(granted <= MAX_RESOURCES, "the cap never bit");
+        }
+        assert_eq!(granted, MAX_RESOURCES / 2);
+    }
+
+    /// A sink that panics on every line, and counts the lines it was given.
+    fn panicking_sink(calls: &Arc<std::sync::atomic::AtomicUsize>) -> Arc<dyn LogSink> {
+        let calls = Arc::clone(calls);
+        Arc::new(move |_: &str, _: Level, _: &str| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            panic!("the sink panics")
+        })
+    }
+
+    fn pending_writer(sink: &Arc<dyn LogSink>) -> Box<dyn OutputStream> {
+        let mut out = LogStream::new(&Arc::from("p"), sink, Level::Info).p2_stream();
+        out.write(bytes::Bytes::from_static(b"x")).unwrap();
+        out
+    }
+
+    #[test]
+    fn wasm_stdio_dropping_a_writer_never_panics() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let sink = panicking_sink(&calls);
+        // The sink panics, and the drop does not pass that on.
+        drop(pending_writer(&sink));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // A store holds a stdout and a stderr writer: if one drop panicked
+        // while the other was unwinding, the process would abort.
+        calls.store(0, Ordering::SeqCst);
+        let result = std::panic::catch_unwind(|| {
+            let sink = panicking_sink(&calls);
+            let _out = pending_writer(&sink);
+            let _err = pending_writer(&sink);
+            panic!("the call fails");
+        });
+        assert!(result.is_err(), "only the call's own panic gets through");
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            0,
+            "nothing is logged while the thread is unwinding"
+        );
+    }
+
+    #[test]
+    fn wasm_stdio_nothing_pending_nothing_logged_on_drop() {
+        // Never written to.
+        let buffer = LogBuffer::default();
+        drop(writer(&buffer, Level::Info));
+        assert!(lines(&buffer).is_empty());
+
+        // Written and then flushed: the drop adds nothing.
+        let mut out = writer(&buffer, Level::Info);
+        out.write(bytes::Bytes::from_static(b"x")).unwrap();
+        out.flush().unwrap();
+        drop(out);
+        assert_eq!(lines(&buffer), [(Level::Info, "x".to_owned())]);
     }
 
     #[test]
