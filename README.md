@@ -28,6 +28,7 @@ Diurna is a personal project and has not been released. It is stable enough for 
 | `app/src-tauri` | The Tauri app: commands, the `api` module, plugin hosting. |
 | `app/ui` | The SolidJS + TypeScript UI. |
 | `xtask` | `cargo xtask` build, install, check and validate commands. |
+| `CLAUDE.md`, `.claude/` | The setup for the AI coding agents that write Diurna: conventions, subagents, skills, path-scoped rules and hooks (see [AI disclosure](#ai-disclosure)). |
 
 ## Features
 
@@ -443,3 +444,14 @@ setup.
 - Node.js and npm for the UI, its tests and the Tauri CLI.
 - The platform libraries Tauri needs (Xcode command line tools on macOS; see the
   Tauri prerequisites for Linux and Windows).
+
+## AI disclosure
+
+Much of the code in this repository is written by AI coding agents working
+under the direction of Christopher Priebe, who decides what gets built and takes full
+responsibility for all of it. Not every change is reviewed line by line, and
+the git history says which ones were: a change the maintainer reviewed is
+committed under the maintainer's name with a `Co-Authored-By: Claude`
+trailer, and a change made without that review has Claude as its only author.
+Every change passes the same automated gate regardless of who wrote it, and
+any defect is the maintainer's to fix.
