@@ -8,7 +8,7 @@
  * @module
  */
 import { type Accessor, batch, createEffect, createSignal, on } from "solid-js";
-import type { Api, ApiError, Occurrence } from "../lib/api";
+import type { Api, ApiError, Item, Occurrence } from "../lib/api";
 import { normalizeError } from "../lib/api";
 import { type RunningTimer, timerOf } from "../lib/running";
 import type { QueryRange } from "../lib/view";
@@ -19,6 +19,8 @@ export interface RangeData {
   occurrences: Accessor<Occurrence[]>;
   /** The timer that runs now, if any (it can run on a day outside the range); loaded with the occurrences. */
   running: Accessor<RunningTimer | null>;
+  /** The item the timer runs on (its title and planned span, for the toolbar's pill), loaded with {@link RangeData.running}; `null` when none runs. */
+  runningItem: Accessor<Item | null>;
   /** The range the occurrences were loaded for (not the one being loaded); `null` before the first load. */
   loadedRange: Accessor<QueryRange | null>;
   /** Counts the calls of {@link RangeData.reload}; unlike a range change, each one means something changed. */
@@ -27,8 +29,11 @@ export interface RangeData {
   error: Accessor<ApiError | null>;
   /** Whether a load is in flight. */
   loading: Accessor<boolean>;
-  /** Load the current range again. */
-  reload: () => void;
+  /**
+   * Load the current range again. The promise settles once the latest load has finished (this one, or a newer one that
+   * replaced it), whether it succeeded or not, and never rejects; callers that do not care ignore it.
+   */
+  reload: () => Promise<void>;
 }
 
 /**
@@ -45,10 +50,13 @@ export function createRangeData(api: Api, range: Accessor<QueryRange>): RangeDat
   const [occurrences, setOccurrences] = createSignal<Occurrence[]>([]);
   const [loadedRange, setLoadedRange] = createSignal<QueryRange | null>(null);
   const [running, setRunning] = createSignal<RunningTimer | null>(null);
+  const [runningItem, setRunningItem] = createSignal<Item | null>(null);
   const [error, setError] = createSignal<ApiError | null>(null);
   const [loading, setLoading] = createSignal(false);
   const [reloads, setReloads] = createSignal(0);
   let latest = 0;
+  /** The callers of `reload` that wait for the data to land; the latest load to finish releases them all. */
+  let waiting: (() => void)[] = [];
 
   createEffect(
     on([range, reloads], ([{ from, to }]) => {
@@ -56,12 +64,15 @@ export function createRangeData(api: Api, range: Accessor<QueryRange>): RangeDat
       setLoading(true);
       // A timer that cannot be read must not take the calendar down: keep the last known one (`undefined`).
       Promise.all([api.occurrences(from, to), api.runningItem().catch(() => undefined)])
-        .then(([list, runningItem]) => {
+        .then(([list, timed]) => {
           if (request !== latest) return;
           batch(() => {
             setOccurrences(list);
             setLoadedRange({ from, to });
-            if (runningItem !== undefined) setRunning(timerOf(runningItem));
+            if (timed !== undefined) {
+              setRunning(timerOf(timed));
+              setRunningItem(timed);
+            }
             setError(null);
           });
         })
@@ -70,7 +81,11 @@ export function createRangeData(api: Api, range: Accessor<QueryRange>): RangeDat
           setError(normalizeError(e));
         })
         .finally(() => {
-          if (request === latest) setLoading(false);
+          if (request !== latest) return;
+          setLoading(false);
+          const released = waiting;
+          waiting = [];
+          for (const release of released) release();
         });
     }),
   );
@@ -78,10 +93,15 @@ export function createRangeData(api: Api, range: Accessor<QueryRange>): RangeDat
   return {
     occurrences,
     running,
+    runningItem,
     loadedRange,
     reloads,
     error,
     loading,
-    reload: () => setReloads((n) => n + 1),
+    reload: () => {
+      const landed = new Promise<void>((resolve) => waiting.push(resolve));
+      setReloads((n) => n + 1);
+      return landed;
+    },
   };
 }

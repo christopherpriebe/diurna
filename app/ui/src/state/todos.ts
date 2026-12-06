@@ -80,7 +80,7 @@ import { DEFAULT_SPLIT_THRESHOLD_MIN } from "../lib/splitThreshold";
 import { appliedMessage } from "../lib/todoFill";
 import { type Moment, type TodoLists, keyGroups } from "../lib/todos";
 import { allTodoIds, ancestorIds, blockEndsBetween } from "../lib/todoTree";
-import type { Toasts } from "./toasts";
+import { type ChangeToasts, announceChange } from "./toasts";
 import { type TodoCollapse, createTodoCollapse } from "./todoCollapse";
 
 /**
@@ -203,7 +203,7 @@ export interface Todos {
 export function createTodos(
   api: Api,
   today: Accessor<DateString>,
-  toasts?: Pick<Toasts, "show">,
+  toasts?: ChangeToasts,
   now?: Accessor<Date>,
 ): Todos {
   // A store, reconciled on each load, so rows that did not change keep their elements (and the focus in them).
@@ -340,7 +340,8 @@ export function createTodos(
       // Plain copies: the proposals of the plan are store proxies.
       const applied = await api.applyFill(assignments.map((a) => ({ ...a })));
       const message = appliedMessage(applied, assignments.length);
-      if (message) toasts?.show(message);
+      // Linking is a recorded step; proposals the plan no longer had record none (`undo_step` is null).
+      if (message) announceChange(toasts, message, applied.undo_step);
     });
   };
 

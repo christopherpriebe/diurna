@@ -50,7 +50,15 @@ impl Store {
     /// (`VACUUM INTO`). The copy is a complete Diurna database: opening it
     /// with [`Store::open`] gives the same items, fields, todos and settings, and
     /// carries the live undo history along. The parent directory must exist;
-    /// a copy that fails half-way is removed.
+    /// a copy that fails half-way is removed. The file is created exclusively
+    /// before `VACUUM INTO` fills it, so a file or link that appears between
+    /// the check and the copy is refused, not written through.
+    ///
+    /// It only reads the database, so it also works on a store from
+    /// [`Store::open_read_only`] (the command line's `backup`, D119): SQLite
+    /// refuses `VACUUM INTO` while `query_only` is on, so that is switched
+    /// off for the copy and on again after it. The connection still cannot
+    /// write the file, since it was opened read-only.
     ///
     /// # Errors
     ///
@@ -86,11 +94,49 @@ impl Store {
                 "{shown} already exists"
             )));
         }
-        if let Err(e) = self.conn.execute("VACUUM INTO ?1", params![text]) {
+        // Created here, exclusively (`O_EXCL`: a name that appeared since the
+        // check above, even a link, is refused and never followed), and then
+        // filled by `VACUUM INTO`, which accepts an existing empty file.
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+        {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(StoreError::InvalidBackupPath(format!(
+                    "{shown} already exists"
+                )));
+            }
+            // A missing folder, no permission: reported as SQLite would have.
+            Err(e) => {
+                return Err(rusqlite::Error::SqliteFailure(
+                    rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
+                    Some(format!("cannot create {shown}: {e}")),
+                )
+                .into());
+            }
+        }
+        let query_only: bool = self
+            .conn
+            .pragma_query_value(None, "query_only", |r| r.get(0))?;
+        if query_only {
+            self.conn.pragma_update(None, "query_only", "OFF")?;
+        }
+        let copied = self.conn.execute("VACUUM INTO ?1", params![text]);
+        // Both steps run whatever the other did: a failed copy still leaves
+        // `query_only` as it was, and a failed restore does not leave a
+        // half-written copy behind. The copy's error is the one reported.
+        let restored = if query_only {
+            self.conn.pragma_update(None, "query_only", "ON")
+        } else {
+            Ok(())
+        };
+        if let Err(e) = copied {
             remove_partial_backup(path);
             return Err(e.into());
         }
-        Ok(())
+        Ok(restored?)
     }
 }
 
@@ -124,6 +170,108 @@ fn remove_partial_backup(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whether the store's connection has `query_only` on.
+    fn query_only(store: &Store) -> bool {
+        store
+            .conn
+            .pragma_query_value(None, "query_only", |r| r.get(0))
+            .unwrap()
+    }
+
+    /// A read-only store on a fresh database file in `dir`.
+    fn read_only_store(dir: &Path) -> Store {
+        let path = dir.join("live.sqlite");
+        drop(Store::open(&path).unwrap());
+        Store::open_read_only(&path).unwrap()
+    }
+
+    #[test]
+    fn a_backup_leaves_a_read_only_store_query_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = read_only_store(dir.path());
+        assert!(query_only(&store));
+
+        let target = dir.path().join("copy.sqlite");
+        store.backup_to(&target).unwrap();
+
+        assert!(target.is_file());
+        assert!(query_only(&store), "query_only was not restored");
+    }
+
+    #[test]
+    fn a_failed_backup_leaves_a_read_only_store_query_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = read_only_store(dir.path());
+
+        // The folder is missing, so `VACUUM INTO` itself fails.
+        let missing = dir.path().join("none").join("copy.sqlite");
+        assert!(matches!(
+            store.backup_to(&missing),
+            Err(StoreError::Sqlite(_))
+        ));
+        assert!(query_only(&store), "query_only was not restored");
+
+        // A taken name is refused before anything is switched.
+        let taken = dir.path().join("taken.sqlite");
+        std::fs::write(&taken, b"mine").unwrap();
+        assert!(matches!(
+            store.backup_to(&taken),
+            Err(StoreError::InvalidBackupPath(_))
+        ));
+        assert!(query_only(&store));
+    }
+
+    #[test]
+    fn a_backup_of_a_writable_store_does_not_turn_query_only_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open_in_memory().unwrap();
+        store.backup_to(dir.path().join("copy.sqlite")).unwrap();
+        assert!(!query_only(&store));
+    }
+
+    #[test]
+    fn a_backup_to_an_existing_empty_file_is_refused_and_leaves_it_as_it_was() {
+        // SQLite's `VACUUM INTO` would accept an empty file: the store must not.
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("empty.sqlite");
+        std::fs::write(&target, b"").unwrap();
+
+        let result = Store::open_in_memory().unwrap().backup_to(&target);
+
+        assert!(matches!(result, Err(StoreError::InvalidBackupPath(_))));
+        assert_eq!(std::fs::read(&target).unwrap(), b"");
+    }
+
+    #[test]
+    fn a_failing_vacuum_leaves_no_file_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open_in_memory().unwrap();
+        // `VACUUM` cannot run inside a transaction.
+        store.conn.execute_batch("BEGIN").unwrap();
+        let target = dir.path().join("copy.sqlite");
+
+        let result = store.backup_to(&target);
+
+        assert!(matches!(result, Err(StoreError::Sqlite(_))), "{result:?}");
+        assert!(!target.exists(), "a half-made backup was left behind");
+        store.conn.execute_batch("ROLLBACK").unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_backup_to_a_dangling_symlink_is_refused_and_does_not_follow_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside.sqlite");
+        let link = dir.path().join("link.sqlite");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+
+        let result = Store::open_in_memory().unwrap().backup_to(&link);
+
+        assert!(matches!(result, Err(StoreError::InvalidBackupPath(_))));
+        assert!(!outside.exists());
+        assert_eq!(std::fs::read_link(&link).unwrap(), outside);
+    }
 
     fn cleaned(content: &[u8]) -> bool {
         let dir = tempfile::tempdir().unwrap();

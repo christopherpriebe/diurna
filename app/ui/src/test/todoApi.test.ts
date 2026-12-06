@@ -28,7 +28,7 @@ describe("the fill in the api doubles", () => {
 
   it("links what applyFill is given and records the calls", async () => {
     const double = createTodoApi({ todos: [makeTodo("a", { estimate_min: 30 })] });
-    await expect(double.api.applyFill([assignment])).resolves.toEqual({ linked: [assignment], skipped: [] });
+    await expect(double.api.applyFill([assignment])).resolves.toEqual({ linked: [assignment], skipped: [], undo_step: null });
     expect(double.todos()[0]?.link).toEqual({ item_id: "b1", date: "2026-10-15" });
     await double.api.skipFill("a", "b1", "2026-10-15");
     expect(double.calls("applyFill")).toEqual([[[assignment]]]);

@@ -285,3 +285,25 @@ describe("last night's spill on the whole-day window (D53)", () => {
     expect(tue.items[0]?.conflicts.minutes).toBe(30);
   });
 });
+
+describe("a day that ends before bedtime (D94)", () => {
+  const SHORT_DAY = { start: 420, end: 1320, hourPx: 36 };
+
+  it("offers a night that starts after the window end as later in its own column", () => {
+    const week = layoutWeekIn([MON], [night("n", MON, [1380, 1860])], { window: SHORT_DAY, isBackground });
+    expect(week[0]?.bands).toEqual([]);
+    expect(week[0]?.later.map((h) => h.key)).toEqual(["n@" + MON]);
+  });
+
+  it("leaves it unlisted, here and in the next column, where a shown column draws it", () => {
+    const week = layoutWeekIn([MON, TUE], [night("n", MON, [1200, 1860])], { window: SHORT_DAY, isBackground });
+    expect(week[0]?.bands).toHaveLength(1);
+    expect(week[0]?.later).toEqual([]);
+    expect(week[1]?.earlier).toEqual([]); // drawn on Monday: listed nowhere
+  });
+
+  it("does not offer a night of another date as later, nor one that starts inside the window", () => {
+    expect(layoutColumnIn(TUE, [night("n", MON, [1380, 1860])], { window: SHORT_DAY, isBackground }).later).toEqual([]);
+    expect(layoutColumnIn(MON, [night("m", MON, [1260, 1860])], { window: SHORT_DAY, isBackground }).later).toEqual([]);
+  });
+});

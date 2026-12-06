@@ -9,8 +9,9 @@ except what a checkpoint needs: reads, ``git status/diff/log/show/add/commit``
 (plus ``stash`` and ``restore`` to shelve broken work), edits to the run
 ledger under ``.claude/runs/``, task-list and scheduling tools, and loading
 tool schemas. A reading is trusted until its window resets, since usage within
-a window only rises. Sessions without usage data, such as API-key sessions,
-pass through. The script always exits 0; decisions travel as JSON.
+a window only rises. A subagent that reaches the stop threshold is told to
+stop and report, leaving the checkpoint to the session that delegated to it.
+Sessions without usage data, such as API-key sessions, pass through. The script always exits 0; decisions travel as JSON.
 
 Thresholds come from ``CLAUDE_USAGE_WARN_PERCENT`` and
 ``CLAUDE_USAGE_STOP_PERCENT`` when set.
@@ -306,6 +307,19 @@ def main() -> int:
                 }
             )
             return 0
+        if payload.get("agent_id"):
+            _emit(
+                {
+                    "permissionDecision": "deny",
+                    "permissionDecisionReason": (
+                        f"Usage guard: {describe(worst)}. You are a subagent: stop now. Do not "
+                        "commit, pause the run, or schedule anything; the session that "
+                        "delegated to you does that. End with a report of what is finished, "
+                        "what is half done and in which files, and what is not started."
+                    ),
+                }
+            )
+            return 0
         _emit(
             {
                 "permissionDecision": "deny",
@@ -314,6 +328,8 @@ def main() -> int:
                     "commit what passes (or `git stash` what doesn't), set the run ledger under "
                     ".claude/runs/ to paused with the reset time, schedule a one-shot resume with "
                     "CronCreate a few minutes after the reset, tell the user, and end the turn. "
+                    "(If the run has an `until` deadline before the reset, finish the run "
+                    "instead of pausing it.) "
                     "Allowed until then: Read, Grep, Glob, ToolSearch, "
                     "git status/diff/log/show/add/commit/stash/restore, edits under .claude/runs/, "
                     "CronCreate, and the task list."

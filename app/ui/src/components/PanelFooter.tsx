@@ -10,15 +10,18 @@ export interface PanelFooterProps {
   selectionKey: string;
   /** Skip this day. */
   onSkip: () => void;
-  /** Delete the item, or the whole series. */
+  /** Delete the item, or the whole series; the deletion is announced with an Undo (D92, D98). */
   onDelete: () => void;
+  /** Changes with each press of the delete key on a series: the confirmation opens, as if Delete series was clicked. */
+  askToken?: number;
 }
 
 /**
  * The panel's footer, a fixed strip below the scrolling body: Skip this day
  * (series only), Delete and a "Tab: next field" hint. Deleting a series takes
  * a second, inline confirmation, since it removes every day and its detached
- * copies; a one-off is deleted at once. Escape or "Keep it" backs out of the
+ * copies; a one-off is deleted at once. The delete key opens the same question
+ * for a series (`askToken`). Escape or "Keep it" backs out of the
  * confirmation and returns focus to Delete.
  */
 export function PanelFooter(props: PanelFooterProps) {
@@ -29,6 +32,17 @@ export function PanelFooter(props: PanelFooterProps) {
     on(
       () => props.selectionKey,
       () => setConfirming(false),
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      () => props.askToken,
+      () => {
+        if (!props.recurring) return;
+        setConfirming(true);
+        queueMicrotask(() => keepButton?.focus());
+      },
       { defer: true },
     ),
   );
@@ -50,8 +64,8 @@ export function PanelFooter(props: PanelFooterProps) {
         when={confirming()}
         fallback={
           <>
-            <Button size="sm" variant="ghost" ref={deleteButton} onClick={askOrDelete}>
-              {props.recurring ? "Delete series" : "Delete"}
+            <Button size="sm" variant="ghost" ref={deleteButton} aria-keyshortcuts="Delete Backspace" onClick={askOrDelete}>
+              {props.recurring ? "Delete series" : "Delete"} <Kbd aria-hidden="true">Del</Kbd>
             </Button>
             <Show when={props.recurring}>
               <Button size="sm" onClick={props.onSkip}>
@@ -77,7 +91,7 @@ export function PanelFooter(props: PanelFooterProps) {
           }}
         >
           <span>Delete the whole series, every day of it?</span>
-          <Button size="sm" variant="danger" onClick={props.onDelete}>
+          <Button size="sm" variant="danger" onClick={() => props.onDelete()}>
             Yes, delete series
           </Button>
           <Button size="sm" ref={keepButton} onClick={cancelConfirm}>

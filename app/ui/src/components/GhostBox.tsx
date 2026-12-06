@@ -56,6 +56,7 @@ export function GhostBox(props: GhostBoxProps) {
         type="button"
         class={classNames(
           "wk-ghost",
+          item().conflicts.boxes.length > 0 && "wk-ghost--conflict",
           item().text.short && "wk-ghost--short",
           item().text.compact && "wk-ghost--compact",
           props.info.stale && "wk-ghost--stale",

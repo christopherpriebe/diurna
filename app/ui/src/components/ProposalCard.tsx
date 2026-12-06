@@ -133,7 +133,10 @@ function createCardPlacement(proposal: Accessor<Proposal>, editing: Accessor<boo
       top: FALLBACK_TOP_PX,
       bottom: FALLBACK_TOP_PX,
     };
-    setPos(cardPosition(rect, { width: CARD_WIDTH_PX, height: card.offsetHeight }, viewport));
+    // The card stays in the calendar area (under the toolbar, above the command line), so it never covers the line's hints or its input.
+    const area = document.querySelector<HTMLElement>("main.main")?.getBoundingClientRect();
+    const vertical = area && area.height > 0 ? { top: area.top, bottom: area.bottom } : undefined;
+    setPos(cardPosition(rect, { width: CARD_WIDTH_PX, height: card.offsetHeight }, viewport, vertical));
   };
   onMount(() => {
     place();

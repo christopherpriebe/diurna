@@ -3,7 +3,7 @@
 mod common;
 
 use common::{assert_search_row_map, d, new_item, search_index_map, series};
-use diurna_core::Rule;
+use diurna_core::{Rule, Span};
 use diurna_store::{
     CoveringLink, EditScope, ItemEdit, ItemHit, ItemHitKind, NewTask, SearchHit, Store, TaskFields,
     TextRange, TodoHit, TodoLink,
@@ -149,6 +149,67 @@ fn search_series_title_hits_next_occurrence() {
         }
     );
     assert_eq!(hits.len(), 1);
+}
+
+#[test]
+fn search_one_off_hit_says_whether_it_has_an_actual() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = event(&mut s, "Standup");
+    assert!(!items(&find(&s, "standup"))[0].has_actual);
+
+    s.set_actual(&id, d("2026-10-20"), Span::new(605, 640))
+        .unwrap();
+    assert!(items(&find(&s, "standup"))[0].has_actual);
+
+    s.clear_actual(&id, d("2026-10-20")).unwrap();
+    assert!(!items(&find(&s, "standup"))[0].has_actual);
+}
+
+#[test]
+fn search_series_hit_has_an_actual_only_if_its_own_occurrence_has() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = s
+        .create_item(&series("Gym", "2026-10-05", Rule::Weekly, None))
+        .unwrap();
+    // The hit points at the next occurrence, Mon 2026-10-12. An actual on
+    // another occurrence does not count.
+    s.set_actual(&id, d("2026-10-19"), Span::new(540, 600))
+        .unwrap();
+    s.set_actual(&id, d("2026-10-05"), Span::new(540, 600))
+        .unwrap();
+    assert!(!items(&find(&s, "gym"))[0].has_actual);
+
+    s.set_actual(&id, d("2026-10-12"), Span::new(540, 600))
+        .unwrap();
+    let hits = find(&s, "gym");
+    let item = items(&hits)[0];
+    assert_eq!(item.date, d("2026-10-12"));
+    assert!(item.has_actual);
+}
+
+#[test]
+fn search_day_note_hit_has_the_actual_of_its_own_day() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = s
+        .create_item(&series("Gym", "2026-10-05", Rule::Weekly, None))
+        .unwrap();
+    s.set_note(&id, Some(d("2026-10-12")), "leg day").unwrap();
+    s.set_note(&id, Some(d("2026-10-19")), "leg press").unwrap();
+    s.set_actual(&id, d("2026-10-19"), Span::new(540, 600))
+        .unwrap();
+
+    let hits = find(&s, "leg");
+    let flags: Vec<(String, bool)> = items(&hits)
+        .iter()
+        .map(|i| (i.date.to_string(), i.has_actual))
+        .collect();
+    assert_eq!(
+        flags,
+        [
+            ("2026-10-12".to_string(), false),
+            ("2026-10-19".to_string(), true)
+        ]
+    );
 }
 
 #[test]
@@ -1008,4 +1069,235 @@ fn search_row_map_lookup_uses_its_index() {
             "plan for {sql:?} scans: {steps:?}"
         );
     }
+}
+
+/// A store with every kind of hit for the query "x": one-offs before and
+/// after today, a series with a title hit and day-note hits, a series that
+/// matches only by a day note, and todos (one nested, one linked).
+fn store_with_every_kind_of_hit() -> Store {
+    let mut s = Store::open_in_memory().unwrap();
+    for (i, date) in [
+        "2026-09-01",
+        "2026-12-01",
+        "2026-10-10",
+        TODAY,
+        "2026-10-12",
+        "2026-10-12",
+    ]
+    .iter()
+    .enumerate()
+    {
+        s.create_item(&new_item(
+            &format!("x item {i}"),
+            date,
+            600 + 10 * i as i32,
+            30,
+        ))
+        .unwrap();
+    }
+    let gym = s
+        .create_item(&series("Xgym", "2026-10-05", Rule::Weekly, None))
+        .unwrap();
+    s.set_note(&gym, Some(d("2026-10-19")), "x again").unwrap();
+    s.set_note(&gym, Some(d("2026-10-26")), "x more").unwrap();
+    let quiet = s
+        .create_item(&series("Quiet", "2026-10-05", Rule::Daily, None))
+        .unwrap();
+    s.set_note(&quiet, Some(d("2026-10-14")), "an x here")
+        .unwrap();
+    let block = deep_work(&mut s);
+    let parent = s.add_todo("x parent").unwrap();
+    s.add_todo("unrelated").unwrap();
+    s.add_todo_to_block("x linked", &block, d("2026-10-13"))
+        .unwrap();
+    s.add_task(&NewTask {
+        fields: TaskFields::new("x child"),
+        parent_id: Some(parent),
+        link: None,
+    })
+    .unwrap();
+    s
+}
+
+#[test]
+fn search_page_is_search_cut_after_limit_with_the_total() {
+    let s = store_with_every_kind_of_hit();
+    for query in ["x", "x ", "x i"] {
+        let all = find(&s, query);
+        assert!(all.len() >= 6, "{query:?} should give a rich result");
+        for limit in 0..=all.len() + 2 {
+            let page = s.search_page(query, d(TODAY), limit).unwrap();
+            assert_eq!(
+                page.total,
+                all.len(),
+                "total, query {query:?}, limit {limit}"
+            );
+            let shown = limit.min(all.len());
+            assert_eq!(
+                page.hits,
+                all[..shown],
+                "hits, query {query:?}, limit {limit}"
+            );
+        }
+    }
+}
+
+#[test]
+fn search_page_cuts_inside_the_item_hits_and_counts_the_todos_after_them() {
+    let s = store_with_every_kind_of_hit();
+    let all = find(&s, "x");
+    let item_count = items(&all).len();
+    let todo_count = todos(&all).len();
+    assert!(item_count > 2 && todo_count > 2);
+
+    let page = s.search_page("x", d(TODAY), 2).unwrap();
+    assert_eq!(page.hits.len(), 2);
+    assert!(page.hits.iter().all(|h| matches!(h, SearchHit::Item(_))));
+    assert_eq!(page.total, item_count + todo_count);
+}
+
+#[test]
+fn search_page_cuts_inside_the_todo_hits_in_creation_order() {
+    let s = store_with_every_kind_of_hit();
+    let all = find(&s, "x");
+    let item_count = items(&all).len();
+
+    let page = s.search_page("x", d(TODAY), item_count + 2).unwrap();
+    let shown = todos(&page.hits);
+    assert_eq!(items(&page.hits).len(), item_count);
+    let expected: Vec<&str> = todos(&all)[..2]
+        .iter()
+        .map(|t| t.todo.text.as_str())
+        .collect();
+    assert_eq!(
+        shown
+            .iter()
+            .map(|t| t.todo.text.as_str())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(page.total, all.len());
+    // The shown todo hits are complete, as in `search`.
+    assert_eq!(page.hits, all[..item_count + 2]);
+}
+
+#[test]
+fn search_page_with_a_limit_over_the_hits_has_all_of_them_and_nothing_left_out() {
+    let s = store_with_every_kind_of_hit();
+    let all = find(&s, "x");
+    let page = s.search_page("x", d(TODAY), 200).unwrap();
+    assert_eq!(page.hits, all);
+    assert_eq!(page.total, page.hits.len());
+}
+
+#[test]
+fn search_page_of_a_blank_query_or_no_match_is_empty() {
+    let s = store_with_every_kind_of_hit();
+    for query in ["", "   ", "zzzzq"] {
+        let page = s.search_page(query, d(TODAY), 200).unwrap();
+        assert!(page.hits.is_empty());
+        assert_eq!(page.total, 0);
+    }
+}
+
+#[test]
+fn search_page_caps_a_one_character_query_over_many_hits() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..230 {
+        let date = d("2026-11-01").add_days(i % 40).unwrap();
+        s.create_item(&new_item(&format!("q {i}"), &date.to_string(), 540, 30))
+            .unwrap();
+    }
+    for i in 0..30 {
+        s.add_todo(&format!("q todo {i}")).unwrap();
+    }
+    let all = find(&s, "q");
+    assert_eq!(all.len(), 260);
+
+    let page = s.search_page("q", d(TODAY), 200).unwrap();
+    assert_eq!(page.hits.len(), 200);
+    assert_eq!(page.total, 260);
+    assert_eq!(page.hits, all[..200]);
+    assert!(items(&page.hits).len() == 200 && todos(&page.hits).is_empty());
+}
+
+// --- Todo search binds a bounded number of variables and reads one snapshot ---
+
+/// A store with `n` todos, "Task e 0" ... , all matching "e", in creation order.
+fn store_with_todos(n: usize) -> Store {
+    let mut store = Store::open_in_memory().unwrap();
+    for i in 0..n {
+        store.add_todo(&format!("Task e {i}")).unwrap();
+    }
+    store
+}
+
+#[test]
+fn a_search_with_more_todo_hits_than_sqlite_has_variables_still_works() {
+    use rusqlite::limits::Limit;
+    let store = store_with_todos(250);
+    // SQLite's default is 32,766 variables; 120 stands for it with fewer rows.
+    store
+        .conn()
+        .set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 120)
+        .unwrap();
+
+    let all = store.search("e", d(TODAY)).unwrap();
+    let texts: Vec<String> = todos(&all).iter().map(|t| t.todo.text.clone()).collect();
+    let expected: Vec<String> = (0..250).map(|i| format!("Task e {i}")).collect();
+    assert_eq!(texts, expected, "every hit, in creation order");
+
+    let page = store.search_page("e", d(TODAY), 25).unwrap();
+    assert_eq!((page.hits.len(), page.total), (25, 250));
+    let texts: Vec<String> = todos(&page.hits)
+        .iter()
+        .map(|t| t.todo.text.clone())
+        .collect();
+    assert_eq!(texts, expected[..25]);
+}
+
+#[test]
+fn the_todo_search_reads_one_snapshot_when_another_connection_writes_between_its_reads() {
+    use rusqlite::trace::{TraceEvent, TraceEventCodes};
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::OnceLock;
+
+    static OTHER_DB: OnceLock<PathBuf> = OnceLock::new();
+    static FIRED: AtomicBool = AtomicBool::new(false);
+
+    // When the search starts re-reading its kept todos, another connection
+    // deletes the first of them and commits.
+    fn on_statement(event: TraceEvent<'_>) {
+        let TraceEvent::Stmt(_, sql) = event else {
+            return;
+        };
+        if !sql.contains("t.id IN (") || FIRED.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let path = OTHER_DB.get().unwrap();
+        let mut other = Store::open(path).unwrap();
+        let first = other.list_todos().unwrap().remove(0);
+        other.delete_todo(&first.id).unwrap();
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("diurna.sqlite");
+    OTHER_DB.set(path.clone()).unwrap();
+    {
+        let mut store = Store::open(&path).unwrap();
+        for i in 0..30 {
+            store.add_todo(&format!("Task e {i}")).unwrap();
+        }
+    }
+    let reader = Store::open_read_only(&path).unwrap();
+    reader
+        .conn()
+        .trace_v2(TraceEventCodes::SQLITE_TRACE_STMT, Some(on_statement));
+
+    let page = reader.search_page("e", d(TODAY), 100).unwrap();
+
+    assert!(FIRED.load(Ordering::SeqCst), "the write happened");
+    assert_eq!(page.total, 30);
+    assert_eq!(page.hits.len(), page.total, "the count and the hits agree");
 }

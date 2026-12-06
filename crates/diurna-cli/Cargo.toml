@@ -1,0 +1,26 @@
+[package]
+name = "diurna-cli"
+description = "The `diurna` command-line tool: read the calendar and add to it from a terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "diurna_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "diurna"
+path = "src/main.rs"
+
+[dependencies]
+diurna-api = { path = "../diurna-api" }
+diurna-core = { path = "../diurna-core" }
+diurna-store = { path = "../diurna-store" }
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+tempfile.workspace = true

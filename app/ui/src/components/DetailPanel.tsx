@@ -67,6 +67,8 @@ export interface DetailPanelProps {
   sleepCut?: (date: DateString, occupied: Span) => number | null;
   /** Where the panel says what it did that an undo would not make obvious (a preset applied). */
   toasts?: Pick<Toasts, "show">;
+  /** Counts the delete keys pressed on a series: each one opens the footer's "Delete the whole series?" question (D92). */
+  deleteAsk?: Accessor<number>;
   /** Make the panel inert (a modal drawer is open over it). */
   inert?: boolean;
 }
@@ -351,6 +353,7 @@ export function DetailPanel(props: DetailPanelProps) {
             recurring={item().recur !== null}
             selectionKey={occurrenceKey(item().id, selectedDate(d(), item()))}
             onSkip={() => void d().skip()}
+            askToken={props.deleteAsk?.()}
             onDelete={() => void d().remove()}
           />
         )}

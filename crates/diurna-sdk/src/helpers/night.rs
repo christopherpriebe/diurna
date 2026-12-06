@@ -5,11 +5,8 @@ use diurna_core::{Date, Minutes, MINUTES_PER_DAY};
 
 use crate::Context;
 
-/// A night starting before this many minutes after midnight (12:00) is
-/// filed under the previous date, with the start plus a day; on its own
-/// date, a start before it is no night's start but a nap or a stray early
-/// block.
-pub const NIGHT_CUTOFF: Minutes = 12 * 60;
+// Defined in the core, where the app's filing rule reads it too.
+pub use diurna_core::placement::NIGHT_CUTOFF;
 
 /// A night's start on the clock of the evening it begins: a start before
 /// [`NIGHT_CUTOFF`] is after midnight (00:30 is 1470, not 30).

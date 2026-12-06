@@ -3,7 +3,7 @@
  * {@link ApiError} every command rejects with and {@link normalizeError}.
  */
 
-const ERROR_CODES = ["not_found", "not_an_occurrence", "invalid", "undo_failed", "internal"] as const;
+const ERROR_CODES = ["not_found", "not_an_occurrence", "invalid", "undo_failed", "undo_superseded", "internal"] as const;
 
 /** Machine-readable error category sent by the backend. */
 export type ErrorCode = (typeof ERROR_CODES)[number];

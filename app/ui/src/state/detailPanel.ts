@@ -37,8 +37,7 @@ import { type Accessor, batch, createSignal } from "solid-js";
 import { type Api, type Item, type PluginData, type Scope, type Span, normalizeError } from "../lib/api";
 import type { DateString } from "../lib/dates";
 import { occurrenceKey } from "../lib/detailLabel";
-import { focusCalendar, focusOccurrence } from "../lib/focus";
-import type { RangeData } from "./rangeData";
+import { focusCalendar, focusIsLost, focusOccurrence, focusReplacement, occurrenceHasFocus } from "../lib/focus";
 import type { ViewState } from "./view";
 
 /** One occurrence of an item: what the detail panel shows. */
@@ -113,9 +112,10 @@ export interface PanelState {
   /**
    * Reload the range and show `target` after an action that started from
    * `from`: select its day, close if it has no item, else show the item and
-   * read its logged data. With `resetScope` the scope goes back to `this`.
+   * read its logged data. With `resetScope` the scope goes back to `this`. `hadFocus` says whether the box of `from` had focus
+   * before the action (see `Next.hadFocus`); without it the box is looked at now.
    */
-  settle: (from: Selection, target: Target, resetScope: boolean) => Promise<void>;
+  settle: (from: Selection, target: Target, resetScope: boolean, hadFocus?: boolean) => Promise<void>;
   /** Reload the range and close the panel after the item went away (skipped, deleted, or ended before the day). */
   settleGone: () => void;
   /**
@@ -133,7 +133,7 @@ export interface PanelState {
 export function createPanelState(
   api: Api,
   view: Pick<ViewState, "select">,
-  data: Pick<RangeData, "reload">,
+  data: { reload: () => Promise<unknown> | void },
 ): PanelState {
   const [selection, setSelection] = createSignal<Selection | null>(null);
   const [item, setItem] = createSignal<Item | null>(null);
@@ -219,10 +219,20 @@ export function createPanelState(
     else focusCalendar();
   }
 
-  /** Close after the item went away: nothing to give focus back to but the calendar. */
+  /**
+   * Close after the item went away. Focus goes to the calendar only if it was where the closing takes it from: inside the
+   * panel, on the gone item's box or on nothing (the page itself). A user who is typing in the command line, a Settings field
+   * or the search palette is left where they are, since the change came from elsewhere and not from them (D109).
+   */
   const closeGone = () => {
+    const sel = selection();
+    const at = document.activeElement;
+    const takenFrom =
+      focusIsLost() ||
+      (at instanceof Element && at.closest('aside[aria-label="Item details"]') !== null) ||
+      (sel !== null && occurrenceHasFocus(sel.itemId, sel.date));
     closePanel(false);
-    focusCalendar();
+    if (takenFrom) focusCalendar();
   };
 
   const settleGone = () =>
@@ -231,10 +241,13 @@ export function createPanelState(
       closeGone();
     });
 
-  const settle = async (from: Selection, target: Target, resetScope: boolean): Promise<void> => {
+  const settle = async (from: Selection, target: Target, resetScope: boolean, hadFocus?: boolean): Promise<void> => {
     const shownItem = target.item;
+    // A series occurrence that an edit detached becomes a copy with a new id, and the box that had focus goes: remember that it had it.
+    const boxHadFocus = hadFocus ?? occurrenceHasFocus(from.itemId, from.date);
+    const landed: { promise?: Promise<unknown> | void } = {};
     const request = batch(() => {
-      data.reload();
+      landed.promise = data.reload();
       const read = ++loads; // loads still in flight would bring back an older item
       if (target.date !== from.date) view.select(target.date);
       if (!shownItem) {
@@ -250,6 +263,12 @@ export function createPanelState(
     });
     if (request !== null && shownItem) {
       await loadLogged(request, { itemId: shownItem.id, date: target.date }, shownItem);
+      // The box that is shown now (a copy's, a new day's, or the same one drawn again by the reload) exists once the reloaded range is on
+      // screen; focus goes to it if it is lost, so it follows the occurrence unless it was moved on meanwhile (D109, D117).
+      if (boxHadFocus) {
+        await landed.promise;
+        focusReplacement(shownItem.id, target.date);
+      }
     }
   };
 

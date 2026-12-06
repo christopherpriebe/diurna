@@ -27,7 +27,7 @@ describe("createApi", () => {
 
 /**
  * The IPC contract fixture, shared with the Rust test
- * `app/src-tauri/tests/ipc_contract/`: one entry per command with the name
+ * `app/src-tauri/tests/app/ipc_contract/`: one entry per command with the name
  * and the exact argument object the UI sends. (`result` and the fixture's
  * `types` are checked against the TypeScript types in `contract.test.ts`.)
  */
@@ -58,15 +58,16 @@ const CALLS: Record<keyof Api, (a: Api) => Promise<unknown>> = {
   createItem: (a) => a.createItem(newItem),
   updateItem: (a) => a.updateItem("i", edit),
   deleteItem: (a) => a.deleteItem("i"),
-  editOccurrence: (a) => a.editOccurrence("i", "2026-10-12", "future", edit),
+  editOccurrence: (a) => a.editOccurrence("i", "2026-10-12", "this", edit, "2026-10-13"),
   setItemType: (a) => a.setItemType("i", "2026-10-12", "this", "core/block"),
-  moveOccurrence: (a) => a.moveOccurrence("i", "2026-10-12", "2026-10-13"),
   skip: (a) => a.skip("s", "2026-10-12"),
   restore: (a) => a.restore("d"),
   setUntil: (a) => a.setUntil("s", null),
   setSeriesStart: (a) => a.setSeriesStart("s", "2026-10-12"),
   setRecur: (a) => a.setRecur("s", "2026-10-12", "daily"),
   duplicate: (a) => a.duplicate("i", "2026-10-12", "2026-10-14"),
+  copyDays: (a) => a.copyDays("2026-10-14", "2026-10-15", 1),
+  copyRange: (a) => a.copyRange("2026-10-12", "2026-10-14", "2026-10-19"),
   setActual: (a) => a.setActual("i", "2026-10-12", 545, 660),
   getActual: (a) => a.getActual("i", "2026-10-12"),
   clearActual: (a) => a.clearActual("i", "2026-10-12"),
@@ -100,6 +101,7 @@ const CALLS: Record<keyof Api, (a: Api) => Promise<unknown>> = {
   blockLoads: (a) => a.blockLoads("2026-10-11", "2026-10-17"),
   search: (a) => a.search("deep"),
   undo: (a) => a.undo(),
+  undoStep: (a) => a.undoStep(1),
   nextUndoLabel: (a) => a.nextUndoLabel(),
   parseReadings: (a) => a.parseReadings("/todo Draft report due fri !high 45m", "2026-10-12"),
   quickAdd: (a) => a.quickAdd(reading),
@@ -132,6 +134,11 @@ const CALLS: Record<keyof Api, (a: Api) => Promise<unknown>> = {
   runCommand: (a) => a.runCommand("lists", "add", { item_id: null, date: "2026-10-12" }, "t"),
   getTheme: (a) => a.getTheme(),
   setTheme: (a) => a.setTheme("dark"),
+  getBackupsKept: (a) => a.getBackupsKept(),
+  setBackupsKept: (a) => a.setBackupsKept(3),
+  getDailyBackupOn: (a) => a.getDailyBackupOn(),
+  setDailyBackupOn: (a) => a.setDailyBackupOn(false),
+  readLogTail: (a) => a.readLogTail(200),
   dataInfo: (a) => a.dataInfo(),
   backupDb: (a) => a.backupDb("/backups/diurna-backup.sqlite"),
 };
@@ -181,9 +188,9 @@ describe("task commands", () => {
   });
 
   it("sends a task line with a parent and a link as named arguments", async () => {
-    const invoke = vi.fn().mockResolvedValue({ id: "new", warnings: [] });
+    const invoke = vi.fn().mockResolvedValue({ id: "new", warnings: [], undo_step: null });
     const api = createApi(invoke);
-    await expect(api.addTaskLine("Draft due fri", null, null)).resolves.toEqual({ id: "new", warnings: [] });
+    await expect(api.addTaskLine("Draft due fri", null, null)).resolves.toEqual({ id: "new", warnings: [], undo_step: null });
     expect(invoke).toHaveBeenLastCalledWith("add_task_line", { text: "Draft due fri", parent_id: null, link: null });
     await api.addTaskLine("Sub", "t", { item_id: "i", date: "2026-10-12" });
     expect(invoke).toHaveBeenLastCalledWith("add_task_line", { text: "Sub", parent_id: "t", link: { item_id: "i", date: "2026-10-12" } });
@@ -197,9 +204,9 @@ describe("task commands", () => {
 
 describe("fill commands", () => {
   it("sends the plan's assignments as they are, in one call", async () => {
-    const invoke = vi.fn().mockResolvedValue({ linked: [], skipped: [] });
+    const invoke = vi.fn().mockResolvedValue({ linked: [], skipped: [], undo_step: null });
     const assignments = [...fillAssignments];
-    await expect(createApi(invoke).applyFill(assignments)).resolves.toEqual({ linked: [], skipped: [] });
+    await expect(createApi(invoke).applyFill(assignments)).resolves.toEqual({ linked: [], skipped: [], undo_step: null });
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith("apply_fill", { assignments });
   });
@@ -214,7 +221,7 @@ describe("fill commands", () => {
   });
 
   it("sends only the assignment's own keys, which the backend insists on", async () => {
-    const invoke = vi.fn().mockResolvedValue({ linked: [], skipped: [] });
+    const invoke = vi.fn().mockResolvedValue({ linked: [], skipped: [], undo_step: null });
     const [first] = fillAssignments;
     const richer = { ...first, title: "Write report", extra: 1 };
     await createApi(invoke).applyFill([richer]);
@@ -242,7 +249,7 @@ describe("command mapping", () => {
     expect(new Set(ROWS.map((r) => r[1])).size).toBe(ROWS.length);
   });
 
-  it("covers the 81 commands in the contract fixture and registered in lib.rs", () => {
-    expect(ROWS).toHaveLength(81);
+  it("covers the 88 commands in the contract fixture and registered in lib.rs", () => {
+    expect(ROWS).toHaveLength(88);
   });
 });

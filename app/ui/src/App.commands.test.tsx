@@ -18,7 +18,7 @@ import {
   summaryReads,
   typeInPalette,
 } from "./test/commandApp";
-import { itemHit } from "./test/searchHits";
+import { itemHit, page } from "./test/searchHits";
 import { box, palette, pressSearch } from "./test/searchApp";
 
 beforeEach(() => {
@@ -107,7 +107,7 @@ describe("listing the commands", () => {
 
   it("lets a typed Enter open the first hit when no command is about it (a keyword is found from its start, not from its inside)", async () => {
     const { runCommand, search } = setupCommands();
-    search.mockResolvedValue([itemHit("run1", { title: "Easy run", title_match: { start: 0, end: 4 } })]);
+    search.mockResolvedValue(page([itemHit("run1", { title: "Easy run", title_match: { start: 0, end: 4 } })]));
     // "uneasy" is a keyword of Add tag: "easy" is inside it, not at its start.
     await typeInPalette("easy");
     await userEvent.keyboard("{Enter}"); // before the hits came: it means the first hit
@@ -119,7 +119,7 @@ describe("listing the commands", () => {
 
   it("opens the first hit on Enter once the hits are there, with no command listed for the text", async () => {
     const { runCommand, search } = setupCommands();
-    search.mockResolvedValue([itemHit("run1", { title: "Easy run", title_match: { start: 0, end: 4 } })]);
+    search.mockResolvedValue(page([itemHit("run1", { title: "Easy run", title_match: { start: 0, end: 4 } })]));
     await typeInPalette("easy");
     await screen.findByRole("option", { name: /Easy run/ });
     expect(optionNames().filter((n) => n?.includes(":"))).toEqual([]);
@@ -130,7 +130,7 @@ describe("listing the commands", () => {
 
   it("lets a typed Enter on one letter open the first hit, though a label has it", async () => {
     const { runCommand, search } = setupCommands();
-    search.mockResolvedValue([itemHit("run1", { title: "Easy run", title_match: { start: 0, end: 1 } })]);
+    search.mockResolvedValue(page([itemHit("run1", { title: "Easy run", title_match: { start: 0, end: 1 } })]));
     await typeInPalette("a"); // "Add tag" has an "a"
     expect(optionNames().filter((n) => n?.includes(":"))).toEqual([]);
     await userEvent.keyboard("{Enter}");
@@ -142,10 +142,14 @@ describe("listing the commands", () => {
   it("does not list a plugin's commands for its name: \"run\" finds the labels with \"runs\" and not Add tag", async () => {
     setupCommands();
     await typeInPalette("run");
-    expect(optionNames()).toEqual(["Geometry Dash: Migrate level runs", "Running: Plan next week's runs"]);
+    expect(optionNames()).toEqual([
+      "Geometry Dash: Migrate level runs",
+      "Running: Plan next week's runs",
+      "Running settings",
+    ]);
     await userEvent.clear(box());
     await userEvent.type(box(), "geometry");
-    expect(optionNames()).toEqual([]);
+    expect(optionNames()).toEqual(["Geometry Dash settings"]);
   });
 
   it("prompts for commands and says so in the field only when some are on offer", async () => {
@@ -283,7 +287,7 @@ describe("the preview", () => {
 
   it("is empty while a search hit is active", async () => {
     const { search } = setupCommands();
-    search.mockResolvedValue([itemHit("run1", { title: "Tag along", title_match: { start: 0, end: 3 } })]);
+    search.mockResolvedValue(page([itemHit("run1", { title: "Tag along", title_match: { start: 0, end: 3 } })]));
     await typeInPalette("tag");
     await screen.findByRole("option", { name: /Tag along/ });
     await userEvent.keyboard("{ArrowDown}");

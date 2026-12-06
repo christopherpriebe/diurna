@@ -8,7 +8,8 @@
 //! - A plugin is stored as `<plugin id>.wasm`; the id is restricted to
 //!   `[A-Za-z0-9_-]` by manifest validation, so it is a safe file name.
 //! - A component file is read through [`read_component`]: a regular file of at
-//!   most [`MAX_COMPONENT_BYTES`]. [`WasmRuntime::load_file`], and so
+//!   most [`MAX_COMPONENT_BYTES`]. [`WasmRuntime::load_file`] (and its twin
+//!   `load_file_identified`), and so
 //!   [`scan_folder`], applies the same cap.
 //! - A component is validated with the host's own load path before anything is
 //!   written, and the bytes that were validated are the bytes that are
@@ -134,6 +135,13 @@ pub enum InstallError {
     /// `<id>.wasm` exists but is not a regular file (a folder, say).
     #[error("{0} is not a file; remove it first if you mean to replace it")]
     NotAFile(String),
+    /// The file that would be replaced is not what the caller last saw (see
+    /// [`install_identified`]); trying again helps.
+    #[error("{path} changed while the plugin was being installed; try again")]
+    Changed {
+        /// The file that changed.
+        path: String,
+    },
     /// The folder or file could not be read or written.
     #[error("could not write {path}: {message}")]
     Io {
@@ -288,11 +296,61 @@ pub fn install_validated(
     info: &Info,
     bytes: &[u8],
 ) -> Result<Installed, InstallError> {
+    install_identified(dir, reserved, info, bytes, |old| {
+        Some(identity_of(engine, old))
+    })
+}
+
+/// What a component file holds, as far as an install over it needs to know.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Identity {
+    /// A valid plugin, with its id and version.
+    Plugin {
+        /// The plugin id.
+        id: String,
+        /// Its version.
+        version: String,
+    },
+    /// Not a valid plugin; the reason on one line.
+    Invalid(String),
+}
+
+/// Finds out what the component in `bytes` is by inspecting it
+/// ([`WasmRuntime::inspect`]), which compiles it: the slow way to get an
+/// [`Identity`], for callers that may take their time.
+pub fn identity_of(engine: &WasmEngine, bytes: &[u8]) -> Identity {
+    match WasmRuntime::inspect(engine, bytes) {
+        Ok(found) => Identity::Plugin {
+            id: found.info.id,
+            version: found.info.version,
+        },
+        Err(reason) => Identity::Invalid(one_line(&reason.to_string())),
+    }
+}
+
+/// [`install_validated`] with the identity of an existing file taken from
+/// `identify` instead of compiling it, so a caller that knows its contents
+/// (see [`ContentId`]) can install without compiling anything. `identify` gets
+/// the bytes of the file that is about to be replaced; `None` means "cannot
+/// tell", and refuses the install with [`InstallError::Changed`] (the file changed
+/// since the caller looked at it). It is not called if
+/// the file is absent, too big or not a regular file.
+///
+/// # Errors
+///
+/// As [`install_validated`], plus that refusal.
+pub fn install_identified(
+    dir: &Path,
+    reserved: &[&str],
+    info: &Info,
+    bytes: &[u8],
+    identify: impl FnMut(&[u8]) -> Option<Identity>,
+) -> Result<Installed, InstallError> {
     if reserved.contains(&info.id.as_str()) {
         return Err(InstallError::Reserved(info.id.clone()));
     }
     let path = component_path(dir, &info.id);
-    let existing = replaced_by(engine, &path, &info.id, MAX_COMPONENT_BYTES)?;
+    let existing = replaced_by(identify, &path, &info.id, MAX_COMPONENT_BYTES)?;
     let (replaced, previous) = match existing {
         Some(Existing { replaced, bytes }) => (Some(replaced), bytes.map(Bytes)),
         None => (None, None),
@@ -308,6 +366,34 @@ pub fn install_validated(
         replaced,
         previous,
     })
+}
+
+/// A cheap stand-in for the contents of a file: its length and a 64-bit hash
+/// of its bytes. The same bytes always give the same id within a process, so a
+/// caller that inspected a component once can recognise it again by reading
+/// the file, with no compiling. It is not cryptographic: it tells files apart
+/// that were not made to collide (the user's own plugins folder), nothing more,
+/// and its value is not stable across Rust releases, so it is never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ContentId {
+    /// The number of bytes.
+    len: u64,
+    /// The hash of the bytes.
+    hash: u64,
+}
+
+impl ContentId {
+    /// The id of `bytes`.
+    pub fn of(bytes: &[u8]) -> Self {
+        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+
+        let mut hasher = DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        ContentId {
+            len: bytes.len() as u64,
+            hash: hasher.finish(),
+        }
+    }
 }
 
 /// The file plugin `id` is installed as in `dir`: `<dir>/<id>.wasm`.
@@ -353,11 +439,12 @@ struct Existing {
 /// What an install to `path` would replace, with the bytes that were read:
 /// nothing if the file is absent, the old version if it holds plugin `id`,
 /// or the reason it is invalid. The existing file is read through the
-/// [`read_component`] code with `limit` as the cap. A file over the cap counts
-/// as invalid (and has no bytes to give back); a file that is not a regular
-/// file or cannot be read refuses the install.
+/// [`read_component`] code with `limit` as the cap, and `identify` says what
+/// its bytes are (`None` refuses the install, see [`install_identified`]). A
+/// file over the cap counts as invalid (and has no bytes to give back); a file
+/// that is not a regular file or cannot be read refuses the install.
 fn replaced_by(
-    engine: &WasmEngine,
+    mut identify: impl FnMut(&[u8]) -> Option<Identity>,
     path: &Path,
     id: &str,
     limit: u64,
@@ -380,16 +467,21 @@ fn replaced_by(
             return Err(InstallError::Io { path, message })
         }
     };
-    let replaced = match WasmRuntime::inspect(engine, &old) {
-        Ok(found) if found.info.id != id => {
+    let replaced = match identify(&old) {
+        Some(Identity::Plugin { id: found, .. }) if found != id => {
             return Err(InstallError::Occupied {
                 path: path.display().to_string(),
-                found: found.info.id,
+                found,
                 id: id.to_owned(),
             })
         }
-        Ok(found) => Replaced::Version(found.info.version),
-        Err(reason) => Replaced::Invalid(one_line(&reason.to_string())),
+        Some(Identity::Plugin { version, .. }) => Replaced::Version(version),
+        Some(Identity::Invalid(reason)) => Replaced::Invalid(reason),
+        None => {
+            return Err(InstallError::Changed {
+                path: path.display().to_string(),
+            })
+        }
     };
     Ok(Some(Existing {
         replaced,
@@ -434,6 +526,9 @@ pub struct LoadedFile {
     pub path: PathBuf,
     /// The loaded plugin.
     pub runtime: WasmRuntime,
+    /// The id of the file's contents, to recognise the file later without
+    /// compiling it again.
+    pub content: ContentId,
 }
 
 /// Why a file in the plugins folder was not loaded.
@@ -560,7 +655,7 @@ impl Scan {
 
 /// Loads every `*.wasm` in `dir` and groups the valid ones by plugin id (see
 /// the module docs for the rules on duplicates and invalid files); the plugins
-/// log to `sink`. Each file is read through [`WasmRuntime::load_file`], so one
+/// log to `sink`. Each file is read through [`WasmRuntime::load_file_identified`], so one
 /// over [`MAX_COMPONENT_BYTES`] is reported as [`SkipReason::Invalid`]
 /// without being read in full. A folder that does not exist yet is an empty scan. Hidden
 /// files (names starting with a dot) and other extensions are ignored. The
@@ -591,15 +686,19 @@ pub fn scan_folder(
     let mut by_id: BTreeMap<String, Vec<LoadedFile>> = BTreeMap::new();
     for file in names {
         let path = dir.join(&file);
-        match WasmRuntime::load_file(engine, &path, Arc::clone(sink)) {
-            Ok(runtime) => by_id
-                .entry(runtime.info().id.clone())
-                .or_default()
-                .push(LoadedFile {
-                    file,
-                    path,
-                    runtime,
-                }),
+        let loaded = WasmRuntime::load_file_identified(engine, &path, Arc::clone(sink));
+        match loaded {
+            Ok((runtime, content)) => {
+                by_id
+                    .entry(runtime.info().id.clone())
+                    .or_default()
+                    .push(LoadedFile {
+                        file,
+                        path,
+                        runtime,
+                        content,
+                    })
+            }
             Err(e) => scan.invalid.push(SkippedFile {
                 file,
                 reason: SkipReason::Invalid(one_line(&e.to_string())),
@@ -632,10 +731,75 @@ mod tests {
     use super::*;
 
     #[test]
+    fn plugin_files_engine_counts_every_compile_even_of_junk() {
+        let engine = WasmEngine::new().unwrap();
+        assert_eq!(engine.compilations(), 0);
+        let _ = WasmRuntime::inspect(&engine, b"junk");
+        assert_eq!(engine.compilations(), 1);
+        let _ = WasmRuntime::load(&engine, b"junk", Arc::new(crate::LogBuffer::default()));
+        assert_eq!(engine.clone().compilations(), 2, "clones share the count");
+    }
+
+    #[test]
+    fn plugin_files_content_ids_tell_contents_apart() {
+        assert_eq!(ContentId::of(b"abc"), ContentId::of(b"abc"));
+        assert_ne!(ContentId::of(b"abc"), ContentId::of(b"abd"));
+        assert_ne!(ContentId::of(b"abc"), ContentId::of(b"abcd"));
+        assert_ne!(ContentId::of(b""), ContentId::of(b"\0"));
+    }
+
+    #[test]
+    fn plugin_files_install_identified_takes_the_identity_from_the_caller() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let info = Info::new("sample", "Sample", "2.0.0");
+        let path = component_path(dir, "sample");
+        let mut asked = 0;
+        let mut install = |old: Option<Identity>| {
+            install_identified(dir, &[], &info, b"new", |_| {
+                asked += 1;
+                old.clone()
+            })
+        };
+
+        // Nothing there: nobody is asked.
+        install(None).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        // The same plugin: replaced, with the version the caller gave.
+        let again = install(Some(Identity::Plugin {
+            id: "sample".into(),
+            version: "1.0.0".into(),
+        }))
+        .unwrap();
+        assert_eq!(again.replaced, Some(Replaced::Version("1.0.0".into())));
+        // Junk: replaced as invalid, with the caller's reason.
+        let junk = install(Some(Identity::Invalid("not a component".into()))).unwrap();
+        assert_eq!(
+            junk.replaced,
+            Some(Replaced::Invalid("not a component".into()))
+        );
+        // Another plugin: refused, and the file stays.
+        std::fs::write(&path, b"theirs").unwrap();
+        let err = install(Some(Identity::Plugin {
+            id: "other".into(),
+            version: "1.0.0".into(),
+        }))
+        .unwrap_err();
+        assert!(matches!(err, InstallError::Occupied { ref found, .. } if found == "other"));
+        // Not known: refused too, and the file stays.
+        let err = install(None).unwrap_err();
+        assert!(matches!(err, InstallError::Changed { .. }), "{err}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
+        assert_eq!(asked, 4, "only an existing file is identified");
+    }
+
+    #[test]
     fn plugin_files_replaced_file_is_read_with_the_cap() {
         let tmp = tempfile::tempdir().unwrap();
         let engine = WasmEngine::new().unwrap();
-        let replaced = |path: &Path, limit| replaced_by(&engine, path, "sample", limit);
+        let replaced = |path: &Path, limit| {
+            replaced_by(|old| Some(identity_of(&engine, old)), path, "sample", limit)
+        };
 
         // Absent: nothing replaced.
         assert_eq!(replaced(&tmp.path().join("sample.wasm"), 4), Ok(None));

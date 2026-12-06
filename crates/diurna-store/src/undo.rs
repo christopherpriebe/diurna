@@ -39,6 +39,7 @@
 //! Rows are identified in the log by their natural keys, never by `rowid`, so
 //! `VACUUM` cannot invalidate the log. Values are written with `quote()`.
 
+use std::cell::Cell;
 use std::ops::Deref;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
@@ -64,6 +65,8 @@ pub const UNDO_HISTORY_LIMIT: usize = 100;
 pub(crate) struct UndoTx<'a> {
     tx: Transaction<'a>,
     step: i64,
+    /// The store's record of the step it committed last, set by `commit`.
+    committed: &'a Cell<Option<i64>>,
 }
 
 impl<'a> Deref for UndoTx<'a> {
@@ -85,11 +88,12 @@ impl UndoTx<'_> {
     }
 
     /// Closes the step and commits. A step that logged nothing is removed,
-    /// and history beyond [`UNDO_HISTORY_LIMIT`] steps is trimmed.
+    /// and history beyond [`UNDO_HISTORY_LIMIT`] steps is trimmed. Records a
+    /// step that stayed on the store ([`Store::committed_step`]).
     pub(crate) fn commit(self) -> Result<(), StoreError> {
         let tx = self.tx;
         tx.execute("UPDATE undo_state SET open_step = NULL", [])?;
-        tx.execute(
+        let dropped = tx.execute(
             "DELETE FROM undo_steps
              WHERE step = ?1 AND NOT EXISTS (SELECT 1 FROM undo_log WHERE step = ?1)",
             [self.step],
@@ -102,6 +106,12 @@ impl UndoTx<'_> {
             [UNDO_HISTORY_LIMIT as i64],
         )?;
         tx.commit()?;
+        // A step that logged nothing is gone, and does not erase the record of
+        // an earlier one: a change can commit several steps, the last that
+        // stayed is the one to name.
+        if dropped == 0 {
+            self.committed.set(Some(self.step));
+        }
         Ok(())
     }
 }
@@ -114,7 +124,8 @@ pub(crate) fn cut_history(conn: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// What [`Store::undo`] reverted.
+/// A recorded step: what [`Store::undo`] reverted, or what
+/// [`Store::next_undo`] says it would.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UndoneStep {
     /// The step's id, increasing with time.
@@ -138,7 +149,31 @@ impl Store {
         tx.execute("INSERT INTO undo_steps (label) VALUES (?1)", [label])?;
         let step = tx.last_insert_rowid();
         tx.execute("UPDATE undo_state SET open_step = ?1", [step])?;
-        Ok(UndoTx { tx, step })
+        Ok(UndoTx {
+            tx,
+            step,
+            committed: &self.committed_step,
+        })
+    }
+
+    /// The newest undo step this connection committed and that stayed in the
+    /// history since [`Store::forget_committed_step`] was last called (or the
+    /// connection opened); `None` if there is none, or each step logged
+    /// nothing (the store drops such a step). Reading does not clear it.
+    ///
+    /// This, not [`Store::next_undo`] read after the change, names the step of
+    /// a change for [`Store::undo_if`] when another connection may write the
+    /// same file (the command line beside the running app, D127): the newest
+    /// step overall can be the other's, this one is always ours. Call
+    /// [`Store::forget_committed_step`] before the change and this after.
+    pub fn committed_step(&self) -> Option<i64> {
+        self.committed_step.get()
+    }
+
+    /// Forgets the step [`Store::committed_step`] reports, so that it names
+    /// only steps committed from now on.
+    pub fn forget_committed_step(&self) {
+        self.committed_step.set(None);
     }
 
     /// Reverts the most recent mutation, as one step, and removes it from the
@@ -181,6 +216,55 @@ impl Store {
         let Some(step) = newest_step(&self.conn)? else {
             return Ok(None);
         };
+        self.undo_newest(step)
+    }
+
+    /// Reverts the newest step, but only if it is the step `step`, as
+    /// [`Store::undo`] does. This is for a caller that announced one specific
+    /// change (a toast's Undo button) and must not revert a later one instead:
+    /// the id comes from [`Store::next_undo`], read right after the change.
+    ///
+    /// The check and the revert share one transaction, so the step cannot be
+    /// replaced between them. Undoing the newest step is the only thing undo
+    /// ever does (there is no redo, and older steps cannot be skipped to).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::UndoSuperseded`] if `step` is not the newest step:
+    /// a later change was recorded, `step` was undone already, or the history
+    /// is empty. Nothing is changed. The other errors are those of
+    /// [`Store::undo`], including [`StoreError::UndoFailed`] when `step` is the
+    /// newest but cannot be replayed (it is discarded, as there).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use diurna_store::{Store, StoreError};
+    ///
+    /// let mut store = Store::open_in_memory()?;
+    /// let id = store.add_todo("Buy milk")?;
+    /// let added = store.next_undo()?.expect("the add is a step");
+    /// store.set_todo_text(&id, "Buy oat milk")?;
+    ///
+    /// // A later change came first: refused, nothing changed.
+    /// assert!(matches!(
+    ///     store.undo_if(added.id),
+    ///     Err(StoreError::UndoSuperseded { .. })
+    /// ));
+    /// assert_eq!(store.get_todo(&id)?.expect("still there").text, "Buy oat milk");
+    /// # Ok::<(), StoreError>(())
+    /// ```
+    pub fn undo_if(&mut self, step: i64) -> Result<UndoneStep, StoreError> {
+        let newest = newest_step(&self.conn)?
+            .filter(|newest| newest.id == step)
+            .ok_or(StoreError::UndoSuperseded { step })?;
+        self.undo_newest(newest)?
+            .ok_or(StoreError::UndoSuperseded { step })
+    }
+
+    /// Reverts `step`, which was the newest a moment ago; `None` if it no
+    /// longer is. Discards it if it cannot be replayed.
+    fn undo_newest(&mut self, step: UndoneStep) -> Result<Option<UndoneStep>, StoreError> {
         match self.replay(&step) {
             Ok(replayed) => Ok(replayed.then_some(step)),
             Err(ReplayError::Other(e)) => Err(e),
@@ -235,6 +319,18 @@ impl Store {
     /// Returns [`StoreError::Sqlite`] on database failure.
     pub fn next_undo_label(&self) -> Result<Option<String>, StoreError> {
         Ok(newest_step(&self.conn)?.map(|step| step.label))
+    }
+
+    /// The step [`Store::undo`] would revert, as its id and label; `None` if
+    /// the history is empty. Read it right after a change to name that change
+    /// for [`Store::undo_if`]: labels are generic ("Edit item"), the id is
+    /// not.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::Sqlite`] on database failure.
+    pub fn next_undo(&self) -> Result<Option<UndoneStep>, StoreError> {
+        newest_step(&self.conn)
     }
 }
 

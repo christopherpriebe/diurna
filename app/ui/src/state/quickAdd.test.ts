@@ -103,7 +103,7 @@ describe("createQuickAdd", () => {
   });
 
   it("commits the current reading, clears and reports the new id", async () => {
-    const quickAdd = vi.fn(async () => ({ id: "new-id", warnings: [] }));
+    const quickAdd = vi.fn(async () => ({ id: "new-id", warnings: [], undo_step: null }));
     await withQuickAdd(
       { parseReadings: async () => [reading("A"), reading("B")], quickAdd },
       async (qa, onAdded) => {
@@ -112,26 +112,26 @@ describe("createQuickAdd", () => {
         qa.cycle(1);
         await qa.commit();
         expect(quickAdd).toHaveBeenCalledExactlyOnceWith(reading("B"));
-        expect(onAdded).toHaveBeenCalledWith("new-id", reading("B"), []);
+        expect(onAdded).toHaveBeenCalledWith("new-id", reading("B"), [], null);
         expect(qa.input()).toBe("");
         expect(qa.readings()).toEqual([]);
       },
     );
   });
 
-  it("passes the warnings of the add on", async () => {
-    const quickAdd = vi.fn(async () => ({ id: "t1", warnings: ["Couldn't read \"13/45\" as a due date"] }));
+  it("passes the warnings and the undo step of the add on", async () => {
+    const quickAdd = vi.fn(async () => ({ id: "t1", warnings: ["Couldn't read \"13/45\" as a due date"], undo_step: 4 }));
     await withQuickAdd({ parseReadings: async () => [reading("A")], quickAdd }, async (qa, onAdded) => {
       qa.setInput("x");
       await vi.advanceTimersByTimeAsync(PARSE_DEBOUNCE_MS);
       await qa.commit();
-      expect(onAdded).toHaveBeenCalledWith("t1", reading("A"), ["Couldn't read \"13/45\" as a due date"]);
+      expect(onAdded).toHaveBeenCalledWith("t1", reading("A"), ["Couldn't read \"13/45\" as a due date"], 4);
     });
   });
 
   it("parses first when Enter comes before the debounce fired", async () => {
     const parse = vi.fn(async (text: string) => [reading(text)]);
-    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [] }));
+    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [], undo_step: null }));
     await withQuickAdd({ parseReadings: parse, quickAdd }, async (qa) => {
       qa.setInput("fast");
       await qa.commit();
@@ -191,7 +191,7 @@ describe("createQuickAdd", () => {
 
   it("keeps text typed while Enter waits for its parse, and adds the reading of the Enter text", async () => {
     const { parse, answer } = manualParse();
-    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [] }));
+    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [], undo_step: null }));
     await withQuickAdd({ parseReadings: parse, quickAdd }, async (qa, onAdded) => {
       qa.setInput("gym");
       const done = qa.commit();
@@ -199,7 +199,7 @@ describe("createQuickAdd", () => {
       answer("gym", [reading("Gym")]);
       await done;
       expect(quickAdd).toHaveBeenCalledExactlyOnceWith(reading("Gym"));
-      expect(onAdded).toHaveBeenCalledWith("id", reading("Gym"), []);
+      expect(onAdded).toHaveBeenCalledWith("id", reading("Gym"), [], null);
       expect(qa.input()).toBe("gym tue");
       await vi.advanceTimersByTimeAsync(PARSE_DEBOUNCE_MS);
       expect(parse).toHaveBeenLastCalledWith("gym tue", "2026-10-14");
@@ -222,7 +222,7 @@ describe("createQuickAdd", () => {
   });
 
   it("adds once when commit is called twice without waiting", async () => {
-    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [] }));
+    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [], undo_step: null }));
     await withQuickAdd({ parseReadings: async () => [reading("A")], quickAdd }, async (qa) => {
       qa.setInput("a");
       await vi.advanceTimersByTimeAsync(PARSE_DEBOUNCE_MS);
@@ -244,7 +244,7 @@ describe("createQuickAdd", () => {
 
   it("reuses the parse already in flight for the same text instead of asking again", async () => {
     const { parse, answer } = manualParse();
-    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [] }));
+    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [], undo_step: null }));
     await withQuickAdd({ parseReadings: parse, quickAdd }, async (qa) => {
       qa.setInput("gym");
       await vi.advanceTimersByTimeAsync(PARSE_DEBOUNCE_MS);
@@ -258,7 +258,7 @@ describe("createQuickAdd", () => {
 
   it("waits for the re-parse after the selected date changed instead of adding the old reading", async () => {
     const { parse, answer } = manualParse((_text, date) => date);
-    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [] }));
+    const quickAdd = vi.fn(async () => ({ id: "id", warnings: [], undo_step: null }));
     const [selected, setSelected] = createSignal("2026-10-14");
     await withQuickAdd(
       { parseReadings: parse, quickAdd },

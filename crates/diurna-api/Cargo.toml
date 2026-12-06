@@ -1,0 +1,41 @@
+[package]
+name = "diurna-api"
+description = "The application API shared by the desktop app and the command line: functions over the store, the plugin host, the app log and the data folder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Makes `parse` public so the app's IPC contract test can read an argument the
+# way the commands do, and exposes the plugin host's compile counter and
+# migration time cap that the tests use. Enabled for tests by the dev-dependency
+# on this crate below and by the app's; never enable it in application code.
+test-support = []
+
+[dependencies]
+chrono.workspace = true
+diurna-builtin = { path = "../diurna-builtin" }
+diurna-core = { path = "../diurna-core" }
+diurna-host = { path = "../diurna-host" }
+diurna-sdk = { path = "../diurna-sdk" }
+diurna-store = { path = "../diurna-store" }
+dirs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+# Turns on `test-support` for this crate's own integration tests.
+diurna-api = { path = ".", features = ["test-support"] }
+# Used only by the integration tests in `tests/api`, which moved here from the
+# app. `rusqlite` names the error types the tests build; SQLite itself is
+# linked in through `diurna-store`.
+rusqlite.workspace = true
+# Assembles the WAT stubs the tests install.
+wat = "1"
+# Builds the sample plugin the tests install.
+diurna-wasm-build = { path = "../diurna-wasm-build" }
+# `test-support` exposes `Store::conn` to seed fixed ids.
+diurna-store = { path = "../diurna-store", features = ["test-support"] }

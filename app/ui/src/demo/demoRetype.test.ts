@@ -23,7 +23,7 @@ describe("the demo's setItemType", () => {
   it("does nothing, and records no step, for the type the item has", async () => {
     const api = createDemoApi();
     const id = await event(api, 600);
-    expect(await api.setItemType(id, "2026-10-14", "this", "core/event")).toEqual({ item_id: id, date: "2026-10-14", unlinked_todos: 0, filed_date: null });
+    expect(await api.setItemType(id, "2026-10-14", "this", "core/event")).toEqual({ item_id: id, date: "2026-10-14", unlinked_todos: 0, filed_date: null, undo_step: null });
     expect((await api.undo())?.label).toContain("Added");
   });
 
@@ -31,10 +31,10 @@ describe("the demo's setItemType", () => {
     const api = createDemoApi();
     const id = await event(api, 120);
     const filed = await api.setItemType(id, "2026-10-14", "this", NIGHT);
-    expect(filed).toEqual({ item_id: id, date: "2026-10-13", unlinked_todos: 0, filed_date: "2026-10-13" });
+    expect(filed).toEqual({ item_id: id, date: "2026-10-13", unlinked_todos: 0, filed_date: "2026-10-13", undo_step: expect.any(Number) });
     expect(await api.getItem(id)).toMatchObject({ type_id: NIGHT, date: "2026-10-13", start_min: 1560 });
     const unfiled = await api.setItemType(id, "2026-10-13", "this", "core/event");
-    expect(unfiled).toEqual({ item_id: id, date: "2026-10-14", unlinked_todos: 0, filed_date: "2026-10-14" });
+    expect(unfiled).toEqual({ item_id: id, date: "2026-10-14", unlinked_todos: 0, filed_date: "2026-10-14", undo_step: expect.any(Number) });
     expect(await api.getItem(id)).toMatchObject({ type_id: "core/event", date: "2026-10-14", start_min: 120 });
   });
 
@@ -55,21 +55,21 @@ describe("the demo's setItemType", () => {
   it("leaves an evening start where it is, and does not move a night that starts in its own date", async () => {
     const api = createDemoApi();
     const id = await event(api, 1380);
-    expect(await api.setItemType(id, "2026-10-14", "this", NIGHT)).toMatchObject({ date: "2026-10-14", filed_date: null });
+    expect(await api.setItemType(id, "2026-10-14", "this", NIGHT)).toMatchObject({ date: "2026-10-14", filed_date: null, undo_step: expect.any(Number) });
     expect(await api.getItem(id)).toMatchObject({ date: "2026-10-14", start_min: 1380 });
-    expect(await api.setItemType(id, "2026-10-14", "this", "core/event")).toMatchObject({ filed_date: null });
+    expect(await api.setItemType(id, "2026-10-14", "this", "core/event")).toMatchObject({ filed_date: null, undo_step: expect.any(Number) });
   });
 
   it("does not file an item with an actual, or one with a running timer", async () => {
     const api = createDemoApi();
     const logged = await event(api, 120);
     await api.setActual(logged, "2026-10-14", 130, 600);
-    expect(await api.setItemType(logged, "2026-10-14", "this", NIGHT)).toMatchObject({ date: "2026-10-14", filed_date: null });
+    expect(await api.setItemType(logged, "2026-10-14", "this", NIGHT)).toMatchObject({ date: "2026-10-14", filed_date: null, undo_step: expect.any(Number) });
     expect(await api.getItem(logged)).toMatchObject({ type_id: NIGHT, date: "2026-10-14", start_min: 120 });
 
     const timed = await event(api, 120);
     await api.startTimer(timed, "2026-10-14");
-    expect(await api.setItemType(timed, "2026-10-14", "this", NIGHT)).toMatchObject({ filed_date: null });
+    expect(await api.setItemType(timed, "2026-10-14", "this", NIGHT)).toMatchObject({ filed_date: null, undo_step: expect.any(Number) });
     expect(await api.getItem(timed)).toMatchObject({ date: "2026-10-14", start_min: 120 });
   });
 
@@ -77,13 +77,13 @@ describe("the demo's setItemType", () => {
     const api = createDemoApi();
     const series = await event(api, 120, { recur: "weekly" });
     const one = await api.setItemType(series, "2026-10-14", "this", NIGHT);
-    expect(one).toMatchObject({ date: "2026-10-13", filed_date: "2026-10-13" });
+    expect(one).toMatchObject({ date: "2026-10-13", filed_date: "2026-10-13", undo_step: expect.any(Number) });
     expect(one.item_id).not.toBe(series);
     expect(await api.getItem(one.item_id)).toMatchObject({ type_id: NIGHT, date: "2026-10-13", start_min: 1560, recur: null });
     expect((await api.getItem(series))?.type_id).toBe("core/event");
 
     const all = await api.setItemType(series, "2026-10-21", "all", NIGHT);
-    expect(all).toEqual({ item_id: series, date: "2026-10-21", unlinked_todos: 0, filed_date: null });
+    expect(all).toEqual({ item_id: series, date: "2026-10-21", unlinked_todos: 0, filed_date: null, undo_step: expect.any(Number) });
     expect(await api.getItem(series)).toMatchObject({ type_id: NIGHT, date: "2026-10-14", start_min: 120, recur: "weekly" });
   });
 

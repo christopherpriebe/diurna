@@ -7,6 +7,39 @@ import { demoClock } from "./clock";
 
 const WEEK = ["2026-10-12", "2026-10-18"] as const;
 
+describe("the demo's undo steps", () => {
+  it("says which step a change recorded, and none for a change that recorded none", async () => {
+    const api = createDemoApi();
+    const first = await api.addTaskLine("One", null, null);
+    const second = await api.addTaskLine("Two", null, null);
+    expect(first.undo_step).not.toBeNull();
+    expect(second.undo_step).toBeGreaterThan(first.undo_step ?? Infinity);
+    const id = await api.createItem({ type_id: "core/event", title: "Haircut", date: "2026-10-15", start_min: 600, dur_min: 30 });
+    // Setting the type the item already has records no step.
+    const same = await api.setItemType(id, "2026-10-15", "this", "core/event");
+    expect(same.undo_step).toBeNull();
+    const changed = await api.setItemType(id, "2026-10-15", "this", "core/block");
+    expect(changed.undo_step).toBe((await api.undo())?.id);
+  });
+
+  it("undoes a step only while it is the newest, and changes nothing when refused", async () => {
+    const api = createDemoApi();
+    const added = (await api.addTaskLine("One", null, null)).undo_step;
+    const second = (await api.addTaskLine("Two", null, null)).undo_step;
+    if (added === null || second === null) throw new Error("no steps recorded");
+
+    await expect(api.undoStep(added)).rejects.toMatchObject({ code: "undo_superseded" });
+    expect((await api.listTodos()).map((t) => t.text)).toContain("Two");
+
+    expect((await api.undoStep(second)).id).toBe(second);
+    expect((await api.listTodos()).map((t) => t.text)).not.toContain("Two");
+    // Already undone: refused, and the step before it is still there.
+    await expect(api.undoStep(second)).rejects.toMatchObject({ code: "undo_superseded" });
+    expect((await api.undoStep(added)).id).toBe(added);
+    await expect(api.undoStep(added)).rejects.toMatchObject({ code: "undo_superseded" });
+  });
+});
+
 describe("the demo's todo edits", () => {
   it("renames and deletes a todo as undoable steps", async () => {
     const api = createDemoApi();
@@ -103,7 +136,7 @@ describe("createDemoApi", () => {
     });
     await api.updateItem(id, { title: "Barber" });
     expect((await api.getItem(id))?.title).toBe("Barber");
-    await api.moveOccurrence(id, "2026-10-15", "2026-10-16");
+    await api.editOccurrence(id, "2026-10-15", "this", {}, "2026-10-16");
     expect((await api.getItem(id))?.date).toBe("2026-10-16");
     expect(await api.nextUndoLabel()).toBe('Moved "Barber"');
     await api.deleteItem(id);
@@ -123,7 +156,7 @@ describe("createDemoApi", () => {
       type_id: "core/block", title: "Stretch", date: "2026-10-12", start_min: 480, dur_min: 15, recur: "daily",
     });
     expect((await api.occurrences(...WEEK)).filter((o) => o.item_id === id)).toHaveLength(7);
-    const copy = await api.editOccurrence(id, "2026-10-14", "this", { start_min: 500 });
+    const copy = (await api.editOccurrence(id, "2026-10-14", "this", { start_min: 500 })).item_id;
     const days = (await api.occurrences(...WEEK)).filter((o) => o.item_id === id);
     expect(days).toHaveLength(6);
     expect(days.some((o) => o.date === "2026-10-14")).toBe(false);
@@ -141,7 +174,7 @@ describe("createDemoApi", () => {
     const kept = await api.addTodoToBlock("Mat", id, "2026-10-15");
     expect(await api.setItemType(id, "2026-10-14", "this", "core/block")).toMatchObject({ item_id: id, unlinked_todos: 0 });
     const done = await api.setItemType(id, "2026-10-14", "this", "core/event");
-    expect(done).toMatchObject({ date: "2026-10-14", unlinked_todos: 1, filed_date: null });
+    expect(done).toMatchObject({ date: "2026-10-14", unlinked_todos: 1, filed_date: null, undo_step: expect.any(Number) });
     expect(done.item_id).not.toBe(id);
     expect((await api.getItem(done.item_id))?.type_id).toBe("core/event");
     expect((await api.getItem(id))?.type_id).toBe("core/block");
@@ -163,30 +196,56 @@ describe("createDemoApi", () => {
 
   it("searches titles, notes and todos, upcoming hits first", async () => {
     const api = createDemoApi();
-    const hits = await api.search("deep");
+    const { hits } = await api.search("deep");
     const items = hits.filter((h) => h.type === "item");
     // Today and later by date (Wed, Thu, Fri), then the past newest first (Tue, Mon); todos last.
     expect(items.map((h) => h.date)).toEqual(["2026-10-14", "2026-10-15", "2026-10-16", "2026-10-13", "2026-10-12"]);
     expect(hits.slice(5).map((h) => h.type)).toEqual(["todo"]);
+    // Mon and Tue (and Wed's) Deep work were logged; the open blocks of Thu and Fri were not.
+    expect(items.map((h) => [h.date, h.has_actual])).toEqual([
+      ["2026-10-14", true],
+      ["2026-10-15", false],
+      ["2026-10-16", false],
+      ["2026-10-13", true],
+      ["2026-10-12", true],
+    ]);
     const first = hits[0];
     expect(first?.type === "item" && first.title_match).toEqual({ start: 0, end: 4 });
-    const byNote = await api.search("wallet");
+    const byNote = (await api.search("wallet")).hits;
     expect(byNote).toHaveLength(1);
     expect(byNote[0]?.type === "item" && byNote[0].note?.text).toContain("wallet");
-    expect(await api.search("   ")).toEqual([]);
+    expect(await api.search("   ")).toEqual({ hits: [], total: 0 });
   });
 
   it("is not limited to 20 hits", async () => {
     const api = createDemoApi();
     for (let i = 0; i < 25; i++) await api.addTodo(`Pay bill ${i}`);
-    expect((await api.search("pay bill")).length).toBe(25);
+    expect((await api.search("pay bill")).hits.length).toBe(25);
+  });
+
+  it("returns at most 200 hits and the total, cut in the store's order (D128)", async () => {
+    const api = createDemoApi();
+    const before = (await api.search("pay bill")).total;
+    for (let i = 0; i < 230; i++) await api.addTodo(`Pay bill ${i}`);
+    const { hits, total } = await api.search("pay bill");
+    expect(total).toBe(before + 230);
+    expect(hits).toHaveLength(200);
+    // Nothing matched before, so the hits are the first 200 todos in creation order and the cut falls after "Pay bill 199".
+    expect(before).toBe(0);
+    expect(hits.map((h) => h.type === "todo" && h.todo.text)).toEqual(Array.from({ length: 200 }, (_, i) => `Pay bill ${i}`));
+  });
+
+  it("returns every hit and a total of the same size when there are under 200", async () => {
+    const api = createDemoApi();
+    const { hits, total } = await api.search("deep");
+    expect(total).toBe(hits.length);
   });
 
   it("cuts note excerpts to 30 characters before and 60 after the match", async () => {
     const api = createDemoApi();
     const id = await api.createItem({ type_id: "core/event", title: "Plain", date: "2026-10-20", start_min: 600, dur_min: 30 });
     await api.setNote(id, null, `${"a".repeat(50)}needle${"b".repeat(80)}`);
-    const [hit] = await api.search("needle");
+    const [hit] = (await api.search("needle")).hits;
     const note = hit?.type === "item" ? hit.note : null;
     expect(note?.text).toBe(`…${"a".repeat(30)}needle${"b".repeat(60)}…`);
     expect(note?.highlight).toEqual({ start: 31, end: 37 });
@@ -198,7 +257,7 @@ describe("createDemoApi", () => {
       type_id: "core/block", title: "Stretch", date: "2026-10-12", start_min: 480, dur_min: 15, recur: "daily",
     });
     await api.setNote(id, "2026-10-13", "stretch the hamstrings");
-    const hits = await api.search("stretch");
+    const { hits } = await api.search("stretch");
     expect(hits.map((h) => h.type === "item" && [h.date, h.kind.type])).toEqual([
       ["2026-10-14", "series"],
       ["2026-10-13", "day_note"],
@@ -213,9 +272,9 @@ describe("createDemoApi", () => {
     // A day note on a day that is skipped afterwards gives no hit either.
     await api.setNote(id, "2026-10-14", "stretch more");
     await api.skip(id, "2026-10-14");
-    const [hit] = await api.search("stretch");
+    const [hit] = (await api.search("stretch")).hits;
     expect(hit?.type === "item" && hit.date).toBe("2026-10-15");
-    expect((await api.search("stretch")).filter((h) => h.type === "item" && h.kind.type === "day_note")).toEqual([]);
+    expect((await api.search("stretch")).hits.filter((h) => h.type === "item" && h.kind.type === "day_note")).toEqual([]);
   });
 
   it("finds the latest day of a series that has ended", async () => {
@@ -223,7 +282,7 @@ describe("createDemoApi", () => {
     const id = await api.createItem({
       type_id: "core/block", title: "Stretch", date: "2026-10-01", start_min: 480, dur_min: 15, recur: "daily", until: "2026-10-05",
     });
-    const [hit] = await api.search("stretch");
+    const [hit] = (await api.search("stretch")).hits;
     expect(hit).toMatchObject({ item_id: id, date: "2026-10-05", kind: { type: "series", upcoming: false } });
   });
 
@@ -231,7 +290,7 @@ describe("createDemoApi", () => {
     const api = createDemoApi();
     await api.setNote("tue-deep", null, "  \n ");
     expect(await api.getNote("tue-deep", null)).toBeNull();
-    expect(await api.search("attention")).toEqual([]);
+    expect((await api.search("attention")).hits).toEqual([]);
     await api.setNote("tue-deep", null, "  kept as typed ");
     expect(await api.getNote("tue-deep", null)).toBe("  kept as typed ");
   });
@@ -657,6 +716,33 @@ describe("the app commands", () => {
     await expect(api.setTheme("sepia")).rejects.toMatchObject({ code: "invalid" });
   });
 
+  it("keeps seven daily backups until told otherwise and refuses a number outside 1 to 60", async () => {
+    const api = createDemoApi();
+    expect(await api.getBackupsKept()).toBe(7);
+    await api.setBackupsKept(3);
+    expect(await api.getBackupsKept()).toBe(3);
+    for (const bad of [0, 61, 2.5]) await expect(api.setBackupsKept(bad)).rejects.toMatchObject({ code: "invalid" });
+    expect(await api.getBackupsKept()).toBe(3);
+  });
+
+  it("has the daily backup on until it is switched off", async () => {
+    const api = createDemoApi();
+    expect(await api.getDailyBackupOn()).toBe(true);
+    await api.setDailyBackupOn(false);
+    expect(await api.getDailyBackupOn()).toBe(false);
+    await api.setDailyBackupOn(true);
+    expect(await api.getDailyBackupOn()).toBe(true);
+  });
+
+  it("has a few sample app log lines, the last ones when fewer are asked for", async () => {
+    const api = createDemoApi();
+    const all = await api.readLogTail(200);
+    expect(all.length).toBeGreaterThan(1);
+    expect(all.every((line) => /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (INFO|WARN|ERROR) /.test(line))).toBe(true);
+    expect(await api.readLogTail(1)).toEqual(all.slice(-1));
+    expect(await api.readLogTail(0)).toEqual([]);
+  });
+
   it("offers a path, checks a backup path like the backend and fakes the write", async () => {
     const api = createDemoApi();
     const info = await api.dataInfo();
@@ -697,5 +783,158 @@ describe("nights after midnight in the demo (D52)", () => {
     const api = createDemoApi();
     const id = await api.createItem({ type_id: "core-sleep/night", title: "Sleep", date: "2026-10-20", start_min: 90, dur_min: 450, recur: "weekdays" });
     expect(await api.getItem(id)).toMatchObject({ date: "2026-10-20", start_min: 90 });
+  });
+});
+
+describe("the demo's edit and delete (D92, D98)", () => {
+  it("say which step they recorded, and Undo with that step reverts them", async () => {
+    const api = createDemoApi();
+    const id = await api.createItem({ type_id: "core/event", title: "Haircut", date: "2026-10-15", start_min: 600, dur_min: 30 });
+    const edited = await api.editOccurrence(id, "2026-10-15", "this", { start_min: 615 });
+    expect(edited).toEqual({ item_id: id, undo_step: expect.any(Number) });
+    expect((await api.getItem(id))?.start_min).toBe(615);
+    await api.undoStep(edited.undo_step as number);
+    expect((await api.getItem(id))?.start_min).toBe(600);
+
+    const deleted = await api.deleteItem(id);
+    expect(deleted.undo_step).toEqual(expect.any(Number));
+    expect(await api.getItem(id)).toBeNull();
+    await api.undoStep(deleted.undo_step as number);
+    expect(await api.getItem(id)).not.toBeNull();
+  });
+});
+
+
+describe("copyDays", () => {
+  const onDay = async (api: ReturnType<typeof createDemoApi>, day: string) => (await api.occurrences(day, day)).filter((o) => o.date === day);
+
+  it("copies the one-off items of a day with their plan values, one step, and leaves series, nights and actuals", async () => {
+    const api = createDemoApi();
+    const run = await api.createItem({ type_id: "core/event", title: "Copy me", date: "2031-03-03", start_min: 420, dur_min: 45 });
+    await api.setPluginField({ item_id: run, date: "2031-03-03", plugin: "core-overhead", key: "before", phase: "plan" }, { segments: [{ label: "Drive", minutes: 15 }] });
+    await api.setActual(run, "2031-03-03", 430, 480);
+    await api.createItem({ type_id: "core/event", title: "Weekly", date: "2031-02-24", start_min: 600, dur_min: 30, recur: "weekly" });
+    await api.createItem({ type_id: "core-sleep/night", title: "Sleep", date: "2031-03-03", start_min: 1380, dur_min: 420 });
+
+    const done = await api.copyDays("2031-03-03", "2031-03-05", 1);
+
+    expect(done).toEqual({ copied: 1, undo_step: expect.any(Number) });
+    const copy = (await onDay(api, "2031-03-05")).filter((o) => !o.recurring);
+    expect(copy.map((o) => [o.title, o.planned.start, o.planned.end])).toEqual([["Copy me", 420, 465]]);
+    expect(copy[0]?.actual).toBeNull();
+    const data = await api.pluginFields(copy[0]?.item_id as string, "2031-03-05");
+    expect(data[0]?.plan[0]?.key).toBe("before");
+
+    await api.undoStep(done.undo_step as number);
+    expect((await onDay(api, "2031-03-05")).filter((o) => !o.recurring)).toEqual([]);
+  });
+
+  it("keeps each weekday in a week copy, and says nothing was copied with no step", async () => {
+    const api = createDemoApi();
+    await api.createItem({ type_id: "core/event", title: "Mon", date: "2031-03-03", start_min: 540, dur_min: 30 });
+    await api.createItem({ type_id: "core/event", title: "Sun", date: "2031-03-09", start_min: 540, dur_min: 30 });
+
+    expect((await api.copyDays("2031-03-05", "2031-03-14", 7)).copied).toBe(2);
+    expect((await onDay(api, "2031-03-10")).map((o) => o.title)).toEqual(["Mon"]);
+    expect((await onDay(api, "2031-03-16")).map((o) => o.title)).toEqual(["Sun"]);
+    expect(await api.copyDays("2031-04-07", "2031-04-14", 1)).toEqual({ copied: 0, undo_step: null });
+  });
+
+  it("refuses the same day or week and other lengths", async () => {
+    const api = createDemoApi();
+    await expect(api.copyDays("2031-03-03", "2031-03-03", 1)).rejects.toMatchObject({ code: "invalid" });
+    await expect(api.copyDays("2031-03-03", "2031-03-09", 7)).rejects.toMatchObject({ code: "invalid" });
+    await expect(api.copyDays("2031-03-03", "2031-03-04", 3 as 1)).rejects.toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("copyRange", () => {
+  const onDay = async (api: ReturnType<typeof createDemoApi>, day: string) => (await api.occurrences(day, day)).filter((o) => o.date === day);
+
+  it("copies each day by the same offset, keeping start and duration, and leaves series and nights", async () => {
+    const api = createDemoApi();
+    await api.createItem({ type_id: "core/event", title: "Mon", date: "2031-03-03", start_min: 540, dur_min: 30 });
+    await api.createItem({ type_id: "core/event", title: "Tue", date: "2031-03-04", start_min: 600, dur_min: 45 });
+    await api.createItem({ type_id: "core/event", title: "Wed", date: "2031-03-05", start_min: 660, dur_min: 60 });
+    await api.createItem({ type_id: "core/event", title: "Weekly", date: "2031-02-24", start_min: 600, dur_min: 30, recur: "weekly" });
+    await api.createItem({ type_id: "core-sleep/night", title: "Sleep", date: "2031-03-04", start_min: 1380, dur_min: 420 });
+
+    // Monday to Wednesday onto Thursday: three days later each.
+    const done = await api.copyRange("2031-03-03", "2031-03-05", "2031-03-06");
+
+    expect(done).toEqual({ copied: 3, undo_step: expect.any(Number) });
+    const plan = async (day: string) => (await onDay(api, day)).filter((o) => !o.recurring && o.type_id === "core/event").map((o) => [o.title, o.planned.start, o.planned.end]);
+    expect(await plan("2031-03-06")).toEqual([["Mon", 540, 570]]);
+    expect(await plan("2031-03-07")).toEqual([["Tue", 600, 645]]);
+    expect(await plan("2031-03-08")).toEqual([["Wed", 660, 720]]);
+    expect(await plan("2031-03-03")).toEqual([["Mon", 540, 570]]);
+  });
+
+  it("is one Copy days step that one undo removes", async () => {
+    const api = createDemoApi();
+    await api.createItem({ type_id: "core/event", title: "A", date: "2031-03-03", start_min: 540, dur_min: 30 });
+    await api.createItem({ type_id: "core/event", title: "B", date: "2031-03-04", start_min: 540, dur_min: 30 });
+
+    const done = await api.copyRange("2031-03-03", "2031-03-04", "2031-03-10");
+
+    expect(done.copied).toBe(2);
+    expect(await api.nextUndoLabel()).toBe("Copy days");
+    await api.undoStep(done.undo_step as number);
+    expect(await onDay(api, "2031-03-10")).toEqual([]);
+    expect(await onDay(api, "2031-03-11")).toEqual([]);
+    expect(await onDay(api, "2031-03-03")).toHaveLength(1);
+  });
+
+  it("moves an evening-filed item with its day and leaves last night's tail", async () => {
+    const api = createDemoApi();
+    await api.createItem({ type_id: "core/event", title: "Handover", date: "2031-03-03", start_min: 1530, dur_min: 30 });
+    await api.createItem({ type_id: "core/event", title: "Late call", date: "2031-03-02", start_min: 1380, dur_min: 120 });
+
+    const done = await api.copyRange("2031-03-03", "2031-03-04", "2031-03-10");
+
+    expect(done.copied).toBe(1);
+    expect((await onDay(api, "2031-03-10")).map((o) => [o.title, o.planned.start])).toEqual([["Handover", 1530]]);
+  });
+
+  it("says nothing was copied with no step", async () => {
+    const api = createDemoApi();
+    expect(await api.copyRange("2031-04-07", "2031-04-09", "2031-04-14")).toEqual({ copied: 0, undo_step: null });
+  });
+
+  it("refuses an overlap, a reversed or too long range and the range itself, as the backend does", async () => {
+    const api = createDemoApi();
+    await expect(api.copyRange("2031-03-03", "2031-03-05", "2031-03-03")).rejects.toMatchObject({ code: "invalid" });
+    for (const to of ["2031-03-04", "2031-03-05", "2031-03-02", "2031-03-01"]) {
+      await expect(api.copyRange("2031-03-03", "2031-03-05", to)).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("covers") });
+    }
+    await expect(api.copyRange("2031-03-05", "2031-03-03", "2031-03-10")).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("ends before") });
+    await expect(api.copyRange("2031-03-01", "2031-04-01", "2031-06-01")).rejects.toMatchObject({ code: "invalid", message: expect.stringContaining("at most 31") });
+    // One day and 31 days are fine.
+    expect((await api.copyRange("2031-03-03", "2031-03-03", "2031-03-04")).copied).toBe(0);
+    expect((await api.copyRange("2031-03-01", "2031-03-31", "2031-05-01")).copied).toBe(0);
+  });
+});
+
+describe("the demo's move with an edit (D102)", () => {
+  it("moves a series occurrence to another day and time in one undo step", async () => {
+    const api = createDemoApi();
+    const id = await api.createItem({
+      type_id: "core/block", title: "Stretch", date: "2026-10-12", start_min: 480, dur_min: 15, recur: "daily",
+    });
+    const done = await api.editOccurrence(id, "2026-10-14", "this", { start_min: 500 }, "2026-10-16");
+    expect(done).toEqual({ item_id: expect.not.stringMatching(id), undo_step: expect.any(Number) });
+    expect(await api.getItem(done.item_id)).toMatchObject({ date: "2026-10-16", start_min: 500, recur: null });
+    expect(await api.nextUndoLabel()).toBe('Moved "Stretch"');
+    await api.undoStep(done.undo_step as number);
+    expect(await api.getItem(done.item_id)).toBeNull();
+    expect((await api.occurrences(...WEEK)).filter((o) => o.item_id === id)).toHaveLength(7);
+  });
+
+  it("refuses a new date with a scope other than this", async () => {
+    const api = createDemoApi();
+    const id = await api.createItem({
+      type_id: "core/block", title: "Stretch", date: "2026-10-12", start_min: 480, dur_min: 15, recur: "daily",
+    });
+    await expect(api.editOccurrence(id, "2026-10-14", "all", {}, "2026-10-16")).rejects.toMatchObject({ code: "invalid" });
   });
 });

@@ -1248,6 +1248,117 @@ fn items_move_occurrence_rolls_back_when_the_move_fails() {
 }
 
 #[test]
+fn items_move_and_edit_occurrence_is_the_two_calls_in_one_step() {
+    let edit = ItemEdit {
+        start_min: Some(570),
+        ..ItemEdit::default()
+    };
+    // The two calls it replaces, on one store...
+    let mut two = Store::open_in_memory().unwrap();
+    let gym2 = busy_series(&mut two);
+    let moved2 = two
+        .move_occurrence(&gym2, d("2026-10-05"), d("2026-10-08"))
+        .unwrap();
+    two.edit_occurrence(&moved2, d("2026-10-08"), EditScope::This, &edit)
+        .unwrap();
+
+    // ... and the one call, on another that starts the same.
+    let mut one = Store::open_in_memory().unwrap();
+    let gym = busy_series(&mut one);
+    let before = common::snapshot(&one);
+    let steps = common::undo_step_count(&one);
+    let moved = one
+        .move_and_edit_occurrence(&gym, d("2026-10-05"), d("2026-10-08"), &edit)
+        .unwrap();
+    assert_ne!(moved, gym);
+    assert_eq!(common::undo_step_count(&one), steps + 1);
+    assert_eq!(one.next_undo_label().unwrap().as_deref(), Some("Move item"));
+
+    let row = one.get_item(&moved).unwrap().unwrap();
+    assert_eq!(
+        (row.date, row.recur, row.start_min),
+        (d("2026-10-08"), None, 570)
+    );
+    let row2 = two.get_item(&moved2).unwrap().unwrap();
+    assert_eq!(
+        (row.date, row.start_min, row.dur_min),
+        (row2.date, row2.start_min, row2.dur_min)
+    );
+    assert_eq!(actual_dates(&one, &moved), actual_dates(&two, &moved2));
+    assert_eq!(running_date(&one, &moved), running_date(&two, &moved2));
+    assert_eq!(
+        exceptions(&one, &gym),
+        [("2026-10-05".into(), "detached".into(), Some(moved.clone()))]
+    );
+    assert_eq!(todo_link(&one, "t5"), Some((moved, "2026-10-08".into())));
+
+    // One undo puts the series back exactly.
+    one.undo().unwrap().unwrap();
+    assert_eq!(common::snapshot(&one), before);
+}
+
+#[test]
+fn items_move_and_edit_occurrence_on_a_one_off_edits_and_moves_it() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = s
+        .create_item(&new_item("Once", "2026-10-05", 60, 30))
+        .unwrap();
+    let before = common::snapshot(&s);
+    let edit = ItemEdit {
+        start_min: Some(600),
+        ..ItemEdit::default()
+    };
+    let got = s
+        .move_and_edit_occurrence(&id, d("2026-10-05"), d("2026-10-09"), &edit)
+        .unwrap();
+    assert_eq!(got, id);
+    let row = s.get_item(&id).unwrap().unwrap();
+    assert_eq!((row.date, row.start_min), (d("2026-10-09"), 600));
+    assert_eq!(item_count(&s), 1);
+    s.undo().unwrap().unwrap();
+    assert_eq!(common::snapshot(&s), before);
+}
+
+#[test]
+fn items_move_and_edit_occurrence_rolls_back_when_the_edit_is_refused() {
+    let mut s = Store::open_in_memory().unwrap();
+    let gym = busy_series(&mut s);
+    let before = common::snapshot(&s);
+    let steps = common::undo_step_count(&s);
+    let bad = ItemEdit {
+        start_min: Some(-5),
+        ..ItemEdit::default()
+    };
+    let result = s.move_and_edit_occurrence(&gym, d("2026-10-05"), d("2026-10-08"), &bad);
+    assert!(matches!(result, Err(StoreError::InvalidInput { .. })));
+    // An end past the limit is refused after the detach and the move were made.
+    let long = ItemEdit {
+        dur_min: Some(1000),
+        start_min: Some(2000),
+        ..ItemEdit::default()
+    };
+    let result = s.move_and_edit_occurrence(&gym, d("2026-10-05"), d("2026-10-08"), &long);
+    assert!(result.is_err());
+    assert_eq!(common::snapshot(&s), before);
+    assert_eq!(common::undo_step_count(&s), steps);
+}
+
+#[test]
+fn items_move_and_edit_occurrence_needs_a_real_occurrence() {
+    let mut s = Store::open_in_memory().unwrap();
+    let gym = busy_series(&mut s);
+    s.skip(&gym, d("2026-10-07")).unwrap();
+    let edit = ItemEdit {
+        start_min: Some(600),
+        ..ItemEdit::default()
+    };
+    assert!(matches!(
+        s.move_and_edit_occurrence(&gym, d("2026-10-07"), d("2026-10-09"), &edit),
+        Err(StoreError::NotAnOccurrence { .. })
+    ));
+}
+
+#[test]
 fn items_set_recur_none_keeps_a_timer_on_the_kept_day_and_undoes_in_one_step() {
     let mut s = Store::open_in_memory().unwrap();
     let gym = busy_series(&mut s); // a timer runs on the 5th
@@ -1886,4 +1997,27 @@ fn store_rejects_invalid_new_item_with_typed_error() {
         })
     ));
     assert_eq!(s.get_item(&id).unwrap().unwrap().type_id, "core/event");
+}
+
+#[test]
+fn items_with_id_prefix_finds_by_the_start_of_the_id_without_dashes() {
+    let mut s = Store::open_in_memory().unwrap();
+    let a = s.create_item(&new_item("A", "2026-12-03", 60, 30)).unwrap();
+    let b = s.create_item(&new_item("B", "2026-12-04", 60, 30)).unwrap();
+    let bare = |id: &str| id.replace('-', "");
+
+    // The whole id and its first five characters, dashes or not.
+    let whole = s.items_with_id_prefix(&bare(&a)).unwrap();
+    assert_eq!(whole.iter().map(|i| &i.id).collect::<Vec<_>>(), [&a]);
+    let five = s.items_with_id_prefix(&bare(&a)[..5]).unwrap();
+    assert!(five.iter().any(|i| i.id == a));
+    // A prefix that crosses the first dash still matches the id without dashes.
+    let across = s.items_with_id_prefix(&bare(&b)[..12]).unwrap();
+    assert_eq!(across.iter().map(|i| &i.id).collect::<Vec<_>>(), [&b]);
+    // Nothing starts with a string no id starts with, and `%` is not a wildcard.
+    assert!(s.items_with_id_prefix("zzzz").unwrap().is_empty());
+    assert!(s.items_with_id_prefix("%").unwrap().is_empty());
+    // An empty prefix is every item, in date order.
+    let every = s.items_with_id_prefix("").unwrap();
+    assert_eq!(every.iter().map(|i| &i.id).collect::<Vec<_>>(), [&a, &b]);
 }

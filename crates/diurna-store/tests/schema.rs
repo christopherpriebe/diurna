@@ -228,6 +228,70 @@ fn store_refuses_someone_elses_database_and_leaves_it_alone() {
 }
 
 #[test]
+fn a_file_that_is_not_a_database_is_a_damaged_file() {
+    let (_dir, path) = temp_db();
+    std::fs::write(
+        &path,
+        b"these are notes, not a database, and long enough to have a header",
+    )
+    .unwrap();
+    let err = Store::open(&path).unwrap_err();
+    assert!(err.is_damaged_file(), "{err:?}");
+}
+
+#[test]
+fn a_database_with_a_mangled_page_is_a_damaged_file() {
+    let (_dir, path) = temp_db();
+    {
+        let store = Store::open(&path).unwrap();
+        drop(store);
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "journal_mode", "DELETE").unwrap();
+    }
+    // Overwrite everything after the 100-byte header with garbage: the schema
+    // page cannot be read.
+    let mut bytes = std::fs::read(&path).unwrap();
+    for byte in bytes.iter_mut().skip(100) {
+        *byte = 0xA5;
+    }
+    std::fs::write(&path, bytes).unwrap();
+    let err = Store::open(&path).unwrap_err();
+    assert!(err.is_damaged_file(), "{err:?}");
+}
+
+#[test]
+fn someone_elses_database_is_a_damaged_file_but_a_refused_build_is_not() {
+    let (_dir, path) = temp_db();
+    {
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE notes (id TEXT);").unwrap();
+        conn.pragma_update(None, "application_id", 0x1234_5678)
+            .unwrap();
+    }
+    assert!(Store::open(&path).unwrap_err().is_damaged_file());
+
+    let (_dir, old) = temp_db();
+    old_build_database(&old, 4);
+    assert!(!Store::open(&old).unwrap_err().is_damaged_file());
+    assert!(!StoreError::SchemaTooNew {
+        found: 99,
+        supported: 1
+    }
+    .is_damaged_file());
+}
+
+#[test]
+fn a_file_that_cannot_be_opened_is_not_a_damaged_file() {
+    let (dir, _path) = temp_db();
+    // A folder where the database should be: SQLite cannot open it, but there
+    // is nothing wrong with any database.
+    let err = Store::open(dir.path()).unwrap_err();
+    assert!(!err.is_damaged_file(), "{err:?}");
+    let missing = dir.path().join("no-such-folder").join("diurna.sqlite");
+    assert!(!Store::open(missing).unwrap_err().is_damaged_file());
+}
+
+#[test]
 fn an_empty_headerless_file_is_a_new_database() {
     // A zero-byte file and a file SQLite created but never wrote to.
     let (_dir, path) = temp_db();

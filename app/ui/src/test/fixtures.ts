@@ -1,4 +1,4 @@
-import type { ItemTypeInfo, Item, Occurrence, Plugin } from "../lib/api";
+import type { ItemTypeInfo, Item, Occurrence, OccurrenceEdited, Plugin } from "../lib/api";
 import type { Clock, DateString, Minutes } from "../lib/dates";
 
 /**
@@ -34,6 +34,11 @@ export const wednesdayClock: Clock = () => new Date(2026, 9, 14, 14, 20, 0);
 export const deepWork: Occurrence = makeOccurrence("dw", "2026-10-13", [540, 660], {
   title: "Deep work",
 });
+
+/** What `editOccurrence` resolves to for an edit that landed on `itemId` and recorded the undo step `undoStep` (none by default, so no Undo is offered). */
+export function edited(itemId: string, undoStep: number | null = null): OccurrenceEdited {
+  return { item_id: itemId, undo_step: undoStep };
+}
 
 /**
  * A stored `core/event` item for tests: one-off, 9:00 to 10:00 on Tuesday 13

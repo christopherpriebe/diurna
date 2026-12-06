@@ -2,12 +2,13 @@
  * Pure rules for the slash part of the quick-add line (D65): which command the
  * first token is being typed as, how a command completes, which commands the
  * type picker offers, how choosing a type rewrites the first token, and the
- * habit hint. The backend resolves a typed command exactly (`diurna_core::slash`);
+ * habit hint and the reserved-command hint. The backend resolves a typed command exactly (`diurna_core::slash`);
  * everything here only helps typing.
  *
  * @module
  */
 import type { QuickReading, SlashCommand } from "./api";
+import { isApplePlatform } from "./platform";
 
 /** The id of the built-in event type, whose command `/event` is the default and the escape for a title that starts with `/`. */
 export const EVENT_TYPE_ID = "core/event";
@@ -151,4 +152,26 @@ export function habitHint(input: string, commands: readonly SlashCommand[]): str
   const command = habitCommand(input, commands);
   if (!command) return null;
   return command.kind === "todo" ? `/${command.name} adds it as a todo` : `/${command.name} makes it a ${command.label}`;
+}
+
+/**
+ * The quiet hint for a line that starts with a command name the core reserves
+ * for later and does not build (D118): `/go` goes to the search palette
+ * (`⌘K` on a Mac, `Ctrl+K` elsewhere) and `/help` to the command list. `null`
+ * for any other first token, for a plain line, and when the command table has a
+ * real command of that name or alias. The first token is read as the backend
+ * reads it (any case, one trailing comma). It never applies together with the
+ * habit hint, which needs a plain line.
+ */
+export function reservedHint(
+  input: string,
+  commands: readonly SlashCommand[],
+  platform: string = typeof navigator === "undefined" ? "" : navigator.platform || navigator.userAgent,
+): string | null {
+  const token = firstToken(input);
+  if (!token || !token.text.startsWith("/")) return null;
+  const name = commandNameOf(token.text);
+  if (name !== "go" && name !== "help") return null;
+  if (commands.some((command) => commandNames(command).includes(name))) return null;
+  return name === "go" ? `${isApplePlatform(platform) ? "⌘K" : "Ctrl+K"} goes to dates and places` : "Type / to list the commands";
 }

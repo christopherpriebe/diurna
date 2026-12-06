@@ -1,12 +1,12 @@
 import { fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type Item } from "./lib/api";
+import { ApiError, type Item, type OccurrenceEdited } from "./lib/api";
 import { ASIDE, DW, GYM, commitField, field, gymOccurrence, openItem, shows } from "./test/detailPanel";
 import { deferred, tick } from "./test/async";
 import { createFakeApi } from "./test/fakeApi";
 import { emptyGroups } from "./test/todoFixtures";
-import { deepWork, makeOccurrence } from "./test/fixtures";
+import { deepWork, edited, makeOccurrence } from "./test/fixtures";
 import { mockNarrow, restoreMatchMedia } from "./test/narrow";
 import { renderApp } from "./test/renderApp";
 import { setupTodoApp } from "./test/todoApp";
@@ -151,7 +151,7 @@ describe("undo", () => {
   });
 
   it("waits for a panel action in flight, then undoes and shows the result", async () => {
-    const edit = deferred<string>();
+    const edit = deferred<OccurrenceEdited>();
     const editOccurrence = vi.fn(() => edit.promise);
     const undo = vi.fn(async () => ({ id: 1, label: "Rename item" }));
     const api = createFakeApi({
@@ -167,7 +167,7 @@ describe("undo", () => {
     undoKey();
     await tick();
     expect(undo).not.toHaveBeenCalled(); // the rename has not finished
-    edit.resolve("dw");
+    edit.resolve(edited("dw"));
     await waitFor(() => expect(undo).toHaveBeenCalledOnce());
     expect(await screen.findByText("Undid: Rename item")).toBeInTheDocument();
   });
@@ -187,7 +187,7 @@ describe("undo", () => {
         },
         editOccurrence: async (id, _date, _scope, edit) => {
           order.push(`edit ${edit.title}`);
-          return id;
+          return edited(id);
         },
       },
     });

@@ -12,6 +12,7 @@ import { openItem } from "./detailPanel";
 import { createFakeApi, emptyPluginsUpdate } from "./fakeApi";
 import { commandDef, pluginWithCommands } from "./paletteFixtures";
 import { box, pressSearch } from "./searchApp";
+import { page } from "./searchHits";
 import { run, runOccurrence } from "./pluginPanel";
 import { renderApp } from "./renderApp";
 
@@ -31,7 +32,7 @@ export const running = () =>
 /** The preview a command gets unless a test scripts another. */
 export const previewOf = (summary: string, token = "t1", details: string[] = []): CommandPreview => ({ summary, details, edits: 1, token });
 /** The result of a run unless a test scripts another. */
-export const resultOf = (summary: string, rerun = false): CommandRun => ({ summary, details: [], edits: 1, rerun });
+export const resultOf = (summary: string, rerun = false): CommandRun => ({ summary, details: [], edits: 1, rerun, undo_step: null });
 
 /** Options of {@link setupCommands}. */
 export interface CommandOptions {
@@ -46,7 +47,7 @@ export function setupCommands(options: CommandOptions = {}) {
   const plugins = options.plugins ?? [geometry(), running()];
   const previewCommand = vi.fn<Api["previewCommand"]>(options.preview ?? (async (_p, command) => previewOf(`Summary of ${command}`)));
   const runCommand = vi.fn<Api["runCommand"]>(options.run ?? (async (_p, command) => resultOf(`Summary of ${command}`)));
-  const search = vi.fn<Api["search"]>(async () => []);
+  const search = vi.fn<Api["search"]>(async () => page([]));
   const undo = vi.fn<Api["undo"]>(options.undo ?? (async () => null));
   const pluginState = vi.fn<Api["pluginState"]>(async () => emptyPluginsUpdate({ revision: 1, plugins: structuredClone(plugins) }));
   const api = createFakeApi({

@@ -20,11 +20,13 @@
 //!
 //! # Layout
 //!
-//! This module holds the public hit types, [`Store::search`] and the code that
-//! turns candidate rows into hits: `Matcher` picks the candidates,
-//! `item_hits` and `todo_hits` build the hits and `sort_key` orders the item
-//! hits. The pure text helpers (the substring rule and snippets) live in the
-//! private `text` submodule.
+//! This module holds the public hit types, [`Store::search`] and
+//! [`Store::search_page`] (the same search cut after a limit) and the code
+//! that turns candidate rows into hits: `Matcher` picks the candidates,
+//! `item_hits` and `todo_hits` find and count every hit but build only the
+//! first `limit` of them, and `sort_key` orders the item hits. The pure text
+//! helpers (the substring rule and snippets) live in the private `text`
+//! submodule.
 //!
 //! The hit types and the ordering rules are documented on [`Store::search`].
 
@@ -33,15 +35,15 @@ mod text;
 use std::collections::HashMap;
 
 use diurna_core::{Date, Minutes, Rule};
-use rusqlite::{params_from_iter, Connection};
+use rusqlite::{params, params_from_iter, Connection};
 
-use crate::columns::{collect_rows, opt_date_col};
+use crate::columns::{collect_rows, opt_date_col, SqlDate};
 use crate::items::query_items;
 use crate::occurrences::{load_series_exceptions, recurrence_of};
 use crate::todo_tree::Forest;
 use crate::todos::query_todos_with_block;
 use crate::{CoveringLink, Store, StoreError, StoredItem, Todo};
-use text::{find_match, snippet};
+use text::{contains, find_match, note_contains, snippet};
 
 /// The trigram tokenizer cannot match queries shorter than this many characters.
 const TRIGRAM_LEN: usize = 3;
@@ -112,6 +114,9 @@ pub struct ItemHit {
     /// hits, the day's note for [`DayNote`](ItemHitKind::DayNote). `None` when
     /// the note does not contain the query (the title did).
     pub note: Option<Snippet>,
+    /// Whether the occurrence at `date` has an actual (a logged span or a
+    /// stopped timer), so the hit can be drawn solid instead of outlined.
+    pub has_actual: bool,
 }
 
 /// A hit on a todo.
@@ -142,6 +147,17 @@ pub enum SearchHit {
     Item(ItemHit),
     /// A match in a todo's text.
     Todo(TodoHit),
+}
+
+/// One page of search results: the first hits, and how many there are in all.
+/// See [`Store::search_page`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchPage {
+    /// The first hits, in the order of [`Store::search`], at most the limit.
+    pub hits: Vec<SearchHit>,
+    /// How many hits the query has in all (`hits.len()` when none were left
+    /// out), so the caller can say how many it did not show.
+    pub total: usize,
 }
 
 impl Store {
@@ -210,43 +226,147 @@ impl Store {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn search(&self, query: &str, today: Date) -> Result<Vec<SearchHit>, StoreError> {
+        Ok(self.search_page(query, today, usize::MAX)?.hits)
+    }
+
+    /// Like [`Store::search`], but builds only the first `limit` hits and
+    /// counts the rest.
+    ///
+    /// The hits are exactly the first `limit` of what `search` returns, in
+    /// its order (item hits, then todo hits), and `total` is the length of
+    /// that whole result. Hits past the limit are found and counted but never
+    /// built: no ancestor texts, no snippets, no `has_actual` lookup, no todo
+    /// rows beyond the limit. That keeps a query with thousands of hits (a
+    /// single letter, say) cheap for a caller that shows a screenful.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::search`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use diurna_core::Date;
+    /// use diurna_store::Store;
+    ///
+    /// let mut store = Store::open_in_memory()?;
+    /// for text in ["Buy milk", "Milk the cow", "Pay rent"] {
+    ///     store.add_todo(text)?;
+    /// }
+    /// let page = store.search_page("milk", Date::parse("2026-10-11")?, 1)?;
+    /// assert_eq!((page.hits.len(), page.total), (1, 2));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn search_page(
+        &self,
+        query: &str,
+        today: Date,
+        limit: usize,
+    ) -> Result<SearchPage, StoreError> {
         let query = query.trim();
         if query.is_empty() {
-            return Ok(Vec::new());
+            return Ok(SearchPage {
+                hits: Vec::new(),
+                total: 0,
+            });
         }
-        let matcher = Matcher::new(query);
+        search_snapshot(&self.conn, query, today, limit)
+    }
+}
 
-        let mut items = item_hits(&self.conn, &matcher, today)?;
-        items.sort_by_key(|hit| sort_key(hit, today));
-        let todos = todo_hits(&self.conn, &matcher)?;
-        Ok(items
+/// [`Store::search_page`] for a trimmed, non-empty `query`.
+///
+/// All the reads run in one deferred read transaction: the item and todo
+/// reads (and the todo count and its re-read) see one snapshot, so `total` and
+/// `hits` agree even if another process commits meanwhile (the command line
+/// beside the app, D127). Dropping the transaction ends it; nothing is written.
+fn search_snapshot(
+    conn: &Connection,
+    query: &str,
+    today: Date,
+    limit: usize,
+) -> Result<SearchPage, StoreError> {
+    let matcher = Matcher::new(query);
+    let snapshot = conn.unchecked_transaction()?;
+    let (items, item_total) = item_hits(&snapshot, &matcher, today, limit)?;
+    let (todos, todo_total) = todo_hits(&snapshot, &matcher, limit - items.len())?;
+    Ok(SearchPage {
+        hits: items
             .into_iter()
             .map(SearchHit::Item)
             .chain(todos.into_iter().map(SearchHit::Todo))
-            .collect())
-    }
+            .collect(),
+        total: item_total + todo_total,
+    })
 }
 
 /// The prototype's order: upcoming hits (date >= today) first, ascending,
 /// then past ones, newest first.
-fn sort_key(hit: &ItemHit, today: Date) -> (bool, i64, Minutes) {
-    let days = hit.date.to_epoch_days();
-    let upcoming = hit.date >= today;
-    (
-        !upcoming,
-        if upcoming { days } else { -days },
-        hit.start_min,
-    )
+fn sort_key(date: Date, start_min: Minutes, today: Date) -> (bool, i64, Minutes) {
+    let days = date.to_epoch_days();
+    let upcoming = date >= today;
+    (!upcoming, if upcoming { days } else { -days }, start_min)
 }
 
-/// The todo hits, in creation order, each with its ancestors' texts and its
-/// nearest link.
-fn todo_hits(conn: &Connection, matcher: &Matcher) -> Result<Vec<TodoHit>, StoreError> {
-    let todos = query_todos_with_block(
-        conn,
-        &format!("WHERE {}", matcher.nominate("t.id", "ref_id", "'todo'")),
-        params_from_iter(&matcher.phrase),
-    )?;
+/// How many todo ids `todo_hits` re-reads in one statement.
+const KEPT_CHUNK: usize = 100;
+
+/// The todo hits, in creation order: the first `limit` built in full (with
+/// their ancestors' texts and nearest link), and how many there are in all.
+///
+/// The todos are first read as `(id, text)` only, which is all that is needed
+/// to find and count the matches; the rest of the row, the block and the tree
+/// are read for the `limit` hits that are kept.
+fn todo_hits(
+    conn: &Connection,
+    matcher: &Matcher,
+    limit: usize,
+) -> Result<(Vec<TodoHit>, usize), StoreError> {
+    let sql = format!(
+        "SELECT t.id, t.text FROM todos t WHERE {} ORDER BY t.position",
+        matcher.nominate("t.id", "ref_id", "'todo'")
+    );
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let mut rows = stmt.query(params_from_iter(&matcher.phrase))?;
+    let mut total = 0;
+    let mut kept: Vec<String> = Vec::new();
+    while let Some(row) = rows.next()? {
+        let text = row.get_ref(1)?.as_str().map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(e))
+        })?;
+        if !contains(text, matcher.query) {
+            continue;
+        }
+        total += 1;
+        if kept.len() < limit {
+            kept.push(row.get(0)?);
+        }
+    }
+    if kept.is_empty() {
+        return Ok((Vec::new(), total));
+    }
+
+    // In chunks of `KEPT_CHUNK` ids: one `?` per id would pass SQLite's limit
+    // on variables for a search that keeps tens of thousands of todos, and
+    // would prepare (and cache) a statement per distinct count. Each chunk is
+    // in creation order and the chunks follow `kept`, so the order is kept.
+    let mut todos = Vec::with_capacity(kept.len());
+    let marks = vec!["?"; KEPT_CHUNK].join(", ");
+    let where_sql = format!("WHERE t.id IN ({marks})");
+    for chunk in kept.chunks(KEPT_CHUNK) {
+        // The last chunk is padded with its own last id (a repeat in `IN` finds
+        // the row once) so every chunk is the one cached statement.
+        let padding = chunk
+            .last()
+            .into_iter()
+            .cycle()
+            .take(KEPT_CHUNK - chunk.len());
+        todos.extend(query_todos_with_block(
+            conn,
+            &where_sql,
+            params_from_iter(chunk.iter().chain(padding)),
+        )?);
+    }
     let mut hits = Vec::new();
     for (todo, block) in todos {
         let Some(text_match) = find_match(&todo.text, matcher.query) else {
@@ -265,17 +385,15 @@ fn todo_hits(conn: &Connection, matcher: &Matcher) -> Result<Vec<TodoHit>, Store
             covered_by: None,
         });
     }
-    if !hits.is_empty() {
-        // The tree around the hits, from one more query.
-        let forest = Forest::load(conn)?;
-        for hit in &mut hits {
-            if let Some(i) = forest.position(&hit.todo.id) {
-                hit.path = forest.path(i);
-                hit.covered_by = forest.covered_by(i);
-            }
+    // The tree around the hits, from one more query.
+    let forest = Forest::load(conn)?;
+    for hit in &mut hits {
+        if let Some(i) = forest.position(&hit.todo.id) {
+            hit.path = forest.path(i);
+            hit.covered_by = forest.covered_by(i);
         }
     }
-    Ok(hits)
+    Ok((hits, total))
 }
 
 /// The candidate notes of the items, split into each item's own note and the
@@ -318,14 +436,30 @@ impl CandidateNotes {
     }
 }
 
-/// All item hits, unordered except that each series' own hit precedes its
-/// day-note hits and the rest follows item id order.
+/// An item hit that is known to exist but not built yet: which item, which
+/// occurrence, and where it sorts. Finding these is cheap; building the hit
+/// is not (a note snippet and a database lookup), so only the hits that are
+/// shown are built.
+struct Draft {
+    /// Index of the item in the candidate list.
+    item: usize,
+    /// The occurrence the hit opens.
+    date: Date,
+    /// What kind of occurrence it is.
+    kind: ItemHitKind,
+    /// The hit's place in the result, see [`sort_key`].
+    order: (bool, i64, Minutes),
+}
+
+/// The item hits in order: the first `limit` built in full, and how many
+/// there are in all.
 fn item_hits(
     conn: &Connection,
     matcher: &Matcher,
     today: Date,
-) -> Result<Vec<ItemHit>, StoreError> {
-    let mut notes = CandidateNotes::load(conn, matcher)?;
+    limit: usize,
+) -> Result<(Vec<ItemHit>, usize), StoreError> {
+    let notes = CandidateNotes::load(conn, matcher)?;
     // Items whose title or note was nominated.
     let items = query_items(
         conn,
@@ -336,91 +470,129 @@ fn item_hits(
         params_from_iter(&matcher.phrase),
     )?;
 
-    let mut hits = Vec::new();
-    for item in &items {
-        hits.extend(hits_for_item(conn, matcher, today, item, &mut notes)?);
+    // Each series' own hit precedes its day-note hits and the rest follows
+    // item id order; the sort is stable, so that is the order of ties.
+    let mut drafts = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        drafts_for_item(conn, matcher, today, (index, item), &notes, &mut drafts)?;
     }
-    Ok(hits)
+    drafts.sort_by_key(|draft| draft.order);
+
+    let total = drafts.len();
+    let hits = drafts
+        .iter()
+        .take(limit)
+        .map(|draft| build_hit(conn, matcher.query, &items[draft.item], draft, &notes))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok((hits, total))
 }
 
-/// The hits of one candidate `item`: one for a one-off, or for a series one
-/// at its next occurrence and one per matching day note. Takes the item's
-/// day notes out of `notes`.
-fn hits_for_item(
+/// Adds the hits of one candidate `item` (with its index in the candidate
+/// list) to `drafts`: one for a one-off, or for a series one at its next
+/// occurrence and one per matching day note.
+fn drafts_for_item(
     conn: &Connection,
     matcher: &Matcher,
     today: Date,
-    item: &StoredItem,
-    notes: &mut CandidateNotes,
-) -> Result<Vec<ItemHit>, StoreError> {
+    (index, item): (usize, &StoredItem),
+    notes: &CandidateNotes,
+    drafts: &mut Vec<Draft>,
+) -> Result<(), StoreError> {
     let query = matcher.query;
-    let title_match = find_match(&item.title, query);
-    let own_note = notes.own.get(&item.id).and_then(|t| snippet(t, query));
-    let main_matches = title_match.is_some() || own_note.is_some();
-    let mut day_notes = notes.days.remove(&item.id).unwrap_or_default();
-
-    let Some(recurrence) = recurrence_of(item) else {
-        return Ok(if main_matches {
-            vec![hit(
-                item,
-                item.date,
-                ItemHitKind::OneOff,
-                title_match,
-                own_note,
-            )]
-        } else {
-            Vec::new()
+    let main_matches = contains(&item.title, query)
+        || notes
+            .own
+            .get(&item.id)
+            .is_some_and(|text| note_contains(text, query));
+    let mut push = |date: Date, kind: ItemHitKind| {
+        drafts.push(Draft {
+            item: index,
+            date,
+            kind,
+            order: sort_key(date, item.start_min, today),
         });
     };
+
+    let Some(recurrence) = recurrence_of(item) else {
+        if main_matches {
+            push(item.date, ItemHitKind::OneOff);
+        }
+        return Ok(());
+    };
+    let mut day_notes: Vec<Date> = notes
+        .days
+        .get(&item.id)
+        .into_iter()
+        .flatten()
+        .filter(|(_, text)| note_contains(text, query))
+        .map(|(day, _)| *day)
+        .collect();
     // A scan nominates every series; skip loading the exceptions (a query
     // per series) of those that cannot produce a hit.
     if !main_matches && day_notes.is_empty() {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let exceptions = load_series_exceptions(conn, &item.id)?;
 
-    let mut hits = Vec::new();
     if let (true, Some(rule)) = (main_matches, item.recur) {
         if let Some(date) = recurrence.next_occurrence(today, &exceptions) {
-            let kind = ItemHitKind::Series {
-                rule,
-                upcoming: date >= today,
-            };
-            hits.push(hit(item, date, kind, title_match, own_note));
+            push(
+                date,
+                ItemHitKind::Series {
+                    rule,
+                    upcoming: date >= today,
+                },
+            );
         }
     }
     day_notes.sort();
-    for (date, text) in day_notes {
-        if !recurrence.occurs_on(date, &exceptions) {
-            continue;
-        }
-        if let Some(note) = snippet(&text, query) {
-            let kind = ItemHitKind::DayNote;
-            hits.push(hit(item, date, kind, title_match, Some(note)));
+    for date in day_notes {
+        if recurrence.occurs_on(date, &exceptions) {
+            push(date, ItemHitKind::DayNote);
         }
     }
-    Ok(hits)
+    Ok(())
 }
 
-/// Builds a hit for `item` on `date`.
-fn hit(
+/// Builds the hit `draft` stands for, looking up whether that occurrence has
+/// an actual (one primary-key probe per hit).
+fn build_hit(
+    conn: &Connection,
+    query: &str,
     item: &StoredItem,
-    date: Date,
-    kind: ItemHitKind,
-    title_match: Option<TextRange>,
-    note: Option<Snippet>,
-) -> ItemHit {
-    ItemHit {
+    draft: &Draft,
+    notes: &CandidateNotes,
+) -> Result<ItemHit, StoreError> {
+    let note = match draft.kind {
+        ItemHitKind::DayNote => notes
+            .days
+            .get(&item.id)
+            .into_iter()
+            .flatten()
+            .find(|(day, _)| *day == draft.date)
+            .and_then(|(_, text)| snippet(text, query)),
+        _ => notes
+            .own
+            .get(&item.id)
+            .and_then(|text| snippet(text, query)),
+    };
+    let has_actual = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM item_actuals WHERE item_id = ?1 AND date = ?2)",
+        params![item.id, SqlDate(draft.date)],
+        |r| r.get(0),
+    )?;
+    Ok(ItemHit {
         item_id: item.id.clone(),
         type_id: item.type_id.clone(),
         title: item.title.clone(),
-        date,
+        date: draft.date,
         start_min: item.start_min,
         dur_min: item.dur_min,
-        kind,
-        title_match,
+        kind: draft.kind,
+        title_match: find_match(&item.title, query),
         note,
-    }
+        has_actual,
+    })
 }
 
 /// How candidate rows are nominated: through the FTS index for queries it

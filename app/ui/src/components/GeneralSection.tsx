@@ -3,6 +3,7 @@ import type { ThemeMode } from "../lib/theme";
 import type { Settings } from "../state/settings";
 import { Segmented } from "./Segmented";
 import { SplitThresholdRow } from "./SplitThresholdRow";
+import { VisibleHoursRows } from "./VisibleHoursRows";
 
 /** Props for {@link GeneralSection}. */
 export interface GeneralSectionProps {
@@ -18,8 +19,9 @@ const THEMES: { value: ThemeMode; label: string }[] = [
 ];
 
 /**
- * Settings → General: the theme (light, dark, or follow the system) and the
- * todo preferences ("Split todos longer than", see {@link SplitThresholdRow}).
+ * Settings → General: the theme (light, dark, or follow the system), the hours
+ * the calendar grid draws ("Day starts at" / "Day ends at", see
+ * {@link VisibleHoursRows}) and the todo preferences ("Split todos longer than", see {@link SplitThresholdRow}).
  * A theme choice applies at once and is saved in the backend, which applies it
  * before the first paint of the next start. When saving fails the choice stays
  * for this session and the message says so.
@@ -47,6 +49,14 @@ export function GeneralSection(props: GeneralSectionProps) {
           <Segmented options={THEMES} value={theme().mode()} onChange={(mode) => void theme().choose(mode)} aria-label="Theme" aria-describedby={hintId} />
         </li>
       </ul>
+      <section class="st-block" aria-labelledby="st-general-grid">
+        <h3 class="st-eyebrow" id="st-general-grid">
+          Calendar grid
+        </h3>
+        <ul class="st-list">
+          <VisibleHoursRows grid={props.settings.grid} />
+        </ul>
+      </section>
       <section class="st-block" aria-labelledby="st-general-todos">
         <h3 class="st-eyebrow" id="st-general-todos">
           Todos

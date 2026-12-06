@@ -1,6 +1,6 @@
 [package]
 name = "diurna-wasm-build"
-description = "Building plugin crates as WASM components: the target check xtask uses and the helper the tests of the host, the app and the plugins share"
+description = "Building plugin crates as WASM components: the target check xtask uses and the helper the tests of the host, the api, the app and the plugins share"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

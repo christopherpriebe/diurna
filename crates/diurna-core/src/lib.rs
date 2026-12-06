@@ -29,6 +29,9 @@
 //!   and the resolver that reads the first token of the quick-add line.
 //! - [`builtin`] holds the ids of the built-in plugins and item types
 //!   (`core`, `core/event`, `core/block`, the sleep night type), defined once.
+//! - [`placement`] holds the pure rules for filing a night under the date it
+//!   starts on and for moving an item into or out of the night frame when its
+//!   type changes.
 //! - [`tasks`] is the todo model and the fill that places todos into blocks.
 //! - [`CoreError`] is the single error type for parsing and validation.
 //!
@@ -57,6 +60,7 @@ pub mod builtin;
 mod date;
 mod error;
 mod fmt;
+pub mod placement;
 pub mod quick;
 mod recur;
 pub mod slash;

@@ -30,5 +30,6 @@ export function bootDemo(search: string): Required<AppProps> {
   const { api, pluginEvents } = createDemo(demoClock);
   // The screenshot scenarios (`scripts/shots/scenarios.mjs`) add a booking the sample week lacks through the api.
   Object.assign(window, { __diurnaDemoApi: api });
-  return { api, clock: demoClock, pluginEvents };
+  // Nothing writes to the demo's data from outside.
+  return { api, clock: demoClock, pluginEvents, dataEvents: async () => () => {} };
 }

@@ -3,6 +3,7 @@ import type { Plugin } from "../lib/api";
 import { APP_VERSION } from "../lib/appVersion";
 import { unhealthyCount } from "../lib/pluginStatus";
 import { SETTINGS_SECTIONS, type Settings } from "../state/settings";
+import type { ShortcutPrefs } from "../state/shortcutPrefs";
 import { DataSection } from "./DataSection";
 import { GeneralSection } from "./GeneralSection";
 import { KeyboardSection } from "./KeyboardSection";
@@ -32,6 +33,8 @@ export interface SettingsScreenProps {
   settings: Settings;
   /** The plugins, to flag an unhealthy one on the nav. */
   plugins: readonly Pick<Plugin, "health" | "enabled">[];
+  /** The keyboard preference of Settings → Keyboard. */
+  shortcuts: Pick<ShortcutPrefs, "singleKeys" | "setSingleKeys">;
 }
 
 /**
@@ -86,7 +89,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
             <GeneralSection settings={s()} />
           </Match>
           <Match when={s().section() === "keyboard"}>
-            <KeyboardSection />
+            <KeyboardSection shortcuts={props.shortcuts} />
           </Match>
           <Match when={s().section() === "plugins"}>
             <PluginsSection settings={s()} />

@@ -15,7 +15,8 @@
 //!
 //! # Registering them
 //!
-//! The app makes one call, `register_builtins`, at start-up, passing its
+//! `diurna-api`'s plugin host (shared by the app and the command line) makes
+//! one call, `register_builtins`, at start-up, passing its
 //! `Registry` and the sink for plugin log output. It registers every built-in
 //! listed above. A new built-in is added by adding its module and one line to
 //! that function.

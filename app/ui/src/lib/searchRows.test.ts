@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { itemHit, todoHit } from "../test/searchHits";
 import { makeTodo } from "../test/todoFixtures";
-import { groupRows, rowLabel, searchRow } from "./searchRows";
+import type { Proposal } from "./api";
+import { groupRows, matchProposals, proposalRow, rowLabel, searchRow } from "./searchRows";
 
 const TODAY = "2026-10-14";
 
@@ -40,6 +41,14 @@ describe("searchRow, items", () => {
       { text: "…bring 🏃 ", match: false },
       { text: "water", match: true },
     ]);
+  });
+});
+
+describe("searchRow, actual", () => {
+  it("carries the hit's has_actual for an item and is false for a todo", () => {
+    expect(searchRow(itemHit("Gym", { has_actual: true }), TODAY).actual).toBe(true);
+    expect(searchRow(itemHit("Gym"), TODAY).actual).toBe(false);
+    expect(searchRow(todoHit("Book physio"), TODAY).actual).toBe(false);
   });
 });
 
@@ -82,6 +91,11 @@ describe("rowLabel", () => {
     expect(rowLabel(searchRow(hit, TODAY))).toBe("Gym, Tue, Oct 13, 2026, 9–10am, bring towel");
   });
 
+  it("says that the occurrence has an actual, before the note", () => {
+    const hit = itemHit("Gym", { has_actual: true, note: { text: "bring towel", highlight: { start: 6, end: 11 } } });
+    expect(rowLabel(searchRow(hit, TODAY))).toBe("Gym, Tue, Oct 13, 2026, 9–10am, actual logged, bring towel");
+  });
+
   it("leaves out a missing note", () => {
     expect(rowLabel(searchRow(todoHit("Book physio"), TODAY))).toBe("Book physio, Todo, in inbox");
   });
@@ -104,5 +118,87 @@ describe("groupRows", () => {
 
   it("gives no groups for no rows", () => {
     expect(groupRows([])).toEqual([]);
+  });
+});
+
+describe("matchProposals (D114)", () => {
+  const proposal = (key: string, title: string, extra: Partial<Proposal> = {}): Proposal => ({
+    plugin: "running",
+    key,
+    context_id: `proposal:running:${key}`,
+    type_id: "running/run",
+    title,
+    date: "2026-10-17",
+    planned: { start: 540, end: 600 },
+    plan: [],
+    reason: "because",
+    mode: "ghost",
+    stale: false,
+    ...extra,
+  });
+  const long = proposal("long", "Long run · 14 km");
+  const tempo = proposal("tempo", "Tempo run · 8 km", { date: "2026-10-16", planned: { start: 450, end: 500 } });
+
+  it("finds proposals whose title holds every word of the query, in any case", () => {
+    expect(matchProposals([long, tempo], "LONG").map((m) => m.proposal.key)).toEqual(["long"]);
+    expect(matchProposals([long, tempo], "run 14").map((m) => m.proposal.key)).toEqual(["long"]);
+  });
+
+  it("lists them in time order, not in the order given", () => {
+    expect(matchProposals([long, tempo], "run").map((m) => m.proposal.key)).toEqual(["tempo", "long"]);
+  });
+
+  it("finds nothing for an empty query or one character, as commands do", () => {
+    expect(matchProposals([long], "")).toEqual([]);
+    expect(matchProposals([long], "  ")).toEqual([]);
+    expect(matchProposals([long], "l")).toEqual([]);
+    expect(matchProposals([long], "xyz")).toEqual([]);
+  });
+
+  it("marks the match in the title", () => {
+    expect(matchProposals([long], "long")[0]?.title).toEqual([
+      { text: "Long", match: true },
+      { text: " run · 14 km", match: false },
+    ]);
+  });
+});
+
+describe("proposalRow (D114)", () => {
+  const long: Proposal = {
+    plugin: "running",
+    key: "long",
+    context_id: "proposal:running:long",
+    type_id: "running/run",
+    title: "Long run · 14 km",
+    date: "2026-10-17",
+    planned: { start: 540, end: 660 },
+    plan: [],
+    reason: "because",
+    mode: "ghost",
+    stale: false,
+  };
+
+  it("writes the weekday and start of a proposal in this week, after the word Proposal", () => {
+    const row = proposalRow({ proposal: long, title: [{ text: long.title, match: false }] }, TODAY);
+    expect(row.kind).toBe("proposal");
+    expect(row.sub).toBe("Proposal · Sat 9am");
+    expect(row.actual).toBe(false);
+    expect(row.done).toBe(false);
+    expect(row.note).toBeNull();
+  });
+
+  it("adds the date outside the week of today, and says a stale proposal is stale", () => {
+    const later = { ...long, date: "2026-10-24", stale: true };
+    expect(proposalRow({ proposal: later, title: [] }, TODAY).sub).toBe("Proposal · stale · Sat Oct 24 9am");
+  });
+
+  it("has the word Proposal in its accessible name", () => {
+    const row = proposalRow({ proposal: long, title: [{ text: long.title, match: false }] }, TODAY);
+    expect(rowLabel(row)).toBe("Long run · 14 km, Proposal · Sat 9am");
+  });
+
+  it("is a group of its own among the rows", () => {
+    const rows = [searchRow(itemHit("a"), TODAY), proposalRow({ proposal: long, title: [] }, TODAY)];
+    expect(groupRows(rows).map((g) => g.kind)).toEqual(["item", "proposal"]);
   });
 });

@@ -590,7 +590,7 @@ Every arrow carries plain data: the frontend never calls a plugin, and a plugin 
 
 Plugin data lives in its own namespace on each item, so uninstalling a plugin never touches the items themselves. One SQLite file holds everything.
 
-The schema is one baseline (D66), not a migration chain. `crates/diurna-store/src/baseline.sql` holds the tables, indexes, `CHECK`s and the search and todo triggers; the undo triggers are generated from the table and column lists in `undo/generator.rs` when a new database is created, and a test checks the live schema against them. A new database is stamped `user_version` 1 and Diurna's `application_id`. An existing database that is not at the baseline is refused: one from an older build (no `application_id` and a nonzero version, from the migration chain before the baseline, or Diurna's id with a lower version) with `StoreError::DatabaseTooOld` ("this database was made by an older build of Diurna; delete it to start fresh"; the app prints it on stderr as it fails to start, so run it from a terminal to see it), one from a newer build with `SchemaTooNew`, and a SQLite file that is not Diurna's at all (another `application_id`, or tables and no header) with `NotADiurnaDatabase`, left untouched. Changing the schema means editing the baseline, and raising `user_version` refuses every existing database. One exception was made without the bump (D77): a version-1 database created before the search triggers moved to rowids opens as current but keeps its old, slower triggers and has no `search_fts_rows`, until it is recreated.
+The schema is one baseline (D66), not a migration chain. `crates/diurna-store/src/baseline.sql` holds the tables, indexes, `CHECK`s and the search and todo triggers; the undo triggers are generated from the table and column lists in `undo/generator.rs` when a new database is created, and a test checks the live schema against them. A new database is stamped `user_version` 1 and Diurna's `application_id`. An existing database that is not at the baseline is refused: one from an older build (no `application_id` and a nonzero version, from the migration chain before the baseline, or Diurna's id with a lower version) with `StoreError::DatabaseTooOld` ("this database was made by an older build of Diurna; delete it to start fresh"; the app writes it to stderr and its log and shows it in a dialog that offers to move the database aside into `backups/` and start fresh, D85, D129), one from a newer build with `SchemaTooNew`, and a SQLite file that is not Diurna's at all (another `application_id`, or tables and no header) with `NotADiurnaDatabase`, left untouched (the app offers the same move for it and for a corrupt file, D129). `Store::open_read_only` (D105) checks the same header and then only reads: no create, no WAL switch, no baseline and no D99 repair. Changing the schema means editing the baseline, and raising `user_version` refuses every existing database. One exception was made without the bump (D77, D99): a version-1 database created before the search triggers moved to rowids has no `search_fts_rows`, and opening it creates the map, fills it from `search_fts` and replaces the search triggers, in one transaction, before anything writes.
 
 | Table | Key columns | Purpose |
 | --- | --- | --- |
@@ -764,6 +764,8 @@ Until panels land, the plugin still works partially: moments, the weekly line an
 
 **Permissions.** A plugin gets nothing beyond `host.log` by default: no files, no network, and a clock that never moves. Later capabilities are named in the manifest's `permissions` and approved by the user at install. The first one will likely be `net:<host>` for syncing from services like Strava, which the host grants by linking a restricted `wasi:http` import for that host only. Today none is granted: names in `permissions` are only requested (the plugin list shows them so), and a name the host does not know is also logged in the plugin's log when it is registered.
 
+**Installing and uninstalling.** An installed plugin is a `*.wasm` in the data folder's `plugins/`, loaded at start (on a thread after the window opens, D97). Installing from Settings validates the component as `cargo xtask validate` does, copies it to `plugins/<id>.wasm` and starts it at once, replacing a running plugin of that id (D100). A file that is not a valid plugin, whose id is a built-in's, or whose id another file already provides is listed under "Not loaded" with the reason. Uninstalling removes the file, the registration, the plugin's proposals and its log; the data it stored (item fields, settings, collections, dismissed proposals) and the items of its types stay, so installing it again picks them up. README "Installing a plugin in the app" is the user's view.
+
 **Versioning.**
 
 - The WIT package carries the API version. The host loads plugins built against the current version only (0.2); there is no support for older ones (D66). It reads the version from the component's `manifest` export before instantiating anything, so any other version, including a 0.1 plugin, fails with "contract X unsupported; this host loads 0.2". A future 0.3 adds its own bindings next to the 0.2 ones, chosen by the same version check; nothing adapts one contract to another. `cargo xtask validate` reports the detected contract version. The plugin list does not carry it: every plugin it can list speaks the one contract the host loads. Within a minor version only new interfaces or worlds may be added.
@@ -800,9 +802,11 @@ diurna/
   wit/
     diurna-plugin.wit      the contract
   crates/
-    diurna-core/           dates and spans, recurrence, quick-add and slash parsing, the todo fill, ids of the built-ins
+    diurna-core/           dates and spans, recurrence, quick-add and slash parsing, the todo fill, the night-filing and retype placement rules, ids of the built-ins
     diurna-store/          SQLite baseline schema, queries
     diurna-host/           PluginRuntime trait, wasmtime host, scheduler, proposal cache
+    diurna-api/            the application API over the store and the host: functions, DTOs and errors, the plugin host and its driver, `Db` (the store behind a mutex, the clock and the host), the app log, the data folder (location, lock, opening); no Tauri
+    diurna-cli/            the `diurna` command-line tool: a library `run(...)` and a thin binary over diurna-api (D105); built-in plugins only, reads read-only, writes under the data folder's lock
     diurna-sdk/            for plugin authors: bindings, Plugin trait, builders, helpers
     diurna-builtin/        core, core-sleep and core-overhead, linked natively
     diurna-wasm-build/     building plugins as components: the target check for xtask, a test helper
@@ -812,9 +816,9 @@ diurna/
     geometry-dash/        external plugin: runs as rows, per-level stats
     climbing/             external plugin: climbs as rows, grade pyramid
   app/
-    src-tauri/            Tauri commands and events, wires core, store and host
+    src-tauri/            Tauri commands, events and window over diurna-api; the `async` calls of the managed `Db` (`DbAsync`)
     ui/                   SolidJS frontend
-  xtask/                  build, validate and install plugins; `cargo xtask check` runs the whole local gate
+  xtask/                  build, validate and install plugins, build and run the app (app, run, dev); `cargo xtask check` runs the whole local gate
 ```
 
 Because built-ins and external plugins share the `Plugin` trait, the same plugin can run natively in unit tests and as WASM in integration tests. Comparing the two outputs catches binding bugs early.
@@ -855,7 +859,7 @@ The command line at the bottom of the window (D65, `docs/designs/m6-slash-design
 
 ### Converting an item's type
 
-An existing item's type is changed with `set_item_type(item_id, date, scope, type_id)` (the detail panel's Type chip, D65). The store's `Store::set_item_type(item_id, date, scope, &TypeChange { type_id, place })` applies the change in one IMMEDIATE transaction and one undo step, "Change type". It applies the placement its caller passes (`place`); which types are allowed and when an item is filed into or out of a night (below) are decided by the app today (`place_for` in `app/src-tauri/src/api/retype.rs`, `require_creatable_type` in `api/slash.rs`, `file_night` in `api/nights.rs`), so a CLI would have to repeat those rules until they move into `diurna-core`.
+An existing item's type is changed with `set_item_type(item_id, date, scope, type_id)` (the detail panel's Type chip, D65). The store's `Store::set_item_type(item_id, date, scope, &TypeChange { type_id, place })` applies the change in one IMMEDIATE transaction and one undo step, "Change type". It applies the placement its caller passes (`place`); when an item is filed into or out of a night (below) is decided by the pure `diurna_core::placement::Retype::placement` (and `file_night`), which the app feeds with the item and the registry's answer to "is this type a night?" (`place_for` in `crates/diurna-api/src/retype.rs`); which types are allowed is decided by the app (`require_creatable_type` in `crates/diurna-api/src/slash.rs`), as it needs the plugin registry.
 
 - **Scopes.** They work as in `edit_occurrence`: This detaches the day, This and later splits the series, All edits the row. The answer names the item that now has the new type, how many todos were unlinked (`unlinked_todos`) and, when the item moved, the date it is filed under (`filed_date`).
 - **Which types.** Any creatable type: a type of a plugin that is on and not paused (core always is), the same list as the picker. An unknown type or one of a plugin that is off or paused is `invalid`. Setting the type the item already has does nothing and records no step.
@@ -907,7 +911,7 @@ Nested todos fill the work space the user declares (D59). The full design is `do
 
 ## Milestones and open questions
 
-Each milestone ends with something usable day to day, and the WASM host comes only after the contract has been proven natively.
+Each milestone ends with something usable day to day, and the WASM host comes only after the contract has been proven natively. Milestones 1 to 7 are built; `ROADMAP.md` lists what is built and what could come next.
 
 1. **Core app.** Port the prototype to Tauri and SQLite: grids, quick add, plan vs actual, recurrence, todos, search, notes, duplication. No plugins yet.
 2. **Contract and native host.** Write the WIT at 0.1, build the SDK trait, and reimplement sleep and overhead as native built-ins. Done when the app matches the prototype.
@@ -915,6 +919,7 @@ Each milestone ends with something usable day to day, and the WASM host comes on
 4. **Stress the contract.** Write the Geometry Dash and climbing plugins, then revise the WIT to 0.2 with whatever they needed.
 5. **Task management.** Nested todos with due dates, priorities and estimates, a "too long, split it" nudge, and a live fill that proposes todos into work blocks the user marks "Open for todos", and a quick task syntax (`+todos`, `due fri !high 1h30`). See "Task management" (D59, `docs/designs/m5-tasks-design.md`).
 6. **Explicit item types.** Quick-add becomes a slash command line: plain text is an event and a type is chosen on purpose, with `/sleep`, `/block`, `/todo` and the types of plugins, or with the type chip. The detail panel gets a Type picker that converts an existing item. See "Quick-add and slash commands" and "Converting an item's type" (D65, `docs/designs/m6-slash-design.md`).
+7. **Command-line tool.** A `diurna` binary over `diurna-api` that reads days, weeks, todos and search while the app runs, and writes (quick-add, todos, edit, type, repeat, delete, undo, backup) under the data folder's lock. Built-in plugins only (D105, `docs/designs/cli-design.md`).
 
 **Open questions**
 

@@ -11,6 +11,7 @@ import type { QuickReading } from "./lib/api";
 import { ASIDE, commitField, field } from "./test/detailPanel";
 import { nightBand, renderNights, standingNight, storedNight, tuesday } from "./test/nights";
 import { createFakeApi } from "./test/fakeApi";
+import { edited } from "./test/fixtures";
 import { COMMANDS } from "./test/slashFixtures";
 import { renderApp } from "./test/renderApp";
 
@@ -317,7 +318,7 @@ describe("quick_add_sleep_after_midnight_files_previous_night", () => {
 
   it("shows the filed night with the day its times fall on, and previews it on today's column", async () => {
     const api = createFakeApi({
-      overrides: { parseReadings: async () => [filed], quickAdd: async () => ({ id: "n12", warnings: [] }), slashCommands: async () => COMMANDS },
+      overrides: { parseReadings: async () => [filed], quickAdd: async () => ({ id: "n12", warnings: [], undo_step: null }), slashCommands: async () => COMMANDS },
     });
     renderApp({ api, clock: () => new Date(tuesday(2)) });
     await userEvent.click(await screen.findByRole("radio", { name: "Day" }));
@@ -332,7 +333,7 @@ describe("quick_add_sleep_after_midnight_files_previous_night", () => {
   });
 
   it("adds it under the previous date and stays on the day the user is looking at", async () => {
-    const quickAdd = vi.fn(async () => ({ id: "n12", warnings: [] }));
+    const quickAdd = vi.fn(async () => ({ id: "n12", warnings: [], undo_step: null }));
     const night = storedNight("n12", MON, 1560, 480);
     const api = createFakeApi({
       items: [night.item],
@@ -417,7 +418,7 @@ describe("entering the real night by hand (planned 11pm to 8am, went to bed at 2
 
 describe("editing the start of a night", () => {
   it("reads a bedtime typed before noon as after midnight, like the proposal card (D26)", async () => {
-    const edit = vi.fn(async () => "n12");
+    const edit = vi.fn(async () => edited("n12"));
     renderNights({ stored: [storedNight("n12", MON)], overrides: { editOccurrence: edit } });
     await userEvent.click(await nightBand("n12"));
     await screen.findByRole("complementary", ASIDE);
@@ -432,7 +433,7 @@ describe("editing the start of a night", () => {
 
   it("keeps a Weekdays night stored at 0:30 in its own frame, for this day and for this and later", async () => {
     // D52: a Weekdays night keeps its date and its early-morning start; 0:30 to 0:45 must not move it, or the series, by a day.
-    const edit = vi.fn(async () => "wk");
+    const edit = vi.fn(async () => edited("wk"));
     const weekday = storedNight("wk", MON, 30);
     renderNights({ stored: [{ ...weekday, item: { ...weekday.item, recur: "weekdays" } }], overrides: { editOccurrence: edit } });
     await userEvent.click(await nightBand("wk"));
@@ -445,7 +446,7 @@ describe("editing the start of a night", () => {
   });
 
   it("keeps a night stored 0..480 in the morning frame", async () => {
-    const edit = vi.fn(async () => "n12");
+    const edit = vi.fn(async () => edited("n12"));
     renderNights({ stored: [storedNight("n12", MON, 0)], overrides: { editOccurrence: edit } });
     await userEvent.click(await nightBand("n12"));
     await screen.findByRole("complementary", ASIDE);

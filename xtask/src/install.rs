@@ -3,24 +3,24 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use diurna_api::data_dir::default_data_dir;
 use diurna_host::plugin_files::{self, InstallError};
 use diurna_host::{WasmEngine, PLUGINS_DIR};
 
-/// The app identifier, which names its data folder (as in `tauri.conf.json`).
-const APP_IDENTIFIER: &str = "app.diurna";
-
 pub use diurna_host::plugin_files::{Installed, Replaced};
 
-/// The app's plugins folder: `plugins/` in the app data directory, computed
-/// the way Tauri does (`~/Library/Application Support/app.diurna` on macOS,
-/// `$XDG_DATA_HOME/app.diurna` on Linux, `%APPDATA%\app.diurna` on Windows).
+/// The plugins folder of the app: `plugins/` in the app data directory,
+/// computed the way Tauri does ([`diurna_api::data_dir::default_data_dir`]).
+/// A `debug` build of the app has its own data folder, named with
+/// [`diurna_host::DEV_DATA_SUFFIX`] (`app.diurna-dev`, D84), so `debug` picks
+/// that one.
 ///
 /// # Errors
 ///
 /// If the platform has no data directory.
-pub fn default_plugins_dir() -> Result<PathBuf> {
-    let data = dirs::data_dir().context("cannot find the user data folder")?;
-    Ok(data.join(APP_IDENTIFIER).join(PLUGINS_DIR))
+pub fn default_plugins_dir(debug: bool) -> Result<PathBuf> {
+    let data = default_data_dir(debug).context("cannot find the user data folder")?;
+    Ok(data.join(PLUGINS_DIR))
 }
 
 /// Validates the component at `wasm` and copies it to `<dir>/<plugin id>.wasm`,
@@ -47,19 +47,4 @@ pub fn install(wasm: &Path, dir: &Path) -> Result<Installed> {
             other => anyhow::Error::new(other),
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn xtask_install_uses_the_identifier_of_the_app() {
-        let conf = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../app/src-tauri/tauri.conf.json"),
-        )
-        .unwrap();
-        let conf: serde_json::Value = serde_json::from_str(&conf).unwrap();
-        assert_eq!(conf["identifier"], APP_IDENTIFIER);
-    }
 }

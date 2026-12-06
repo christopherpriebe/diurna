@@ -106,13 +106,18 @@ export function createPluginManage(
   const [uninstalling, setUninstalling] = createSignal(false);
   const [uninstallError, setUninstallError] = createSignal<PluginError | null>(null);
 
+  // Every plugin update while the screen is open asks for the list again, and the answers can arrive in any order: only the
+  // answer to the latest request is kept, so an old one cannot put back a list an install or an uninstall has since changed.
+  let latest = 0;
   const reloadUnloaded = async () => {
+    const request = ++latest;
     try {
       const list = await api.unloadedPlugins();
+      if (request !== latest) return;
       setUnloaded(list.files);
       setFolder(list.folder);
     } catch {
-      // Keep the list held; it only changes with installs and restarts.
+      // Keep the list held: it changes with installs, uninstalls and the plugins folder finishing its load, and the next of those reads it again.
     }
   };
   return {

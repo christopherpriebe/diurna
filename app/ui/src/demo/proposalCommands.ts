@@ -63,24 +63,24 @@ export function proposalCommands(ctx: DemoContext, feed: PluginFeed): ProposalAp
     listProposals: async () => structuredClone(demoProposals(state)),
     acceptProposal: async (plugin, proposalKey, actual) => {
       const item = accept(find(plugin, proposalKey), actual, "Accepted");
-      return { item_id: item.id, ...feed.settle() };
+      return { item_id: item.id, ...feed.settle(), undo_step: null };
     },
     editProposal: async (plugin, proposalKey, edit, actual) => {
       const p = find(plugin, proposalKey);
       const item = accept(p, actual, "Accepted with edits");
       applyEdit(item, edit);
-      return { item_id: item.id, ...feed.settle() };
+      return { item_id: item.id, ...feed.settle(), undo_step: null };
     },
     dismissProposal: async (plugin, proposalKey) => {
       // A switched-off plugin has nothing on offer, but a screen may not have heard yet: say it is gone, and record nothing (as the backend).
       if (demoPlugins(state).some((p) => p.id === plugin && !p.enabled)) {
         const { revision, diff } = feed.settle();
-        return { revision, diff: { ...diff, removed: [...diff.removed, { plugin, key: proposalKey }] } };
+        return { revision, diff: { ...diff, removed: [...diff.removed, { plugin, key: proposalKey }] }, undo_step: null };
       }
       const p = find(plugin, proposalKey);
       ctx.record(`Dismissed "${p.title}"`);
       state.dismissed.push(`${p.plugin}/${p.key}`);
-      return feed.settle();
+      return { ...feed.settle(), undo_step: null };
     },
   };
 }

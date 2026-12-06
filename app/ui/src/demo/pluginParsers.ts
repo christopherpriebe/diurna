@@ -1,6 +1,6 @@
 /**
  * The demo's plugin parsers, which mirror the backend's rules (D55, D65,
- * `app/src-tauri/src/api/parsers.rs`). A plugin is asked only when the line
+ * `crates/diurna-api/src/parsers.rs`). A plugin is asked only when the line
  * starts with one of its slash names. Like the backend, a paused or
  * switched-off plugin is not asked.
  *

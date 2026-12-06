@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-lib
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Accepted, Dismissed, Plugin, PluginsUpdate, Proposal, Unlisten } from "./lib/api";
+import { type Accepted, type Api, ApiError, type Dismissed, type Plugin, type PluginsUpdate, type Proposal, type Unlisten } from "./lib/api";
 import type { PluginEvents } from "./state/plugins";
 import { tick } from "./test/async";
 import { createFakeApi, emptyPluginsUpdate } from "./test/fakeApi";
@@ -87,6 +87,8 @@ interface SetupOptions {
   dismiss?: (plugin: string, key: string) => Promise<Dismissed>;
   edit?: (plugin: string, key: string, edit: unknown) => Promise<Accepted>;
   update?: Partial<PluginsUpdate>;
+  /** Other api methods to script (the undo steps of the toast's Undo button). */
+  overrides?: Partial<Api>;
 }
 
 function setup(options: SetupOptions) {
@@ -101,11 +103,12 @@ function setup(options: SetupOptions) {
     item_id: "new-item",
     diff: removal(p as Proposal),
     revision: ++nextRevision,
+    undo_step: null,
   });
   const acceptProposal = vi.fn(options.accept ?? (async (plugin: string, key: string) => accepted({ plugin, key })));
   const dismissProposal = vi.fn(
     options.dismiss ??
-      (async (plugin: string, key: string): Promise<Dismissed> => ({ diff: removal({ plugin, key } as Proposal), revision: ++nextRevision })),
+      (async (plugin: string, key: string): Promise<Dismissed> => ({ diff: removal({ plugin, key } as Proposal), revision: ++nextRevision, undo_step: null })),
   );
   const editProposal = vi.fn(options.edit ?? (async (plugin: string, key: string) => accepted({ plugin, key })));
   const api = createFakeApi({
@@ -122,6 +125,7 @@ function setup(options: SetupOptions) {
       acceptProposal: acceptProposal as never,
       dismissProposal: dismissProposal as never,
       editProposal: editProposal as never,
+      ...options.overrides,
     },
   });
   const view = render(() => <App api={api} clock={wednesdayClock} pluginEvents={events} />);
@@ -235,7 +239,7 @@ describe("ghost proposals in the app", () => {
     await key("g");
     await key("x");
     emit(emptyPluginsUpdate({ revision: 2, plugins: [plugin("running", "Running", { enabled: false })] }));
-    finish({ diff: removal(sat), revision: 3 });
+    finish({ diff: removal(sat), revision: 3, undo_step: null });
     expect(await screen.findByText("Removed: Run long (its plugin is off)")).toBeInTheDocument();
     expect(screen.queryByText(/^Dismissed/)).toBeNull();
   });
@@ -251,7 +255,7 @@ describe("ghost proposals in the app", () => {
     await key("aa");
     await userEvent.click(within(card()).getByRole("button", { name: /^Accept/ }));
     expect(acceptProposal).toHaveBeenCalledOnce();
-    finish({ item_id: "i", diff: removal(sat), revision: 2 });
+    finish({ item_id: "i", diff: removal(sat), revision: 2, undo_step: null });
     await waitFor(() => expect(ghosts()).toHaveLength(0));
   });
 
@@ -319,7 +323,7 @@ describe("ghost proposals in the app", () => {
       proposals: [sat, sun],
       accept: async (plugin, k) => {
         if (k === "long") throw { code: "not_found", message: "gone" };
-        return { item_id: "i", diff: removal({ plugin, key: k } as Proposal), revision: 2 };
+        return { item_id: "i", diff: removal({ plugin, key: k } as Proposal), revision: 2, undo_step: null };
       },
     });
     await waitFor(() => expect(ghosts()).toHaveLength(2));
@@ -358,7 +362,7 @@ describe("ghost proposals in the app", () => {
     emit(emptyPluginsUpdate({ revision: 5, proposals: removal(sat) }));
     await waitFor(() => expect(ghosts()).toHaveLength(1));
     // The result carries an older revision and (wrongly) lists the ghost as added: it must not come back.
-    finish({ item_id: "i", diff: { added: [sat], updated: [], removed: [] }, revision: 3 });
+    finish({ item_id: "i", diff: { added: [sat], updated: [], removed: [] }, revision: 3, undo_step: null });
     await tick();
     expect(ghosts()).toHaveLength(1);
   });
@@ -494,7 +498,7 @@ describe("proposal screens, review round", () => {
       proposals: [sat, sun],
       accept: async (plugin, k) => {
         emit(emptyPluginsUpdate({ revision: 5, proposals: removal(sat, sun) }));
-        return { item_id: "i", diff: removal({ plugin, key: k } as Proposal), revision: 2 };
+        return { item_id: "i", diff: removal({ plugin, key: k } as Proposal), revision: 2, undo_step: null };
       },
     });
     emit = handle.emit;
@@ -513,7 +517,7 @@ describe("proposal screens, review round", () => {
       proposals: [sat, sun],
       accept: async (plugin, k) => {
         emit(emptyPluginsUpdate({ revision: 5, proposals: { added: [], updated: [{ ...sun, reason: "new reason" }], removed: removal(sat).removed } }));
-        return { item_id: "i", diff: removal({ plugin, key: k } as Proposal), revision: 2 };
+        return { item_id: "i", diff: removal({ plugin, key: k } as Proposal), revision: 2, undo_step: null };
       },
     });
     emit = handle.emit;
@@ -631,5 +635,138 @@ describe("proposal screens, review round", () => {
     expect(card()).toHaveTextContent("leave 8:45");
     expect(card()).toHaveTextContent("OverheadWarm-up 15m, Cool-down 10m");
     expect(screen.getAllByTestId("overhead")).toHaveLength(2);
+  });
+});
+
+describe("the Undo button of a toast", () => {
+  /** A backend that records a step for each accept and dismiss, and says which in the result (`undo_step`); `recorded: false` makes it record none. */
+  function undoable(extra: Partial<SetupOptions> & { recorded?: boolean } = {}) {
+    const { recorded = true, ...options } = extra;
+    let newest = 0;
+    const log: string[] = [];
+    const undoStep = vi.fn(async (step: number) => {
+      log.push(`undo_step ${step}`);
+      return { id: step, label: "Add item" };
+    });
+    const undo = vi.fn(async () => ({ id: newest, label: "Add item" }));
+    const accept = async (plugin: string, key: string): Promise<Accepted> => {
+      log.push(`accept ${key}`);
+      if (recorded) newest += 1;
+      return { item_id: "new-item", diff: removal({ plugin, key } as Proposal), revision: 10 + newest, undo_step: recorded ? newest : null };
+    };
+    const dismiss = async (plugin: string, key: string): Promise<Dismissed> => {
+      log.push(`dismiss ${key}`);
+      if (recorded) newest += 1;
+      return { diff: removal({ plugin, key } as Proposal), revision: 10 + newest, undo_step: recorded ? newest : null };
+    };
+    const view = setup({ proposals: [sat, sun], accept, dismiss, overrides: { undoStep, undo }, ...options });
+    return { ...view, undoStep, undo, log };
+  }
+
+  it("is on the toast of an accepted proposal", async () => {
+    undoable();
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("a");
+    const toast = (await screen.findByText("Accepted: Run long")).closest(".toast") as HTMLElement;
+    expect(within(toast).getByRole("button", { name: /^Undo:/ })).toBeInTheDocument();
+  });
+
+  it("is on the toast of a dismissed proposal, which is a recorded step too", async () => {
+    undoable();
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("x");
+    const toast = (await screen.findByText("Dismissed: Run long")).closest(".toast") as HTMLElement;
+    expect(within(toast).getByRole("button", { name: /^Undo:/ })).toBeInTheDocument();
+  });
+
+  it("is not offered for a change whose result says it recorded no step (such as a dismissal of a plugin that is off)", async () => {
+    undoable({ recorded: false });
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("x");
+    await screen.findByText("Dismissed: Run long");
+    await key("g");
+    await key("a");
+    await screen.findByText("Accepted: Run easy");
+    expect(screen.queryByRole("button", { name: /^Undo:/ })).toBeNull();
+  });
+
+  it("is not on a failure's toast", async () => {
+    undoable({
+      accept: async () => {
+        throw new ApiError("internal", "database is locked");
+      },
+    });
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("a");
+    const toast = (await screen.findByText(/Could not accept "Run long"/)).closest(".toast") as HTMLElement;
+    expect(toast).toHaveClass("toast-danger");
+    expect(within(toast).queryByRole("button", { name: /^Undo:/ })).toBeNull();
+  });
+
+  it("reverts the step the accept recorded, reloads the range, says what was undone and closes the toast", async () => {
+    const { undoStep, api } = undoable();
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("a");
+    const button = await screen.findByRole("button", { name: /^Undo:/ });
+    const loads = api.occurrenceCalls.length;
+    await userEvent.click(button);
+    expect(await screen.findByText("Undid: Add item")).toBeInTheDocument();
+    expect(undoStep).toHaveBeenCalledExactlyOnceWith(1);
+    expect(screen.queryByText("Accepted: Run long")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo:/ })).toBeNull();
+    await waitFor(() => expect(api.occurrenceCalls.length).toBeGreaterThan(loads));
+  });
+
+  it("says a later change came first when the backend refuses, and reloads nothing", async () => {
+    const { api } = undoable({
+      overrides: {
+        undoStep: async () => {
+          throw new ApiError("undo_superseded", "step 1 is no longer the latest change");
+        },
+      },
+    });
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("a");
+    const loads = api.occurrenceCalls.length;
+    await userEvent.click(await screen.findByRole("button", { name: /^Undo:/ }));
+    const refusal = await screen.findByText("Can't undo that from here: a later change came first. ⌘Z undoes step by step.");
+    expect(refusal.closest(".toast")).not.toHaveClass("toast-danger");
+    expect(screen.queryByText(/^Undid:/)).toBeNull();
+    await tick();
+    expect(api.occurrenceCalls.length).toBe(loads);
+  });
+
+  it("stays on the newest undoable toast only", async () => {
+    undoable();
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("a");
+    await screen.findByText("Accepted: Run long");
+    await key("g");
+    await key("a");
+    await screen.findByText("Accepted: Run easy");
+    const buttons = screen.getAllByRole("button", { name: /^Undo:/ });
+    expect(buttons).toHaveLength(1);
+    expect(screen.getByText("Accepted: Run easy").closest(".toast")).toContainElement(buttons[0] as HTMLElement);
+    expect(screen.getByText("Accepted: Run long").closest(".toast")?.querySelector(".toast-action")).toBeNull();
+  });
+
+  it("goes from every toast after a Ctrl+Z, which an older step of the button would no longer match", async () => {
+    const { undo, undoStep } = undoable();
+    await waitFor(() => expect(ghosts()).toHaveLength(2));
+    await key("g");
+    await key("a");
+    await screen.findByRole("button", { name: /^Undo:/ });
+    await key("{Control>}z{/Control}");
+    await screen.findByText("Undid: Add item");
+    expect(undo).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: /^Undo:/ })).toBeNull();
+    expect(undoStep).not.toHaveBeenCalled();
   });
 });

@@ -15,7 +15,7 @@ thiserror.workspace = true
 tempfile.workspace = true
 # One engine for every WASM plugin (DECISIONS D19). Features are the minimum for
 # compiling and running components; nothing here is needed by diurna-store.
-wasmtime = { version = "50", default-features = false, features = ["runtime", "cranelift", "component-model", "std"] }
+wasmtime = { version = "50", default-features = false, features = ["runtime", "cranelift", "component-model", "std", "parallel-compilation"] }
 wasmtime-wasi = { version = "50", default-features = false, features = ["p2"] }
 # Named by the stdout/stderr stream trait signatures of wasmtime-wasi.
 bytes = "1"

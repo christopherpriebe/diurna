@@ -130,7 +130,7 @@ export function todoCommands(ctx: DemoContext): TodoApi {
     addTask: async (fields, parentId, link) => add(fields, parentId, link),
     addTaskLine: async (text, parentId, link) => {
       const { fields, warnings } = parseTaskLine(text, ctx.today());
-      return { id: add(fields, parentId, link), warnings };
+      return { id: add(fields, parentId, link), warnings, undo_step: null };
     },
     updateTask: async (id, fields) => {
       const todo = find(id);

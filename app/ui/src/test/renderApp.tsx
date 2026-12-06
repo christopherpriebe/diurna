@@ -1,5 +1,6 @@
 import { render } from "@solidjs/testing-library";
 import { App } from "../App";
+import type { DataEvents } from "../state/outsideChanges";
 import type { PluginEvents } from "../state/plugins";
 import type { Clock } from "../lib/dates";
 import { type FakeApi, createFakeApi } from "./fakeApi";
@@ -13,6 +14,8 @@ export interface RenderAppOptions {
   clock?: Clock;
   /** Subscription to the plugin events; defaults to none (the plugin state is read once). */
   pluginEvents?: PluginEvents;
+  /** Subscription to the `data:changed` events; defaults to none. */
+  dataEvents?: DataEvents;
 }
 
 /**
@@ -20,6 +23,6 @@ export interface RenderAppOptions {
  * app-level tests share. Returns the render result plus the `api`, so tests
  * can inspect its recorded calls.
  */
-export function renderApp({ api = createFakeApi(), clock = wednesdayClock, pluginEvents }: RenderAppOptions = {}) {
-  return { ...render(() => <App api={api} clock={clock} pluginEvents={pluginEvents} />), api };
+export function renderApp({ api = createFakeApi(), clock = wednesdayClock, pluginEvents, dataEvents }: RenderAppOptions = {}) {
+  return { ...render(() => <App api={api} clock={clock} pluginEvents={pluginEvents} dataEvents={dataEvents} />), api };
 }

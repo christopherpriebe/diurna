@@ -1,7 +1,7 @@
 import { type Accessor, Show, createEffect, createMemo, createSignal, createUniqueId, on } from "solid-js";
 import type { QuickReading, SlashCommand } from "../lib/api";
 import { type KindLabels, TODO_LABEL, kindLabel, quickDetails } from "../lib/quickSummary";
-import { completeCommand, habitHint, readingKey, retype, typeChoices } from "../lib/slashLine";
+import { completeCommand, habitHint, readingKey, reservedHint, retype, typeChoices } from "../lib/slashLine";
 import { createCommandList } from "../state/commandList";
 import type { Presets } from "../state/overheadPresets";
 import type { QuickAdd } from "../state/quickAdd";
@@ -19,7 +19,7 @@ export interface CommandLineProps {
   quickAdd: QuickAdd;
   /** The overhead presets, to show the minutes a selected preset adds; read again whenever a reading selects one. */
   presets?: Presets;
-  /** The slash commands (D65), for the command list, the type chip and picker and the habit hint; none until they are read. */
+  /** The slash commands (D65), for the command list, the type chip and picker and the habit and reserved-command hints; none until they are read. */
   commands?: Accessor<readonly SlashCommand[]>;
   /** The item type labels of the registry, for the summary; without them a type is named by its id. */
   kinds?: Accessor<KindLabels>;
@@ -95,7 +95,8 @@ export function CommandLine(props: CommandLineProps) {
     const reading = qa().current();
     return reading ? readingKey(reading) : null;
   };
-  const hint = createMemo(() => habitHint(qa().input(), commands()));
+  // The habit hint needs a plain line and the reserved one a slash line, so at most one applies.
+  const hint = createMemo(() => reservedHint(qa().input(), commands()) ?? habitHint(qa().input(), commands()));
   const choices = createMemo(() => typeChoices(commands()));
   /** The command that makes `reading`'s type, for its colour. */
   const commandOf = (reading: QuickReading) => commands().find((c) => c.kind === "type" && c.type_id === reading.type_id);

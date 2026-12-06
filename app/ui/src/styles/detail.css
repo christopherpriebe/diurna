@@ -129,10 +129,15 @@
   font-size: 12.5px;
   white-space: nowrap;
 }
+/* A written value with its difference ("2:20pm–now −3h 4m"): when the column is too narrow for both (a phone), the difference wraps under the value
+   instead of being cut off, and the cell grows with it. The plan cell beside it keeps its height; both sit at the top of the row. */
+.pa-wrap { height: auto; min-height: 32px; flex-wrap: wrap; row-gap: 0; padding-block: 3px; }
+.pa td { vertical-align: top; }
 .pa-plan { border: 1.5px solid var(--color-text); }
 .pa-actual { color: var(--color-text-inverse); background: var(--color-text); }
 .pa-diff { opacity: 0.7; }
-.pa-none { color: var(--color-text-subtle); border: 1.5px dashed var(--color-border-strong); }
+/* An empty actual cell is solid, not dashed: dashed means a proposal (design-notes). */
+.pa-none { color: var(--color-text-subtle); border: 1.5px solid var(--color-border-strong); }
 
 .dp-stats { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); color: var(--color-text-muted); }
 
@@ -172,6 +177,9 @@
   background: var(--color-bg);
   border-top: var(--border-width) solid var(--color-border);
 }
+/* The move and resize keys under the time fields (D92): one quiet line that wraps. */
+.dp-keys { margin: 0; display: flex; flex-wrap: wrap; gap: 2px var(--space-3); }
+.dp-keys > span { display: inline-flex; align-items: center; gap: 4px; }
 .dp-foot-hint { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-subtle); }
 .dp-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 .dp-confirm span { flex-basis: 100%; }
@@ -226,7 +234,7 @@
 /* Segmented control and scale inside a cell (2b): the cell keeps its outline or ink, the segments sit flat in it. */
 .pa-control { padding: 0 3px; }
 .pa-segments.segmented { flex: 1; min-width: 0; padding: 0; gap: 2px; background: transparent; border: 0; border-radius: 0; }
-.pa-segments.segmented button { flex: 1; min-width: 0; justify-content: center; min-height: 24px; padding: 0 var(--space-2); color: inherit; opacity: 0.75; border-radius: var(--radius-sm); }
+.pa-segments.segmented button { flex: 1 1 auto; min-width: 0; justify-content: center; min-height: 24px; padding: 0 var(--space-1); color: inherit; opacity: 0.75; border-radius: var(--radius-sm); }
 .pa-segments.segmented button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-segments.segmented button:hover { opacity: 1; color: inherit; }
 .pa-segments.segmented button:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
@@ -238,7 +246,7 @@
 .pa-control:has(.segmented-scale) { padding: 0; border: 0; background: transparent; color: var(--color-text); }
 .pa-control:has(.segmented-scale).pa-none { border: 0; }
 .pa-segments.segmented-scale { gap: var(--space-1); }
-.pa-segments.segmented-scale button { height: 28px; min-height: 0; padding: 0; font-size: 11.5px; opacity: 1; color: var(--color-text-subtle); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.pa-segments.segmented-scale button { height: 28px; min-height: 0; padding: 0; font-size: 11.5px; opacity: 1; color: var(--color-text-muted); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); }
 .pa-segments.segmented-scale button[data-reached="true"] { color: var(--color-text-inverse); background: var(--color-text); border-color: var(--color-text); }
 .pa-segments.segmented-scale button:hover { color: var(--color-text); }
 .pa-segments.segmented-scale button[data-reached="true"]:hover { color: var(--color-text-inverse); }

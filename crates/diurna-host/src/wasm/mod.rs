@@ -80,6 +80,7 @@ mod state;
 use std::num::NonZeroUsize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use diurna_sdk::{
@@ -177,6 +178,8 @@ pub struct WasmEngine {
     linker: Arc<Linker<State>>,
     limits: CallLimits,
     ticker: Arc<EpochTicker>,
+    /// How many components this engine (and its clones) compiled.
+    compilations: Arc<AtomicUsize>,
 }
 
 impl WasmEngine {
@@ -192,6 +195,15 @@ impl WasmEngine {
     /// machine.
     pub fn new() -> Result<Self, WasmLoadError> {
         Self::with_limits(CallLimits::default())
+    }
+
+    /// How many components this engine has compiled so far, by
+    /// [`WasmRuntime::load`] or [`WasmRuntime::inspect`] (a component that
+    /// fails to compile counts too). Counted where the compiling is done, so a
+    /// caller can check that a step compiled nothing by reading it before and
+    /// after.
+    pub fn compilations(&self) -> usize {
+        self.compilations.load(Ordering::Relaxed)
     }
 
     /// Like [`WasmEngine::new`] with other limits than the defaults. For
@@ -219,6 +231,7 @@ impl WasmEngine {
             linker: Arc::new(linker),
             limits,
             ticker,
+            compilations: Arc::new(AtomicUsize::new(0)),
         })
     }
 }
@@ -406,11 +419,28 @@ impl WasmRuntime {
         path: &Path,
         sink: Arc<dyn LogSink>,
     ) -> Result<Self, WasmLoadError> {
+        Self::load_file_identified(engine, path, sink).map(|(runtime, _)| runtime)
+    }
+
+    /// [`WasmRuntime::load_file`] that also returns the
+    /// [`ContentId`](crate::plugin_files::ContentId) of the bytes it loaded,
+    /// which the folder scan keeps to recognise the file later without
+    /// compiling it.
+    ///
+    /// # Errors
+    ///
+    /// As [`WasmRuntime::load_file`].
+    pub fn load_file_identified(
+        engine: &WasmEngine,
+        path: &Path,
+        sink: Arc<dyn LogSink>,
+    ) -> Result<(Self, crate::plugin_files::ContentId), WasmLoadError> {
         let bytes = crate::plugin_files::read_component(path).map_err(|e| WasmLoadError::Read {
             path: path.display().to_string(),
             message: e.reason(),
         })?;
-        Self::load(engine, &bytes, sink)
+        let content = crate::plugin_files::ContentId::of(&bytes);
+        Self::load(engine, &bytes, sink).map(|runtime| (runtime, content))
     }
 
     /// Like [`WasmRuntime::load`], logging into `buffer`.

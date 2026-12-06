@@ -96,7 +96,7 @@ export interface QuickAdd {
 export function createQuickAdd(
   api: Api,
   selected: Accessor<DateString>,
-  onAdded: (itemId: string, reading: QuickReading, warnings: string[]) => void,
+  onAdded: (itemId: string, reading: QuickReading, warnings: string[], undoStep: number | null) => void,
 ): QuickAdd {
   const [input, setInputSignal] = createSignal("");
   const [readings, setReadings] = createSignal<QuickReading[]>([]);
@@ -210,7 +210,7 @@ export function createQuickAdd(
       if (!reading) return;
       const added = await api.quickAdd(reading);
       if (input() === text) clear();
-      onAdded(added.id, reading, added.warnings);
+      onAdded(added.id, reading, added.warnings, added.undo_step);
     } catch (e) {
       // For text that has moved on, the error would be about something no longer on screen.
       if (input() === text) setError(normalizeError(e));

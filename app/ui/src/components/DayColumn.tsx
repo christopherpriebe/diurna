@@ -3,7 +3,8 @@ import type { Warning } from "../lib/api";
 import type { GhostInfo } from "../lib/proposals";
 import { type BlockTally, tallyLabel, tallyText } from "../lib/blockTally";
 import { classNames } from "../lib/classNames";
-import { type DateString, longDayLabel } from "../lib/dates";
+import { type DateString, type Minutes, longDayLabel } from "../lib/dates";
+import type { SlotSelection } from "../lib/itemDrag";
 import { occurrenceKey } from "../lib/detailLabel";
 import { itemLabel } from "../lib/itemLabel";
 import { BLOCK_TYPE_ID } from "../lib/todos";
@@ -12,13 +13,18 @@ import {
   MIN_BOX_PX,
   type PlacedBand,
   type PlacedItem,
+  DEFAULT_WINDOW,
   SHORT_BOX_PX,
+  type GridWindow,
   type Stamp,
+  minuteToY,
   planEnded,
+  yToMinute,
 } from "../lib/layout";
 import type { ColumnPreview } from "../lib/preview";
 import { formatTime, formatTimeRange } from "../lib/time";
 import { formatDuration } from "../lib/timeInput";
+import type { DragView, ItemDrag } from "../state/itemDrag";
 import { aheadAttributes, cutClasses, lanePosition, verticalPosition } from "./boxStyle";
 import { GhostBox } from "./GhostBox";
 import { OverheadBoxes } from "./OverheadBoxes";
@@ -48,6 +54,16 @@ export interface DayColumnProps {
   ghosts?: ReadonlyMap<string, GhostInfo>;
   /** The todo figures of a task block (`2/5 +2`), added to its second line and its accessible name. */
   blockTally?: (itemId: string, date: DateString) => BlockTally | null;
+  /** Called with the column's date and the minute of a click on an empty part of the column (minutes from this date's midnight; 1440 and more are the next day's first hour, D53). Without it an empty click does nothing. */
+  onPickSlot?: (date: DateString, minute: Minutes) => void;
+  /** The drawn hours and scale, to turn a click's position into a minute; defaults to the whole day. */
+  window?: GridWindow;
+  /** Dragging the item boxes to move or resize them (D101); without it the boxes cannot be dragged. */
+  drag?: ItemDrag;
+  /** The controller whose drag on an empty part of the column selects a range (D103); without it the column cannot be dragged on. */
+  slotDrag?: ItemDrag;
+  /** The range a finished drag selected, drawn until the app takes it away (D103). A drag in progress is drawn from `slotDrag`. */
+  selection?: SlotSelection | null;
 }
 
 /**
@@ -59,6 +75,11 @@ export interface DayColumnProps {
  * overhead hatched above and below the plan and a red hatch over the minutes
  * that cut into sleep. Ghost proposals are items of the layout drawn by
  * {@link GhostBox}, in their lanes, beside the real ones.
+ *
+ * A click on the column itself (not on an item, band, ghost or hatch, which are buttons on top of it) reports its
+ * minute through `onPickSlot`, and a drag that starts there selects a range through `slotDrag` (D103): the range is
+ * drawn here while the pointer is down and, as `selection`, after it. An item box can be dragged (`drag`, D101): the column the pointer is over draws the
+ * preview of where it would land.
  */
 export function DayColumn(props: DayColumnProps) {
   const itemKeys = createMemo(() => props.column.items.map((item) => item.key));
@@ -70,6 +91,17 @@ export function DayColumn(props: DayColumnProps) {
       last = props.column.items.find((item) => item.key === key) ?? last;
       return last as PlacedItem;
     };
+  };
+  /** The drag preview, while the pointer is over this column. */
+  const dragHere = (): DragView | null => {
+    const view = props.drag?.active();
+    return view && view.targetDate === props.column.date ? view : null;
+  };
+  /** The range selected in this column: the drag in progress, else the one the app keeps. */
+  const selectedRange = (): SlotSelection | null => {
+    const live = props.slotDrag?.creating();
+    const range = live ?? props.selection ?? null;
+    return range && range.date === props.column.date ? range : null;
   };
   const bandKeys = createMemo(() => props.column.bands.map((band) => band.key));
   /** An accessor for the layout of one band, which keeps the last one found while the band is being removed. */
@@ -86,6 +118,17 @@ export function DayColumn(props: DayColumnProps) {
       role="group"
       aria-label={longDayLabel(props.column.date)}
       data-date={props.column.date}
+      onPointerDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        const top = e.currentTarget.getBoundingClientRect().top;
+        props.slotDrag?.pressSlot(e, { element: e.currentTarget, date: props.column.date, anchor: yToMinute(e.clientY - top, props.window) });
+      }}
+      onClick={(e) => {
+        if (!props.onPickSlot || e.target !== e.currentTarget) return;
+        // The click that ends a drag (or a cancelled one) is not a click on a slot.
+        if (props.slotDrag?.consumeClick()) return;
+        props.onPickSlot(props.column.date, yToMinute(e.clientY - e.currentTarget.getBoundingClientRect().top, props.window));
+      }}
     >
       {/* Keyed like the cards below, so a focused band keeps focus across the per-minute relayout. */}
       <For each={bandKeys()}>
@@ -112,6 +155,8 @@ export function DayColumn(props: DayColumnProps) {
                   warnings={props.warnings}
                   blockTally={props.blockTally}
                   onSelect={props.onSelect}
+                  columnDate={props.column.date}
+                  drag={props.drag}
                 />
               }
             >
@@ -123,6 +168,8 @@ export function DayColumn(props: DayColumnProps) {
         }}
       </For>
       <Show when={props.preview}>{(preview) => <PreviewBox preview={preview()} />}</Show>
+      <Show when={dragHere()}>{(view) => <DragBox view={view()} />}</Show>
+      <Show when={selectedRange()}>{(range) => <SlotBox range={range()} window={props.window} labelled={!props.preview} />}</Show>
       <Show when={props.nowY !== null}>
         <div class="wk-now" data-testid="now-line" aria-hidden="true" style={{ top: `${(props.nowY ?? 0) - 1}px` }} />
       </Show>
@@ -149,6 +196,56 @@ function PreviewBox(props: { preview: ColumnPreview }) {
   );
 }
 
+/**
+ * The range a drag on an empty slot selects (D103): a tinted box with a solid outline under the items, and the time range
+ * on its line. The dashed preview of the quick-add line, once the line is filled, is drawn over it, and says the time
+ * itself, so the range is left out then (`labelled`). Hidden from
+ * assistive technology (the command line carries the range) and from the pointer.
+ */
+function SlotBox(props: { range: SlotSelection; window?: GridWindow; labelled: boolean }) {
+  const box = () => {
+    const perMinute = (props.window?.hourPx ?? DEFAULT_WINDOW.hourPx) / 60;
+    return { top: minuteToY(props.range.start, props.window), height: (props.range.end - props.range.start) * perMinute };
+  };
+  return (
+    <div
+      class="wk-select"
+      data-testid="slot-selection"
+      aria-hidden="true"
+      style={verticalPosition(box())}
+    >
+      <Show when={props.labelled}>
+        <span class="wk-sub">{formatTimeRange(props.range.start, props.range.end, props.range.date)}</span>
+      </Show>
+    </div>
+  );
+}
+
+/**
+ * The box of an item being dragged, where it would land (D101): the outline and the selected ring of an open item,
+ * with the new time range on its second line. Hidden from assistive technology (the toast after the drop says what
+ * was done) and from the pointer.
+ */
+function DragBox(props: { view: DragView }) {
+  const short = () => props.view.height < SHORT_BOX_PX;
+  const range = () => {
+    const { start, duration } = props.view.outcome;
+    return formatTimeRange(start, start + duration, props.view.newDate);
+  };
+  return (
+    <div
+      class={classNames("wk-drag", short() && "wk-drag--short", props.view.settling && "wk-drag--settling")}
+      data-testid="drag-preview"
+      data-kind={props.view.kind}
+      aria-hidden="true"
+      style={{ ...verticalPosition(props.view), ...props.view.lane }}
+    >
+      <span class="wk-title">{props.view.title}</span>
+      <span class="wk-sub">{range()}</span>
+    </div>
+  );
+}
+
 /** Props for {@link ItemBoxes}. */
 interface ItemBoxesProps {
   item: PlacedItem;
@@ -159,6 +256,9 @@ interface ItemBoxesProps {
   warnings?: (itemId: string, date: DateString) => Warning[];
   blockTally?: (itemId: string, date: DateString) => BlockTally | null;
   onSelect: (itemId: string, date: DateString) => void;
+  /** The date of the column the boxes are drawn in. */
+  columnDate: DateString;
+  drag?: ItemDrag;
 }
 
 /** Height of a plan box from which the sleep warning gets a line of its own (the design's 46px). */
@@ -205,6 +305,28 @@ function ItemBoxes(props: ItemBoxesProps) {
   };
   const selected = () => props.selectedKey === occurrenceKey(occ().item_id, occ().date);
   const running = () => props.runningKey === occurrenceKey(occ().item_id, occ().date);
+  const dragging = () => props.drag?.active()?.key === occurrenceKey(occ().item_id, occ().date);
+  /** The plan can be dragged when it is drawn, as itself: not the bottom copy of the next day's first hour, not an actual alone. */
+  const draggable = () => props.drag !== undefined && !item().ahead && !actualOnly();
+  /** The bottom edge is the end of the plan only when the box is not cut off there. */
+  const resizable = () => draggable() && !item().plan?.cutBottom;
+  /** The top edge is the start of the plan only when the box is not cut off there. */
+  const resizableTop = () => draggable() && !item().plan?.cutTop;
+  const pressed = (e: PointerEvent & { currentTarget: HTMLButtonElement }) => {
+    const box = primary();
+    if (!draggable() || !box) return;
+    props.drag?.press(e, {
+      element: e.currentTarget,
+      itemId: occ().item_id,
+      date: occ().date,
+      title: occ().title,
+      columnDate: props.columnDate,
+      plan: { start: occ().planned.start, duration: occ().planned.end - occ().planned.start },
+      top: box.top,
+      height: Math.max(box.height, MIN_BOX_PX),
+      lane: lanePosition(item()),
+    });
+  };
 
   return (
     <>
@@ -251,6 +373,7 @@ function ItemBoxes(props: ItemBoxesProps) {
           running() && "wk-item--running",
           missed() && "wk-item--missed",
           selected() && "wk-item--selected",
+          dragging() && "wk-item--dragging",
           ...cutClasses(primary()),
         )}
         aria-label={itemLabel(occ(), item().carried, live(), tally())}
@@ -265,7 +388,11 @@ function ItemBoxes(props: ItemBoxesProps) {
           "--wk-pad-top": `${item().text.padTop}px`,
           ...lanePosition(item()),
         }}
-        onClick={() => props.onSelect(occ().item_id, occ().date)}
+        onPointerDown={pressed}
+        onClick={() => {
+          // The click that ends a drag (or a cancelled one) is not a selection.
+          if (!props.drag?.consumeClick()) props.onSelect(occ().item_id, occ().date);
+        }}
       >
         <span class="wk-title">{occ().title}</span>
         <span
@@ -284,6 +411,12 @@ function ItemBoxes(props: ItemBoxesProps) {
         </span>
         <Show when={conflictOwnLine()}>
           <span class="wk-sub wk-sub--danger">{conflictText()}</span>
+        </Show>
+        <Show when={resizableTop()}>
+          <span class="wk-resize-top" data-testid="resize-top-handle" aria-hidden="true" />
+        </Show>
+        <Show when={resizable()}>
+          <span class="wk-resize" data-testid="resize-handle" aria-hidden="true" />
         </Show>
       </button>
     </>

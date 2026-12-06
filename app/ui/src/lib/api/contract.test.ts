@@ -1,7 +1,7 @@
 /**
  * Pins the api's types in `types.ts` and `client.ts` to the shared fixture
  * `contract.json`, whose `types`, `result`s and `args` the Rust test
- * `tests/ipc_contract/` checks the real commands against. Together they
+ * `tests/app/ipc_contract/` checks the real commands against. Together they
  * close the loop: a DTO field renamed or retyped on either side breaks one of
  * the two tests (or `tsc`).
  *
@@ -81,11 +81,15 @@ import type {
   SlashCommand,
   Running,
   SearchHit,
+  SearchPage,
   Snippet,
   Span,
   Stat,
   StoppedTimer,
   TypeChanged,
+  OccurrenceEdited,
+  ItemDeleted,
+  Copied,
   TextRange,
   CoveringLink,
   TaskFields,
@@ -96,6 +100,7 @@ import type {
   TodoLink,
   TodoNode,
   Undone,
+  DataChanged,
   Warning,
   DayWarning,
   FieldRef,
@@ -146,6 +151,9 @@ interface Named {
   Item: Item;
   StoppedTimer: StoppedTimer;
   TypeChanged: TypeChanged;
+  OccurrenceEdited: OccurrenceEdited;
+  ItemDeleted: ItemDeleted;
+  Copied: Copied;
   TodoLink: TodoLink;
   Todo: Todo;
   CoveringLink: CoveringLink;
@@ -162,9 +170,11 @@ interface Named {
   OneOffKind: Extract<ItemHitKind, { type: "one_off" }>;
   SeriesKind: Extract<ItemHitKind, { type: "series" }>;
   DayNoteKind: Extract<ItemHitKind, { type: "day_note" }>;
+  SearchPage: SearchPage;
   ItemSearchHit: Extract<SearchHit, { type: "item" }>;
   TodoSearchHit: Extract<SearchHit, { type: "todo" }>;
   Undone: Undone;
+  DataChanged: DataChanged;
   TaskFields: TaskFields;
   QuickReading: QuickReading;
   SlashCommand: SlashCommand;
@@ -301,6 +311,9 @@ const running = of<Running>();
 const item = of<Item>();
 const stopped = of<StoppedTimer>();
 const typeChanged = of<TypeChanged>();
+const occurrenceEdited = of<OccurrenceEdited>();
+const itemDeleted = of<ItemDeleted>();
+const copied = of<Copied>();
 const link = of<TodoLink>();
 const todo = of<Todo>();
 const covering = of<CoveringLink>();
@@ -317,9 +330,11 @@ const snippet = of<Snippet>();
 const oneOff = of<Named["OneOffKind"], "type">();
 const series = of<Named["SeriesKind"], "type">();
 const dayNote = of<Named["DayNoteKind"], "type">();
+const searchPage = of<SearchPage>();
 const itemHit = of<Named["ItemSearchHit"], "type">();
 const todoHit = of<Named["TodoSearchHit"], "type">();
 const undone = of<Undone>();
+const dataChanged = of<DataChanged>();
 const taskFieldsType = of<TaskFields>();
 const reading = of<QuickReading>();
 const slashCommand = of<SlashCommand>();
@@ -373,7 +388,10 @@ const SHAPES: Record<keyof Named, TypeShape> = {
   Occurrence: shape(occ.fields({ item_id: "string", date: "date", title: "string", type_id: "string", planned: "Span", recurring: "boolean", actual: "Span?", detached_from: "OccurrenceRef?" })),
   Running: shape(running.fields({ date: "date", since_ms: "number" })),
   Item: shape(item.fields({ id: "string", type_id: "string", title: "string", date: "date", start_min: "number", dur_min: "number", recur: "Rule?", until: "date?", source: "string?", running: "Running?", detached_from: "OccurrenceRef?" })),
-  TypeChanged: shape(typeChanged.fields({ item_id: "string", date: "date", unlinked_todos: "number", filed_date: "date?" })),
+  OccurrenceEdited: shape(occurrenceEdited.fields({ item_id: "string", undo_step: "number?" })),
+  ItemDeleted: shape(itemDeleted.fields({ undo_step: "number?" })),
+  Copied: shape(copied.fields({ copied: "number", undo_step: "number?" })),
+  TypeChanged: shape(typeChanged.fields({ item_id: "string", date: "date", unlinked_todos: "number", filed_date: "date?", undo_step: "number?" })),
   StoppedTimer: shape(stopped.fields({ date: "date", actual: "Span" })),
   TodoLink: shape(link.fields({ item_id: "string", date: "date" })),
   Todo: shape(todo.fields({ id: "string", text: "string", done: "boolean", link: "TodoLink?", parent_id: "string?", due: "date?", priority: "Priority?", estimate_min: "number?", done_at: "number?" })),
@@ -385,27 +403,29 @@ const SHAPES: Record<keyof Named, TypeShape> = {
   NotPlaced: shape(notPlaced.fields({ todo_id: "string", reason: "UnplacedReason" })),
   BlockLoad: shape(blockLoad.fields({ item_id: "string", title: "string", date: "date", start_min: "number", end_min: "number", open: "boolean", linked_open: "number", linked_done: "number", planned_min: "number", remaining_min: "number", assigned_min: "number", free_min: "number" })),
   FillPlan: shape(fillPlan.fields({ assignments: "Assignment[]", unplaced: "NotPlaced[]", blocks: "BlockLoad[]" })),
-  Applied: shape(applied.fields({ linked: "Assignment[]", skipped: "Assignment[]" })),
+  Applied: shape(applied.fields({ linked: "Assignment[]", skipped: "Assignment[]", undo_step: "number?" })),
   TextRange: shape(range.fields({ start: "number", end: "number" })),
   Snippet: shape(snippet.fields({ text: "string", highlight: "TextRange" })),
   OneOffKind: shape(oneOff.fields({  }), oneOff.tag("type", "one_off")),
   SeriesKind: shape(series.fields({ rule: "Rule", upcoming: "boolean" }), series.tag("type", "series")),
   DayNoteKind: shape(dayNote.fields({  }), dayNote.tag("type", "day_note")),
-  ItemSearchHit: shape(itemHit.fields({ item_id: "string", type_id: "string", title: "string", date: "date", start_min: "number", dur_min: "number", kind: "OneOffKind|SeriesKind|DayNoteKind", title_match: "TextRange?", note: "Snippet?" }), itemHit.tag("type", "item")),
+  SearchPage: shape(searchPage.fields({ hits: "ItemSearchHit|TodoSearchHit[]", total: "number" })),
+  ItemSearchHit: shape(itemHit.fields({ item_id: "string", type_id: "string", title: "string", date: "date", start_min: "number", dur_min: "number", kind: "OneOffKind|SeriesKind|DayNoteKind", title_match: "TextRange?", note: "Snippet?", has_actual: "boolean" }), itemHit.tag("type", "item")),
   TodoSearchHit: shape(todoHit.fields({ todo: "Todo", text_match: "TextRange", block_title: "string?", block_start_min: "number?", path: "string[]", covered_by: "CoveringLink?" }), todoHit.tag("type", "todo")),
   Undone: shape(undone.fields({ id: "number", label: "string" })),
+  DataChanged: shape(dataChanged.fields({ newest_step: "number?" })),
   TaskFields: shape(taskFieldsType.fields({ text: "string", due: "date?", priority: "Priority?", estimate_min: "number?" })),
   QuickReading: shape(reading.fields({ type_id: "string", title: "string", date: "date", start_min: "number", dur_min: "number", recur: "Rule?", until: "date?", preset: "string?", plugin: "string?", plan: "Field[]", summary: "string?", open: "boolean", warnings: "string[]", todo: "TaskFields?" })),
   SlashCommand: shape(slashCommand.fields({ name: "string", aliases: "string[]", kind: "SlashKind", type_id: "string?", plugin: "string?", label: "string", description: "string", color: "string?" })),
-  AddedTask: shape(addedTask.fields({ id: "string", warnings: "string[]" })),
+  AddedTask: shape(addedTask.fields({ id: "string", warnings: "string[]", undo_step: "number?" })),
   Field: shape(fieldType.fields({ key: "string", value: "FieldValue" })),
   Entry: shape(entry.fields({ key: "string", fields: "Field[]" })),
   PluginData: shape(pluginData.fields({ plugin: "string", plan: "Field[]", actual: "Field[]" })),
   Proposal: shape(proposal.fields({ plugin: "string", key: "string", context_id: "string", type_id: "string", title: "string", date: "date", planned: "Span", plan: "Field[]", reason: "string", mode: "ProposalMode", stale: "boolean" })),
   ProposalRef: shape(proposalRef.fields({ plugin: "string", key: "string" })),
   ProposalDiff: shape(diff.fields({ added: "Proposal[]", updated: "Proposal[]", removed: "ProposalRef[]" })),
-  Accepted: shape(accepted.fields({ item_id: "string", diff: "ProposalDiff", revision: "number" })),
-  Dismissed: shape(dismissed.fields({ diff: "ProposalDiff", revision: "number" })),
+  Accepted: shape(accepted.fields({ item_id: "string", diff: "ProposalDiff", revision: "number", undo_step: "number?" })),
+  Dismissed: shape(dismissed.fields({ diff: "ProposalDiff", revision: "number", undo_step: "number?" })),
   Warning: shape(warning.fields({ plugin: "string", context_id: "string", item_id: "string?", occurrence_date: "date?", proposal: "ProposalRef?", field: "FieldRef?", severity: "Severity", message: "string", stale: "boolean" })),
   FieldRef: shape(fieldRef.fields({ key: "string", row: "number?" })),
   DayWarning: shape(dayWarning.fields({ plugin: "string", day: "date", severity: "Severity", message: "string", stale: "boolean" })),
@@ -422,7 +442,7 @@ const SHAPES: Record<keyof Named, TypeShape> = {
   CollectionDef: shape(collectionDef.fields({ id: "string", label: "string", fields: "FieldDef[]", title: "string", unique: "string[]", max_entries: "number" })),
   CommandDef: shape(commandDef.fields({ id: "string", label: "string", keywords: "string[]", target: "CommandTargetKind" })),
   CommandPreview: shape(commandPreview.fields({ summary: "string", details: "string[]", edits: "number", token: "string" })),
-  CommandRun: shape(commandRun.fields({ summary: "string", details: "string[]", edits: "number", rerun: "boolean" })),
+  CommandRun: shape(commandRun.fields({ summary: "string", details: "string[]", edits: "number", rerun: "boolean", undo_step: "number?" })),
   Provides: shape(provides.fields({ item_types: "ItemTypeInfo[]", extensions: "ExtensionInfo[]", settings: "FieldDef[]", collections: "CollectionDef[]", commands: "CommandDef[]" })),
   LogLine: shape(logLine.fields({ seq: "number", level: "LogLevel", message: "string", at_ms: "number?", hook: "string?", paused: "boolean" })),
   UnloadedPlugin: shape(unloaded.fields({ file: "string", kind: "UnloadedKind", id: "string?", reason: "string" })),
@@ -458,7 +478,7 @@ const ENUMS = {
   LogLevel: valuesOf<LogLevel>()(["debug", "info", "warn", "error"]),
   UnloadedKind: valuesOf<UnloadedKind>()(["broken", "duplicate"]),
   SlashKind: valuesOf<SlashKind>()(["type", "todo"]),
-  ErrorCode: valuesOf<ErrorCode>()(["not_found", "not_an_occurrence", "invalid", "undo_failed", "internal"]),
+  ErrorCode: valuesOf<ErrorCode>()(["not_found", "not_an_occurrence", "invalid", "undo_failed", "undo_superseded", "internal"]),
 } as const satisfies { [K in keyof Enums]: readonly Enums[K][] };
 
 /** The names of the variants of a tagged enum: a unit variant is a string, any other an object with one key. */
@@ -513,16 +533,17 @@ const RESULTS = {
   runningItem: "Item?",
   createItem: "string",
   updateItem: "void",
-  deleteItem: "void",
-  editOccurrence: "string",
+  deleteItem: "ItemDeleted",
+  editOccurrence: "OccurrenceEdited",
   setItemType: "TypeChanged",
-  moveOccurrence: "string",
   skip: "void",
   restore: "OccurrenceRef",
   setUntil: "void",
   setSeriesStart: "void",
   setRecur: "void",
   duplicate: "string",
+  copyDays: "Copied",
+  copyRange: "Copied",
   setActual: "void",
   getActual: "Span?",
   clearActual: "boolean",
@@ -554,8 +575,9 @@ const RESULTS = {
   applyFill: "Applied",
   skipFill: "void",
   blockLoads: "BlockLoad[]",
-  search: "ItemSearchHit|TodoSearchHit[]",
+  search: "SearchPage",
   undo: "Undone?",
+  undoStep: "Undone",
   nextUndoLabel: "string?",
   parseReadings: "QuickReading[]",
   quickAdd: "AddedTask",
@@ -587,6 +609,11 @@ const RESULTS = {
   runCommand: "CommandRun",
   getTheme: "string",
   setTheme: "void",
+  getBackupsKept: "number",
+  setBackupsKept: "void",
+  getDailyBackupOn: "boolean",
+  setDailyBackupOn: "void",
+  readLogTail: "string[]",
   dataInfo: "DataInfo",
   backupDb: "string",
 } as const satisfies Record<keyof Api, string>;
@@ -678,7 +705,7 @@ describe("api types", () => {
 
   it("the fixture has a tagged type for every variant of ItemHitKind and SearchHit", () => {
     expect(tagValues(fixtureTypes.ItemSearchHit?.fields.kind ?? "")).toEqual([...TAGS.ItemHitKind].sort());
-    expect(tagValues(commands.find((c) => c.method === "search")?.result ?? "")).toEqual([...TAGS.SearchHit].sort());
+    expect(tagValues(fixtureTypes.SearchPage?.fields.hits ?? "")).toEqual([...TAGS.SearchHit].sort());
   });
 
   it("every type named by a field or a result exists", () => {

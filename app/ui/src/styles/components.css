@@ -216,11 +216,13 @@
 
 /* ---- Switch: the design system's pill, 36 by 20 ------------------------------------------------------------------ */
 .switch-field { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
-.switch-text { min-width: 1.6em; font-family: var(--font-mono); font-size: 11px; color: var(--color-text-subtle); }
+.switch-text { min-width: 1.6em; font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); }
 .switch { position: relative; width: 36px; height: 20px; flex: none; }
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .switch input:disabled { cursor: default; }
 .switch > span { position: absolute; inset: 0; background-color: var(--color-border-strong); border-radius: var(--radius-full); transition: background-color var(--transition); }
+/* Off: the track is ringed in the muted text colour, so it stays seen on a card in the dark theme too (3:1 for a control). */
+.switch input:not(:checked) + span { box-shadow: inset 0 0 0 1px var(--color-text-muted); }
 .switch > span::after {
   content: "";
   position: absolute;
@@ -233,7 +235,7 @@
   box-shadow: var(--shadow-sm);
   transition: transform var(--transition);
 }
-.switch input:checked + span { background-color: var(--color-accent); }
+.switch input:checked + span { background-color: var(--color-accent); box-shadow: none; }
 .switch input:checked + span::after { transform: translateX(16px); }
 .switch input:focus-visible + span { outline: var(--ring-width) solid var(--color-accent); outline-offset: 2px; }
 .switch input:disabled + span { opacity: 0.5; }

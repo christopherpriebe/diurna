@@ -1,7 +1,10 @@
 import { Match, Show, Switch } from "solid-js";
 import type { QuickReading } from "../lib/api";
 import type { BlockTally } from "../lib/blockTally";
-import { type Clock, type DateString, weekDays, weekStart } from "../lib/dates";
+import { type Clock, type DateString, type Minutes, weekDays, weekStart } from "../lib/dates";
+import type { SlotSelection } from "../lib/itemDrag";
+import type { GridWindow } from "../lib/layout";
+import type { GridDrop } from "../state/gridEdit";
 import type { PluginView } from "../state/plugins";
 import type { RangeData } from "../state/rangeData";
 import type { ViewState } from "../state/view";
@@ -27,6 +30,16 @@ export interface CalendarViewProps {
   plugins?: PluginView;
   /** The todo figures a task block's box adds to its second line; the day and week grids draw them. */
   blockTally?: (itemId: string, date: DateString) => BlockTally | null;
+  /** The hours and scale of the day and week grids (D94); the whole day at 36px per hour without it. */
+  window?: GridWindow;
+  /** Called when an empty part of a day or week column is clicked, with the date and minute of the slot (D90); the month view has no slots. */
+  onPickSlot?: (date: DateString, minute: Minutes) => void;
+  /** Called when an item box on the day or week grid, or a chip in the month view (D123), was dragged and dropped (D101); without it they cannot be dragged. */
+  onDragItem?: (drop: GridDrop) => Promise<unknown> | void;
+  /** Called when a drag on an empty part of a day or week column ended on a range of that day (D103); without it such a press is not a drag. */
+  onPickRange?: (range: SlotSelection) => void;
+  /** The range the last drag selected, drawn on the day and week grids until the caller drops it (D103). */
+  selection?: SlotSelection | null;
 }
 
 /**
@@ -63,6 +76,7 @@ export function CalendarView(props: CalendarViewProps) {
             narrow={props.view.narrow()}
             isBackground={props.plugins?.isBackground}
             warnings={props.plugins?.dayWarnings}
+            onDragItem={props.onDragItem}
           />
         </Match>
         <Match when={props.view.mode() === "day"}>
@@ -80,6 +94,11 @@ export function CalendarView(props: CalendarViewProps) {
             preview={props.preview}
             plugins={props.plugins}
             blockTally={props.blockTally}
+            onPickSlot={props.onPickSlot}
+            onDragItem={props.onDragItem}
+            onPickRange={props.onPickRange}
+            selection={props.selection}
+            window={props.window}
             running={props.data.running()}
             selectedKey={props.selectedKey}
             onSelect={props.onSelect}
@@ -98,6 +117,11 @@ export function CalendarView(props: CalendarViewProps) {
             preview={props.preview}
             plugins={props.plugins}
             blockTally={props.blockTally}
+            onPickSlot={props.onPickSlot}
+            onDragItem={props.onDragItem}
+            onPickRange={props.onPickRange}
+            selection={props.selection}
+            window={props.window}
             running={props.data.running()}
             selectedKey={props.selectedKey}
             onSelect={props.onSelect}

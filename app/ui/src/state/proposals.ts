@@ -28,7 +28,7 @@ import { CARD_ID, type StripSummary, isStale, refKey, stepFocus, stripSummary, v
 import type { ViewMode } from "../lib/view";
 import type { NightQuery, NightTarget, Nights } from "./nights";
 import type { PluginView } from "./plugins";
-import type { Toasts } from "./toasts";
+import { type ChangeToasts, announceChange } from "./toasts";
 
 /** The proposal screens' state and actions. */
 export interface Proposals {
@@ -95,8 +95,8 @@ export interface ProposalTargets {
   view: { days: Accessor<readonly DateString[]>; mode: Accessor<ViewMode> };
   /** Reload the visible range (and what depends on it) after an item was created. */
   reload: () => void;
-  /** Where outcomes are announced. */
-  toasts: Pick<Toasts, "show">;
+  /** Where outcomes are announced; a change that was made comes with Undo where the app provides it. */
+  toasts: ChangeToasts;
 }
 
 /** The toast after `acceptAll`: what was accepted and how many stale proposals were left out. */
@@ -213,7 +213,7 @@ export function createProposals(
   /** Accept `p` with `actual` (a command of its own: see {@link Proposals.acceptFor}). */
   const accepting = async (p: Proposal, actual: Span | null): Promise<string | null> => {
     const result = await run(p, () => api.acceptProposal(p.plugin, p.key, actual), true, "Could not accept");
-    if (result) toasts.show(`Accepted: ${p.title}`);
+    if (result) announceChange(toasts, `Accepted: ${p.title}`, result.undo_step);
     return result?.item_id ?? null;
   };
 
@@ -293,13 +293,14 @@ export function createProposals(
     edit: (change) =>
       onFocused(async (p) => {
         const result = await run(p, () => api.editProposal(p.plugin, p.key, change, null), true, "Could not accept");
-        if (result) toasts.show(`Accepted with your edit: ${change.title ?? p.title}`);
+        if (result) announceChange(toasts, `Accepted with your edit: ${change.title ?? p.title}`, result.undo_step);
         return result !== null;
       }),
     dismiss: () =>
       onFocused(async (p) => {
         const result = await run(p, () => api.dismissProposal(p.plugin, p.key), false, "Could not dismiss");
-        if (result) toasts.show(dismissMessage(p, plugins.state()));
+        // A dismissal records a step, except for a plugin that is off (the ghost is only taken off the screen): then `undo_step` is null and there is no Undo.
+        if (result) announceChange(toasts, dismissMessage(p, plugins.state()), result.undo_step);
         return result !== null;
       }),
     acceptAll: async () => {
@@ -313,18 +314,25 @@ export function createProposals(
       }
       setBusy(true);
       const accepted: Proposal[] = [];
+      let lastStep: number | null = null;
       try {
         for (const p of targetsNow) {
           // Events land between the accepts: a proposal that was withdrawn, changed or turned stale since is not what the user saw.
           if (!stillOffered(p)) continue;
-          if ((await run(p, () => api.acceptProposal(p.plugin, p.key, null), false, "Could not accept")) !== null) accepted.push(p);
+          const result = await run(p, () => api.acceptProposal(p.plugin, p.key, null), false, "Could not accept");
+          if (result === null) continue;
+          accepted.push(p);
+          lastStep = result.undo_step;
         }
       } finally {
         setBusy(false);
       }
       if (accepted.length === 0) return;
       targets.reload();
-      toasts.show(acceptAllMessage(accepted, all.length - targetsNow.length));
+      const message = acceptAllMessage(accepted, all.length - targetsNow.length);
+      // Each accept is its own step: Undo is offered only when one was accepted, since it would revert the last of several.
+      if (accepted.length === 1) announceChange(toasts, message, lastStep);
+      else toasts.show(message);
     },
   };
 }

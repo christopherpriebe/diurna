@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { flow, useBrowser, viewTitle } from "./harness";
+import { PHONE, flow, snap, useBrowser, viewTitle } from "./harness";
 
 useBrowser();
 
@@ -44,3 +44,33 @@ flow("opens settings with the comma key and closes it with Escape", async (page)
   await page.keyboard.press("Escape");
   await sections.waitFor({ state: "detached" });
 });
+
+flow("jumps to a date typed into the palette", async (page) => {
+  const title = viewTitle(page);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search" }).fill("dec 3");
+  const row = page.getByRole("option", { name: "Go to Thu, Dec 3, 2026" });
+  await row.waitFor();
+  expect(await row.getAttribute("aria-selected")).toBe("true");
+  await snap(page, "palette-jump");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Search" }).waitFor({ state: "detached" });
+  await expect.poll(() => title.textContent()).toBe("Nov 30 – Dec 6, 2026");
+  await page.locator('.wk-col[data-date="2026-12-03"]').waitFor();
+
+  // The view mode stays: in the day view the title is the day. A weekday is read from today (Wed 14 Oct), not from the selected day.
+  await page.keyboard.press("d");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Search" }).fill("fri");
+  await page.getByRole("option", { name: "Go to Fri, Oct 16, 2026" }).click();
+  await expect.poll(() => title.textContent()).toBe("Fri, Oct 16, 2026");
+});
+
+flow("jumps to a date from the palette on a phone", async (page) => {
+  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("combobox", { name: "Search" }).fill("3 dec");
+  await page.getByRole("option", { name: "Go to Thu, Dec 3, 2026" }).waitFor();
+  await snap(page, "palette-jump-phone");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => viewTitle(page).textContent()).toBe("Thu, Dec 3, 2026");
+}, { viewport: PHONE, theme: "dark" });

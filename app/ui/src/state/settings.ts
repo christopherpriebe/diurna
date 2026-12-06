@@ -8,9 +8,11 @@
  */
 import { type Accessor, createEffect, createMemo, createSignal, on } from "solid-js";
 import { type Api, type Plugin, type PluginWarning, normalizeError } from "../lib/api";
+import type { GridView } from "./gridView";
 import type { HideStale } from "./hideStale";
 import type { PluginView } from "./plugins";
 import type { Todos } from "./todos";
+import { type AppLog, createAppLog } from "./appLog";
 import { type Backup, createBackup } from "./backup";
 import { type PluginLogs, createPluginLogs } from "./pluginLogs";
 import { type PluginManage, createPluginManage } from "./pluginManage";
@@ -57,8 +59,12 @@ export interface Settings {
   theme: ThemeSetting;
   /** The todo preferences (General): the split threshold, which the todo state keeps. */
   todos: Pick<Todos, "threshold" | "thresholdError" | "setThreshold">;
+  /** The grid's visible hours (General); the zoom level is changed by its keys and the toolbar buttons. */
+  grid: Pick<GridView, "hours" | "setStart" | "setEnd">;
   /** The database location and the backup form (Data and backup). */
   backup: Backup;
+  /** The app log block of Data and backup (D120). */
+  log: AppLog;
   /** The stored settings of {@link Settings.selected}. */
   pluginSettings: PluginSettings;
   /** Installing, switching off and uninstalling plugins, and the files that did not load. */
@@ -97,6 +103,11 @@ export function createSettings(
     | "setTheme"
     | "dataInfo"
     | "backupDb"
+    | "getBackupsKept"
+    | "setBackupsKept"
+    | "getDailyBackupOn"
+    | "setDailyBackupOn"
+    | "readLogTail"
     | "installPlugin"
     | "uninstallPlugin"
     | "setPluginEnabled"
@@ -106,6 +117,7 @@ export function createSettings(
   plugins: Pick<PluginView, "state" | "refresh" | "staleGhosts" | "pluginWarnings">,
   hideStale: HideStale,
   todos: Settings["todos"],
+  grid: Settings["grid"],
 ): Settings {
   const [open, setOpen] = createSignal(false);
   const [section, setSection] = createSignal<SettingsSection>("plugins");
@@ -149,6 +161,18 @@ export function createSettings(
     }),
   );
 
+  // The plugins folder loads after the window opens, and the files that did not load are known only then: an update (which
+  // the backend always sends once the folder is loaded) while the screen is open reads the list again.
+  createEffect(
+    on(
+      () => plugins.state().revision,
+      () => {
+        if (open()) void manage.reloadUnloaded();
+      },
+      { defer: true },
+    ),
+  );
+
   const show = () => {
     setOpen(true);
     void plugins.refresh();
@@ -168,7 +192,9 @@ export function createSettings(
     select: setChosen,
     theme: createThemeSetting(api),
     todos,
+    grid,
     backup: createBackup(api),
+    log: createAppLog(api),
     pluginSettings,
     manage,
     logs,

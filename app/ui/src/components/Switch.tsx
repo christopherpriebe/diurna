@@ -16,6 +16,8 @@ export interface SwitchProps {
    * the flip.
    */
   busy?: boolean;
+  /** The id of the element that describes the switch (its hint). */
+  "aria-describedby"?: string;
 }
 
 /**
@@ -35,6 +37,7 @@ export function Switch(props: SwitchProps) {
           type="checkbox"
           role="switch"
           aria-label={props.label}
+          aria-describedby={props["aria-describedby"]}
           checked={props.checked}
           disabled={props.disabled}
           aria-disabled={props.busy ? "true" : undefined}

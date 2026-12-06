@@ -8,7 +8,7 @@ import { type DateString, daysBetween } from "../dates";
 import { type PlacedBand, placeBand } from "./bands";
 import { type Box, clipSpan, shiftSpan } from "./clip";
 import { type Extent, type Lane, assignLanes } from "./lanes";
-import { type HiddenItem, compareHidden, nightHiddenEarlier, windowEdge } from "./offWindow";
+import { type HiddenItem, compareHidden, nightHiddenEarlier, nightHiddenLater, windowEdge } from "./offWindow";
 import {
   type Covered,
   type PlacedAttachment,
@@ -141,7 +141,8 @@ function placeOccurrence(
  * own date reports them, so an item is offered once, in the column it belongs
  * to, not in every column it is shifted outside of. Nights are the exception:
  * a night is offered in any column where its hours before the window are
- * (last night's spill, D52).
+ * (last night's spill, D52), and as `later` in the column of its own date when
+ * the window ends before it (D94).
  */
 function hiddenItems(
   date: DateString,
@@ -157,8 +158,9 @@ function hiddenItems(
   }
   // A night is a band, not a card, so it is offered only where its hours before the window are (D52).
   for (const night of nights) {
-    if (!nightHiddenEarlier(date, night, win)) continue;
-    out.earlier.push({ key: occurrenceKey(night.item_id, night.date), occurrence: night, carried: night.date < date });
+    const key = occurrenceKey(night.item_id, night.date);
+    if (nightHiddenEarlier(date, night, win)) out.earlier.push({ key, occurrence: night, carried: night.date < date });
+    else if (nightHiddenLater(date, night, win)) out.later.push({ key, occurrence: night, carried: false });
   }
   out.earlier.sort(compareHidden);
   out.later.sort(compareHidden);

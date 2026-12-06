@@ -45,7 +45,7 @@ export function DuplicateSection(props: DuplicateSectionProps) {
           Duplicate
         </Button>
       </div>
-      <p class="dp-hint">Copies the time and notes as a one-off.</p>
+      <p class="dp-hint">Copies the time, overhead and notes as a one-off.</p>
     </section>
   );
 }

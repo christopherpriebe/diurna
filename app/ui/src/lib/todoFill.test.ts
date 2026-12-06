@@ -75,18 +75,18 @@ describe("appliedMessage", () => {
   const a = (id: string) => ({ todo_id: id, item_id: "b", date: "2026-10-16", minutes: 30, late: false });
 
   it("counts what was planned and, when some proposals went stale, how many no longer fit", () => {
-    expect(appliedMessage({ linked: [a("x")], skipped: [] }, 1)).toBe("Planned 1 todo into blocks");
-    expect(appliedMessage({ linked: [a("x"), a("y")], skipped: [] }, 2)).toBe("Planned 2 todos into blocks");
-    expect(appliedMessage({ linked: [a("x"), a("y")], skipped: [a("z")] }, 3)).toBe("Planned 2 todos into blocks · 1 no longer fit");
+    expect(appliedMessage({ linked: [a("x")], skipped: [], undo_step: null }, 1)).toBe("Planned 1 todo into blocks");
+    expect(appliedMessage({ linked: [a("x"), a("y")], skipped: [], undo_step: null }, 2)).toBe("Planned 2 todos into blocks");
+    expect(appliedMessage({ linked: [a("x"), a("y")], skipped: [a("z")], undo_step: null }, 3)).toBe("Planned 2 todos into blocks · 1 no longer fit");
   });
 
   it("explains a single proposal that was refused, and counts several", () => {
-    expect(appliedMessage({ linked: [], skipped: [a("x")] }, 1)).toBe("That block no longer has room");
-    expect(appliedMessage({ linked: [], skipped: [a("x"), a("y")] }, 2)).toBe("2 no longer fit");
+    expect(appliedMessage({ linked: [], skipped: [a("x")], undo_step: null }, 1)).toBe("That block no longer has room");
+    expect(appliedMessage({ linked: [], skipped: [a("x"), a("y")], undo_step: null }, 2)).toBe("2 no longer fit");
   });
 
   it("says nothing when nothing happened", () => {
-    expect(appliedMessage({ linked: [], skipped: [] }, 1)).toBeNull();
+    expect(appliedMessage({ linked: [], skipped: [], undo_step: null }, 1)).toBeNull();
   });
 });
 

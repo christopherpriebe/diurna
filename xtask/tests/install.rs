@@ -119,11 +119,17 @@ fn xtask_install_command_takes_the_dir_option() {
 
 #[test]
 fn xtask_install_default_dir_is_the_apps_plugins_folder() {
-    let dir = xtask::install::default_plugins_dir().unwrap();
+    let dir = xtask::install::default_plugins_dir(false).unwrap();
     assert!(dir.ends_with("app.diurna/plugins") || dir.ends_with(r"app.diurna\plugins"));
     if cfg!(target_os = "macos") {
         assert!(dir
             .to_string_lossy()
             .contains("Library/Application Support"));
     }
+}
+
+#[test]
+fn xtask_install_default_dir_of_a_debug_build_is_the_dev_folder() {
+    let dir = xtask::install::default_plugins_dir(true).unwrap();
+    assert!(dir.ends_with("app.diurna-dev/plugins") || dir.ends_with(r"app.diurna-dev\plugins"));
 }

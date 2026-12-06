@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, type Api, type Item, type Occurrence } from "./lib/api";
+import { ApiError, type Api, type Item, type Occurrence, type OccurrenceEdited } from "./lib/api";
 import { tick } from "./test/async";
 import {
   ASIDE,
@@ -17,7 +17,7 @@ import {
   title,
 } from "./test/detailPanel";
 import { createFakeApi } from "./test/fakeApi";
-import { deepWork, makeItem, makeOccurrence } from "./test/fixtures";
+import { deepWork, edited, makeItem, makeOccurrence } from "./test/fixtures";
 import { COMMANDS } from "./test/slashFixtures";
 import { renderApp } from "./test/renderApp";
 
@@ -33,7 +33,7 @@ const GYM_COPY_WED: Item = { ...GYM_COPY, date: "2026-10-14" };
 type Overrides = Partial<Api>;
 
 function setup(options: { items?: Item[]; occurrences?: Occurrence[]; overrides?: Overrides } = {}) {
-  const editOccurrence = vi.fn(async () => "gym-copy");
+  const editOccurrence = vi.fn(async () => edited("gym-copy"));
   const api = createFakeApi({
     items: options.items ?? [DW, GYM, GYM_COPY],
     occurrences: options.occurrences ?? [deepWork, gymOccurrence],
@@ -119,7 +119,7 @@ describe("scope selector", () => {
 
 describe("edits", () => {
   it("renames on Enter with the scope, then reloads the range", async () => {
-    const { editOccurrence, api } = setup({ overrides: { editOccurrence: vi.fn(async () => "dw") } });
+    const { editOccurrence, api } = setup({ overrides: { editOccurrence: vi.fn(async () => edited("dw")) } });
     const edit = api.editOccurrence as unknown as typeof editOccurrence;
     await openItem(/^Deep work/);
     await shows("Deep work");
@@ -131,7 +131,7 @@ describe("edits", () => {
   });
 
   it("renames on blur, and does nothing when the title is unchanged", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ overrides: { editOccurrence: edit } });
     await openItem(/^Deep work/);
     await shows("Deep work");
@@ -145,8 +145,8 @@ describe("edits", () => {
   });
 
   it("converts an item with the Type chip, offering the creatable types but not Todo", async () => {
-    const setItemType = vi.fn(async () => ({ item_id: "dw", date: "2026-10-13", unlinked_todos: 0, filed_date: null }));
-    const edit = vi.fn(async () => "dw");
+    const setItemType = vi.fn(async () => ({ item_id: "dw", date: "2026-10-13", unlinked_todos: 0, filed_date: null, undo_step: null }));
+    const edit = vi.fn(async () => edited("dw"));
     setup({ overrides: { editOccurrence: edit, setItemType, slashCommands: async () => COMMANDS } });
     await openItem(/^Deep work/);
     await shows("Deep work");
@@ -169,8 +169,22 @@ describe("edits", () => {
     expect(chip).toHaveFocus();
   });
 
+  it("offers Undo on the type-changed toast, naming the step the change recorded", async () => {
+    const setItemType = vi.fn(async () => ({ item_id: "dw", date: "2026-10-13", unlinked_todos: 0, filed_date: null, undo_step: 41 }));
+    const undoStep = vi.fn(async (step: number) => ({ id: step, label: "Change type" }));
+    setup({ overrides: { setItemType, undoStep, slashCommands: async () => COMMANDS } });
+    await openItem(/^Deep work/);
+    await shows("Deep work");
+    await userEvent.click(screen.getByRole("button", { name: "Type: Event" }));
+    await userEvent.click(await screen.findByRole("option", { name: /^Task block/ }));
+    const toast = (await screen.findByText("Changed to Task block")).closest(".toast") as HTMLElement;
+    await userEvent.click(within(toast).getByRole("button", { name: /^Undo:/ }));
+    expect(await screen.findByText("Undid: Change type")).toBeInTheDocument();
+    expect(undoStep).toHaveBeenCalledExactlyOnceWith(41);
+  });
+
   it("does nothing when the current type is picked again, or the picker is dismissed", async () => {
-    const setItemType = vi.fn(async () => ({ item_id: "dw", date: "2026-10-13", unlinked_todos: 0, filed_date: null }));
+    const setItemType = vi.fn(async () => ({ item_id: "dw", date: "2026-10-13", unlinked_todos: 0, filed_date: null, undo_step: null }));
     setup({ overrides: { setItemType, slashCommands: async () => COMMANDS } });
     await openItem(/^Deep work/);
     await shows("Deep work");
@@ -185,7 +199,7 @@ describe("edits", () => {
   });
 
   it("converts with the scope chosen for a series", async () => {
-    const setItemType = vi.fn(async () => ({ item_id: "gym", date: "2026-10-13", unlinked_todos: 0, filed_date: null }));
+    const setItemType = vi.fn(async () => ({ item_id: "gym", date: "2026-10-13", unlinked_todos: 0, filed_date: null, undo_step: null }));
     setup({ overrides: { setItemType, slashCommands: async () => COMMANDS } });
     await openItem(/^Gym/);
     await shows("Gym");
@@ -196,7 +210,7 @@ describe("edits", () => {
   });
 
   it("shows the chip for a plugin type, which can be converted to an event", async () => {
-    const setItemType = vi.fn(async () => ({ item_id: "run", date: "2026-10-15", unlinked_todos: 0, filed_date: null }));
+    const setItemType = vi.fn(async () => ({ item_id: "run", date: "2026-10-15", unlinked_todos: 0, filed_date: null, undo_step: null }));
     setup({
       items: [DW, makeItem("run", { type_id: "running/run", date: "2026-10-15" })],
       occurrences: [deepWork, makeOccurrence("run", "2026-10-15", [420, 470], { type_id: "running/run" })],
@@ -213,7 +227,7 @@ describe("edits", () => {
   });
 
   it("sends the start, and the end as a duration that wraps past midnight", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ overrides: { editOccurrence: edit } });
     await openItem(/^Deep work/);
     await shows("Deep work");
@@ -227,7 +241,7 @@ describe("edits", () => {
   });
 
   it("ignores an emptied time field and puts the stored time back", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ overrides: { editOccurrence: edit } });
     await openItem(/^Deep work/);
     await shows("Deep work");
@@ -237,7 +251,7 @@ describe("edits", () => {
   });
 
   it("sends the chosen scope with a series edit", async () => {
-    const edit = vi.fn(async () => "gym");
+    const edit = vi.fn(async () => edited("gym"));
     setup({ overrides: { editOccurrence: edit } });
     await openItem(/^Gym/);
     await shows("Gym");
@@ -282,13 +296,13 @@ describe("edits", () => {
 });
 
 describe("date", () => {
-  it("moves a one-off and follows it to its new day", async () => {
-    const move = vi.fn(async () => "dw");
+  it("moves a one-off with one editOccurrence call carrying the new date, says nothing in a toast, and follows it to its new day", async () => {
+    const move = vi.fn(async () => edited("dw", 7));
     const moved = makeItem("dw", { title: "Deep work", date: "2026-10-20", dur_min: 120 });
     let stored = DW;
     const { api } = setup({
       overrides: {
-        moveOccurrence: move,
+        editOccurrence: move,
         getItem: async (id) => (id === "dw" ? stored : null),
       },
     });
@@ -296,25 +310,30 @@ describe("date", () => {
     await shows("Deep work");
     move.mockImplementation(async () => {
       stored = moved;
-      return "dw";
+      return edited("dw", 7);
     });
     commitField(field("Date"), "2026-10-20");
-    await waitFor(() => expect(move).toHaveBeenCalledWith("dw", "2026-10-13", "2026-10-20"));
+    await waitFor(() => expect(move).toHaveBeenCalledWith("dw", "2026-10-13", "this", {}, "2026-10-20"));
     // The view follows into the next week, and the panel shows the new day.
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Oct 19 – 25, 2026"));
     expect(field("Date")).toHaveValue("2026-10-20");
     expect(api.occurrenceCalls.at(-1)?.from).toBe("2026-10-19");
+    // One call, and the panel's own field stays silent even though the call recorded a step (D98, D104).
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".toast")).toBeNull();
   });
 
-  it("moves only this day of a series, detaching it", async () => {
-    const move = vi.fn(async () => "gym-copy");
-    setup({ items: [DW, GYM, GYM_COPY_WED], overrides: { moveOccurrence: move } });
+  it("moves only this day of a series, detaching it, with one call and no toast", async () => {
+    const move = vi.fn(async () => edited("gym-copy", 3));
+    setup({ items: [DW, GYM, GYM_COPY_WED], overrides: { editOccurrence: move } });
     await openItem(/^Gym/);
     await shows("Gym");
     expect(field("Date")).toHaveValue("2026-10-13");
     commitField(field("Date"), "2026-10-14");
-    await waitFor(() => expect(move).toHaveBeenCalledWith("gym", "2026-10-13", "2026-10-14"));
+    await waitFor(() => expect(move).toHaveBeenCalledWith("gym", "2026-10-13", "this", {}, "2026-10-14"));
     await shows("Gym (late)");
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".toast")).toBeNull();
   });
 
   it("moves the series start with scope All, and cannot move with This and later", async () => {
@@ -415,13 +434,51 @@ describe("actions", () => {
   });
 
   it("deletes a one-off at once", async () => {
-    const deleteItem = vi.fn(async () => undefined);
+    const deleteItem = vi.fn(async () => ({ undo_step: null }));
     setup({ overrides: { deleteItem } });
     await openItem(/^Deep work/);
     await shows("Deep work");
     await userEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deleteItem).toHaveBeenCalledWith("dw"));
     await waitFor(() => expect(panel()).toBeNull());
+  });
+
+  it("announces the deletion of a one-off from the Delete button with an Undo for the step it recorded (D98)", async () => {
+    const deleteItem = vi.fn(async () => ({ undo_step: 7 }));
+    const undoStep = vi.fn(async () => ({ id: 7, label: "Delete item" }));
+    setup({ overrides: { deleteItem, undoStep } });
+    await openItem(/^Deep work/);
+    await shows("Deep work");
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(deleteItem).toHaveBeenCalledWith("dw"));
+    const message = await screen.findByText("Deleted Deep work");
+    await userEvent.click(within(message.closest(".toast") as HTMLElement).getByRole("button", { name: /^Undo:/ }));
+    await waitFor(() => expect(undoStep).toHaveBeenCalledWith(7));
+  });
+
+  it("announces the deletion of a series after its confirmation with an Undo (D98)", async () => {
+    const deleteItem = vi.fn(async () => ({ undo_step: 8 }));
+    const undoStep = vi.fn(async () => ({ id: 8, label: "Delete item" }));
+    setup({ overrides: { deleteItem, undoStep } });
+    await openItem(/^Gym/);
+    await shows("Gym");
+    await userEvent.click(screen.getByRole("button", { name: "Delete series" }));
+    expect(screen.queryByText("Deleted Gym")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, delete series" }));
+    const message = await screen.findByText("Deleted Gym");
+    await userEvent.click(within(message.closest(".toast") as HTMLElement).getByRole("button", { name: /^Undo:/ }));
+    await waitFor(() => expect(undoStep).toHaveBeenCalledWith(8));
+  });
+
+  it("keeps field edits silent although the edit recorded an undo step (D98)", async () => {
+    const edit = vi.fn(async () => edited("dw", 9));
+    setup({ overrides: { editOccurrence: edit } });
+    await openItem(/^Deep work/);
+    await shows("Deep work");
+    commitField(field("Start"), "10:30");
+    await waitFor(() => expect(edit).toHaveBeenCalledWith("dw", "2026-10-13", "this", { start_min: 630 }));
+    await tick();
+    expect(document.querySelector(".toast")).toBeNull();
   });
 
   it("keeps the footer outside the scrolling body, with Delete first and a Tab hint", async () => {
@@ -439,7 +496,7 @@ describe("actions", () => {
   });
 
   it("asks before deleting a series, and Keep it cancels", async () => {
-    const deleteItem = vi.fn(async () => undefined);
+    const deleteItem = vi.fn(async () => ({ undo_step: null }));
     setup({ overrides: { deleteItem } });
     await openItem(/^Gym/);
     await shows("Gym");
@@ -471,7 +528,7 @@ describe("keyboard", () => {
   });
 
   it("leaves a field on the first Escape and closes on the second", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ overrides: { editOccurrence: edit } });
     await openItem(/^Deep work/);
     await shows("Deep work");
@@ -496,7 +553,7 @@ describe("keyboard", () => {
 
 describe("errors", () => {
   it("shows an api error inline, keeps the selection and puts the stored value back", async () => {
-    const edit = vi.fn(async (): Promise<string> => {
+    const edit = vi.fn(async (): Promise<OccurrenceEdited> => {
       throw new ApiError("invalid", "title too long");
     });
     setup({ overrides: { editOccurrence: edit } });
@@ -509,7 +566,7 @@ describe("errors", () => {
     await waitFor(() => expect(title()).toHaveValue("Deep work"));
     expect(screen.getByRole("button", { name: /^Deep work/ })).toHaveAttribute("aria-current", "true");
     // The next action clears it.
-    edit.mockImplementation(async () => "dw");
+    edit.mockImplementation(async () => edited("dw"));
     commitField(field("Start"), "10:00");
     await waitFor(() => expect(within(screen.getByRole("complementary", ASIDE)).queryByRole("alert")).toBeNull());
   });

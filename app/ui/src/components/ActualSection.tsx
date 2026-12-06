@@ -9,6 +9,7 @@ import type { Detail } from "../state/detail";
 import { Button } from "./Button";
 import { CommitInput } from "./CommitInput";
 import { DetailField } from "./DetailField";
+import { Kbd } from "./Kbd";
 
 /** Props for {@link ActualSection}. */
 export interface ActualSectionProps {
@@ -134,9 +135,10 @@ export function ActualSection(props: ActualSectionProps) {
                   variant="primary"
                   size="sm"
                   data-focus="start-now"
+                  aria-keyshortcuts="S"
                   onClick={(e) => void act(e, props.detail.startTimer, () => "[data-focus=stop]")}
                 >
-                  Start now
+                  Start now <Kbd aria-hidden="true">S</Kbd>
                 </Button>
               </Show>
               <Show when={props.actual}>
@@ -161,9 +163,10 @@ export function ActualSection(props: ActualSectionProps) {
               variant="primary"
               size="sm"
               data-focus="stop"
+              aria-keyshortcuts="S"
               onClick={(e) => void act(e, props.detail.stopTimer, startNowOrFields)}
             >
-              Stop
+              Stop <Kbd aria-hidden="true">S</Kbd>
             </Button>
           </div>
         )}

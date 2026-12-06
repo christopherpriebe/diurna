@@ -134,157 +134,161 @@ export function SettingControl(props: SettingControlProps) {
 
   return (
     <div class="st-setting" classList={{ "st-wide": isWideSetting(props.def) }}>
-      <Switch>
-        <Match when={kind() === "flag" && !legacy()}>
-          <label class="choice st-flag">
-            <input
-              ref={check}
-              type="checkbox"
-              aria-describedby={describedBy()}
-              checked={flagged()}
-              onChange={(e) => void send({ flag: e.currentTarget.checked })}
-            />
-            <span>{props.def.label}</span>
-          </label>
-        </Match>
-        <Match when={ownName()}>
-          <span class="st-label" aria-hidden="true">
-            {props.def.label}
-          </span>
-        </Match>
-        <Match when={true}>
-          <label class="st-label" for={id}>
-            {props.def.label}
-          </label>
-        </Match>
-      </Switch>
-      <Show when={unsetNote()}>
-        <span class="st-hint" id={noteId}>
-          Plugin default
-        </span>
-      </Show>
-      <Show
-        when={!legacy()}
-        fallback={
-          <LegacyValue
-            label={props.def.label}
-            text={props.value ? formatValue(kind(), props.value) : ""}
-            describedBy={describedBy()}
-            onClear={() => void reset()}
-          />
-        }
-      >
+      <div class="st-setting-head">
         <Switch>
-          <Match when={kind() === "segments"}>
-            <OverheadSteps
-              name={props.def.label.toLowerCase()}
-              addLabel="Add a step"
-              steps={stepsIn(shown())}
-              disabled={false}
-              onChange={saveSteps}
-            />
-          </Match>
-          <Match when={rowsSpec()}>
-            {(spec) => (
-              <RowEditor
-                label={props.def.label}
-                spec={spec()}
-                rows={rowsIn(shown())}
-                onChange={writeRows}
-                onClear={clearRows}
+          <Match when={kind() === "flag" && !legacy()}>
+            <label class="choice st-flag">
+              <input
+                ref={check}
+                type="checkbox"
+                aria-describedby={describedBy()}
+                checked={flagged()}
+                onChange={(e) => void send({ flag: e.currentTarget.checked })}
               />
-            )}
+              <span>{props.def.label}</span>
+            </label>
           </Match>
-          <Match when={refCollectionOf(kind())}>
-            {(collection) => (
-              <RefPicker
-                collection={collection()}
-                value={refKeyOf(shown())}
-                name={props.def.label}
-                placeholder={props.def.placeholder ?? (props.def.default ? "Plugin default" : "None")}
-                describedBy={describedBy()}
-                invalid={error() !== null}
-                onChange={(key) => (key === null ? void reset() : void send({ ref: key }))}
-              />
-            )}
-          </Match>
-          <Match when={options().length > 0}>
-            <ChoiceChips
-              options={options()}
-              chosen={choicesChosen(shown())}
-              label={props.def.label}
-              describedBy={describedBy()}
-              onChange={(next) => void send({ choices: next })}
-            />
-          </Match>
-          <Match when={choices().length > 0}>
-            <select
-              id={id}
-              ref={select}
-              class="select"
-              aria-describedby={describedBy()}
-              onChange={(e) => {
-                const picked = e.currentTarget.value;
-                if (picked !== "") void send({ choice: picked });
-              }}
-            >
-              <ChoiceOptions choices={choices()} chosen={chosen()} unsetLabel={shown() === null ? "Plugin default" : null} />
-            </select>
-          </Match>
-          <Match when={kind() !== "flag"}>
-            <span class="st-input">
-              <CommitInput
-                id={id}
-                type={inputType()}
-                class={inputType() === "textarea" ? "textarea" : "input"}
-                inputMode={inputModeOf(kind())}
-                describedBy={describedBy()}
-                placeholder={placeholder()}
-                value={inputText(props.value, kind())}
-                onCommit={commit}
-              />
-              <Show when={unit()}>
-                <span class="st-unit" aria-hidden="true">
-                  {unit()}
-                </span>
-              </Show>
+          <Match when={ownName()}>
+            <span class="st-label" aria-hidden="true">
+              {props.def.label}
             </span>
           </Match>
+          <Match when={true}>
+            <label class="st-label" for={id}>
+              {props.def.label}
+            </label>
+          </Match>
         </Switch>
-      </Show>
-      <Show when={hint()}>
-        <span class="st-hint" id={hintId}>
-          {hint()}
-        </span>
-      </Show>
-      <Show when={props.def.help}>
-        {(help) => (
-          <span class="st-hint" id={helpId}>
-            {help()}
+        <Show when={unsetNote()}>
+          <span class="st-hint" id={noteId}>
+            Plugin default
           </span>
-        )}
-      </Show>
-      <Show when={defaultText() !== null || props.value !== null}>
-        <span class="st-meta">
-          <Show when={defaultText()}>{(text) => <span class="st-hint">Default: {text()}</span>}</Show>
-          <Show when={props.value !== null && !legacy() && (rowsSpec() === null || props.def.default)}>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="st-reset"
-              aria-label={props.def.default ? `Reset ${props.def.label} to default` : `Clear ${props.def.label}`}
-              onClick={() => void reset()}
-            >
-              {props.def.default ? "Reset to default" : "Clear"}
-            </Button>
-          </Show>
-        </span>
-      </Show>
-      <Show when={error() && (problems().length === 0 || legacy()) && (rowsSpec() === null || legacy())}>
-        <span class="st-error" id={errorId} role="alert">
-          {error()}
-        </span>
-      </Show>
+        </Show>
+      </div>
+      <div class="st-setting-body">
+        <Show
+          when={!legacy()}
+          fallback={
+            <LegacyValue
+              label={props.def.label}
+              text={props.value ? formatValue(kind(), props.value) : ""}
+              describedBy={describedBy()}
+              onClear={() => void reset()}
+            />
+          }
+        >
+          <Switch>
+            <Match when={kind() === "segments"}>
+              <OverheadSteps
+                name={props.def.label.toLowerCase()}
+                addLabel="Add a step"
+                steps={stepsIn(shown())}
+                disabled={false}
+                onChange={saveSteps}
+              />
+            </Match>
+            <Match when={rowsSpec()}>
+              {(spec) => (
+                <RowEditor
+                  label={props.def.label}
+                  spec={spec()}
+                  rows={rowsIn(shown())}
+                  onChange={writeRows}
+                  onClear={clearRows}
+                />
+              )}
+            </Match>
+            <Match when={refCollectionOf(kind())}>
+              {(collection) => (
+                <RefPicker
+                  collection={collection()}
+                  value={refKeyOf(shown())}
+                  name={props.def.label}
+                  placeholder={props.def.placeholder ?? (props.def.default ? "Plugin default" : "None")}
+                  describedBy={describedBy()}
+                  invalid={error() !== null}
+                  onChange={(key) => (key === null ? void reset() : void send({ ref: key }))}
+                />
+              )}
+            </Match>
+            <Match when={options().length > 0}>
+              <ChoiceChips
+                options={options()}
+                chosen={choicesChosen(shown())}
+                label={props.def.label}
+                describedBy={describedBy()}
+                onChange={(next) => void send({ choices: next })}
+              />
+            </Match>
+            <Match when={choices().length > 0}>
+              <select
+                id={id}
+                ref={select}
+                class="select"
+                aria-describedby={describedBy()}
+                onChange={(e) => {
+                  const picked = e.currentTarget.value;
+                  if (picked !== "") void send({ choice: picked });
+                }}
+              >
+                <ChoiceOptions choices={choices()} chosen={chosen()} unsetLabel={shown() === null ? "Plugin default" : null} />
+              </select>
+            </Match>
+            <Match when={kind() !== "flag"}>
+              <span class="st-input">
+                <CommitInput
+                  id={id}
+                  type={inputType()}
+                  class={inputType() === "textarea" ? "textarea" : "input"}
+                  inputMode={inputModeOf(kind())}
+                  describedBy={describedBy()}
+                  placeholder={placeholder()}
+                  value={inputText(props.value, kind())}
+                  onCommit={commit}
+                />
+                <Show when={unit()}>
+                  <span class="st-unit" aria-hidden="true">
+                    {unit()}
+                  </span>
+                </Show>
+              </span>
+            </Match>
+          </Switch>
+        </Show>
+        <Show when={hint()}>
+          <span class="st-hint" id={hintId}>
+            {hint()}
+          </span>
+        </Show>
+        <Show when={props.def.help}>
+          {(help) => (
+            <span class="st-hint" id={helpId}>
+              {help()}
+            </span>
+          )}
+        </Show>
+        <Show when={defaultText() !== null || props.value !== null}>
+          <span class="st-meta">
+            <Show when={defaultText()}>{(text) => <span class="st-hint">Default: {text()}</span>}</Show>
+            <Show when={props.value !== null && !legacy() && (rowsSpec() === null || props.def.default)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                class="st-reset"
+                aria-label={props.def.default ? `Reset ${props.def.label} to default` : `Clear ${props.def.label}`}
+                onClick={() => void reset()}
+              >
+                {props.def.default ? "Reset to default" : "Clear"}
+              </Button>
+            </Show>
+          </span>
+        </Show>
+        <Show when={error() && (problems().length === 0 || legacy()) && (rowsSpec() === null || legacy())}>
+          <span class="st-error" id={errorId} role="alert">
+            {error()}
+          </span>
+        </Show>
+      </div>
     </div>
   );
 }

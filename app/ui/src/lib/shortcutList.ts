@@ -8,6 +8,8 @@
  * @module
  */
 import {
+  ALT_KEYS,
+  ALT_SHIFT_KEYS,
   COMMAND_LINE_ALT_KEYS,
   COMMAND_LINE_PLAIN_KEYS,
   type CommandLineKeyAction,
@@ -27,7 +29,7 @@ interface ActionInfo {
 }
 
 /** The areas of the list, in display order. */
-const AREAS = ["Add and find", "Command line", "View", "Todos", "Proposals", "Edit and settings"] as const;
+const AREAS = ["Add and find", "Command line", "View", "Todos", "Proposals", "Selected item", "Edit and settings"] as const;
 
 /** Every action the list shows: the global shortcuts, the keys of the command line and those of a todo row. */
 type ListedAction = ShortcutAction | TodoKeyAction | CommandLineKeyAction;
@@ -44,6 +46,9 @@ const ACTIONS: Record<ListedAction, ActionInfo> = {
   prev: { area: "View", label: "Previous day, week or month" },
   next: { area: "View", label: "Next day, week or month" },
   today: { area: "View", label: "Go to today" },
+  zoomIn: { area: "View", label: "Taller hours (zoom in)" },
+  zoomOut: { area: "View", label: "Shorter hours (zoom out)" },
+  zoomReset: { area: "View", label: "Reset the zoom" },
   collapseTodo: { area: "Todos", label: "Collapse a todo, or go up to its parent" },
   expandTodo: { area: "Todos", label: "Expand a todo, or go to its first subtask" },
   indentTodo: { area: "Todos", label: "Indent under the previous todo" },
@@ -54,6 +59,14 @@ const ACTIONS: Record<ListedAction, ActionInfo> = {
   editProposal: { area: "Proposals", label: "Edit the open proposal" },
   dismissProposal: { area: "Proposals", label: "Dismiss the open proposal" },
   acceptAll: { area: "Proposals", label: "Accept all proposals" },
+  toggleTimer: { area: "Selected item", label: "Start or stop the timer" },
+  nudgeEarlier: { area: "Selected item", label: "Move 15 minutes earlier" },
+  nudgeLater: { area: "Selected item", label: "Move 15 minutes later" },
+  dayEarlier: { area: "Selected item", label: "Move to the previous day" },
+  dayLater: { area: "Selected item", label: "Move to the next day" },
+  shorter: { area: "Selected item", label: "Make 15 minutes shorter" },
+  longer: { area: "Selected item", label: "Make 15 minutes longer" },
+  deleteItem: { area: "Selected item", label: "Delete" },
   undo: { area: "Edit and settings", label: "Undo the last change" },
   settings: { area: "Edit and settings", label: "Open or close Settings" },
 };
@@ -77,7 +90,7 @@ export interface ShortcutGroup {
 }
 
 /** Key caps for keys whose name is not what is drawn on the cap. */
-const ARROWS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", ArrowDown: "↓" };
+const ARROWS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", ArrowDown: "↓", ArrowUp: "↑", Delete: "Del", Backspace: "⌫" };
 
 /** How a `KeyboardEvent.key` value of the tables is drawn on a key cap. */
 export function keyLabel(key: string): string {
@@ -95,6 +108,8 @@ export function shortcutGroups(): ShortcutGroup[] {
   add(PLAIN_KEYS, []);
   add(SHIFT_KEYS, ["⇧"]);
   add(MOD_KEYS, ["⌘"]);
+  add(ALT_KEYS, ["⌥"]);
+  add(ALT_SHIFT_KEYS, ["⌥", "⇧"]);
   add(TODO_PLAIN_KEYS, []);
   add(TODO_ALT_KEYS, ["⌥"]);
   add(COMMAND_LINE_PLAIN_KEYS, []);

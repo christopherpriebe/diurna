@@ -46,8 +46,9 @@ export async function openDemo(page, baseUrl, theme) {
  * @param {import("playwright").Browser} browser
  * @param {{ width: number, height: number }} viewport
  * @param {"light" | "dark"} theme
+ * @param {boolean} [touch] A touch screen: the page gets touch events (`Input.dispatchTouchEvent`), as on a tablet.
  * @returns {Promise<import("playwright").BrowserContext>} The context; the caller closes it.
  */
-export function newDemoContext(browser, viewport, theme) {
-  return browser.newContext({ viewport, colorScheme: theme, locale: "en-US", timezoneId: "Europe/Berlin" });
+export function newDemoContext(browser, viewport, theme, touch = false) {
+  return browser.newContext({ viewport, colorScheme: theme, locale: "en-US", timezoneId: "Europe/Berlin", hasTouch: touch });
 }

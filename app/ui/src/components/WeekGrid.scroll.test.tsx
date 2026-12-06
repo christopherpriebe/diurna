@@ -257,3 +257,72 @@ describe("scroll_position_survives_week_change", () => {
     expect(scroller(second.container).scrollTop).toBe(777);
   });
 });
+
+describe("zooming_and_changing_the_hours_keeps_the_view_in_place", () => {
+  const at = (hourPx: number, start = 0) => ({ start, end: 1500, hourPx });
+
+  function setup(overrides: Partial<WeekGridProps> = {}) {
+    const [win, setWin] = createSignal(at(36));
+    const view = renderGrid({ clock: () => ELSEWHERE, get window() { return win(); }, ...overrides });
+    const area = scroller(view.container);
+    setViewport(area, 400);
+    return { area, setWin, container: view.container };
+  }
+
+  it("keeps the hour at the top of the viewport at the top when the hours get taller", () => {
+    const { area, setWin } = setup();
+    area.scrollTop = 720; // 20:00 at the top
+    fireEvent.scroll(area);
+    setWin(at(48));
+    expect(area.scrollTop).toBe(960);
+  });
+
+  it("keeps it when they get smaller, going by the position before the browser clamped it", () => {
+    const { area, setWin } = setup();
+    area.scrollTop = 720;
+    fireEvent.scroll(area);
+    setWin(at(28));
+    expect(area.scrollTop).toBe(560);
+  });
+
+  it("keeps the now line where it is when it is in view", () => {
+    const { area, setWin } = setup({ clock: () => WED_NOW });
+    area.scrollTop = 400; // 2:20pm is at 516, 116px below the top
+    fireEvent.scroll(area);
+    setWin(at(72));
+    expect(Math.round((14 * 60 + 20) * 1.2 - area.scrollTop)).toBe(116);
+  });
+
+  it("keeps the selected occurrence where it is when it is in view, ahead of now", () => {
+    const [selected] = createSignal("lunch@2026-10-14");
+    const { area, setWin } = setup({
+      clock: () => WED_NOW,
+      occurrences: [occ("lunch", "2026-10-14", [720, 780])],
+      scrollMemory: { top: null, revealed: "lunch@2026-10-14" }, // revealed on arrival, as a browser with a viewport would have
+      get selectedKey() { return selected(); },
+    });
+    area.scrollTop = 350; // lunch at 432 (82px below the top); now at 516 is in view too
+    fireEvent.scroll(area);
+    setWin(at(72));
+    expect(Math.round(720 * 1.2 - area.scrollTop)).toBe(82);
+  });
+
+  it("follows a later first hour: the same hour stays at the same place, clamped at the top", () => {
+    const { area, setWin } = setup();
+    area.scrollTop = 720;
+    fireEvent.scroll(area);
+    setWin(at(36, 7 * 60));
+    expect(area.scrollTop).toBe(720 - 7 * 36);
+    setWin(at(36, 0));
+    expect(area.scrollTop).toBe(720);
+  });
+
+  it("remembers the new position for a rebuilt grid", () => {
+    const memory: ScrollMemory = { top: null };
+    const { area, setWin } = setup({ scrollMemory: memory });
+    area.scrollTop = 720;
+    fireEvent.scroll(area);
+    setWin(at(48));
+    expect(memory.top).toBe(960);
+  });
+});

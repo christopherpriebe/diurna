@@ -584,7 +584,7 @@ describe("opening a scheduled todo's block", () => {
 
 describe("refreshing with the calendar", () => {
   it("reads the lists again after a detail action that can unlink todos", async () => {
-    const { calls } = setupTodoApp(TODOS, { deleteItem: async () => undefined });
+    const { calls } = setupTodoApp(TODOS, { deleteItem: async () => ({ undo_step: null }) });
     await screen.findByRole("checkbox", { name: "Book physio" });
     await userEvent.click(screen.getByRole("button", { name: /^Lunch/ }));
     await screen.findByRole("complementary", { name: "Item details" });
@@ -602,7 +602,7 @@ describe("refreshing with the calendar", () => {
         parseReadings: async () => [
           { type_id: "core/event", title: "Lunch", date: "2026-10-15", start_min: 720, dur_min: 60 },
         ],
-        quickAdd: async () => ({ id: "lunch", warnings: [] }),
+        quickAdd: async () => ({ id: "lunch", warnings: [], undo_step: null }),
       },
     });
     renderApp({ api: fake.api });

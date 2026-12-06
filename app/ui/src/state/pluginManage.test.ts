@@ -1,6 +1,6 @@
 import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, type InstalledPlugin } from "../lib/api";
+import { ApiError, type InstalledPlugin, type UnloadedList, type UnloadedPlugin } from "../lib/api";
 import { makePlugin } from "../test/fixtures";
 import { createPluginLogs } from "./pluginLogs";
 import { createPluginManage, installedMessage } from "./pluginManage";
@@ -28,6 +28,38 @@ describe("installedMessage", () => {
     expect(installedMessage(installed(null))).toBe("Installed Running 0.2.0.");
     expect(installedMessage(installed("0.1.0"))).toBe("Replaced Running 0.1.0 with 0.2.0.");
     expect(installedMessage(installed("0.2.0"))).toBe("Reinstalled Running 0.2.0.");
+  });
+});
+
+/** A file that did not load. */
+const broken = (file: string): UnloadedPlugin => ({ file, kind: "broken", id: null, reason: "not a valid plugin" });
+
+describe("reading the files that did not load", () => {
+  it("keeps the answer to the latest request when an older one arrives after it", async () => {
+    const answers: ((value: UnloadedList) => void)[] = [];
+    const m = manage({ unloadedPlugins: vi.fn(() => new Promise<UnloadedList>((resolve) => answers.push(resolve))) });
+    const first = m.reloadUnloaded();
+    const second = m.reloadUnloaded();
+    answers[1]?.({ folder: "/new", files: [broken("new.wasm")] });
+    await second;
+    answers[0]?.({ folder: "/old", files: [] });
+    await first;
+    expect(m.folder()).toBe("/new");
+    expect(m.unloaded().map((u) => u.file)).toEqual(["new.wasm"]);
+  });
+
+  it("a failed read keeps the list that was held, and an older failure does not cancel a newer answer", async () => {
+    let call = 0;
+    const m = manage({
+      unloadedPlugins: vi.fn(async () => {
+        if (++call === 1) throw new Error("busy");
+        return { folder: "/plugins", files: [broken("a.wasm")] };
+      }),
+    });
+    await m.reloadUnloaded();
+    expect(m.unloaded()).toEqual([]);
+    await m.reloadUnloaded();
+    expect(m.unloaded().map((u) => u.file)).toEqual(["a.wasm"]);
   });
 });
 

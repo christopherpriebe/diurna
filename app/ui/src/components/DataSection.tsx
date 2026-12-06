@@ -1,11 +1,20 @@
-import { Show, createUniqueId, onMount } from "solid-js";
+import { Show, createEffect, createSignal, createUniqueId, onMount } from "solid-js";
+import { BACKUPS_KEPT_RANGE } from "../state/backup";
 import type { Settings } from "../state/settings";
+import { AppLogBlock } from "./AppLogBlock";
 import { Button } from "./Button";
+import { Switch } from "./Switch";
 
 /** Props for {@link DataSection}. */
 export interface DataSectionProps {
   /** The Settings state. */
   settings: Settings;
+}
+
+/** The ids of the hints that apply, space separated, or no attribute when none does. */
+function describedBy(...ids: (string | false | null)[]): string | undefined {
+  const present = ids.filter((id): id is string => Boolean(id));
+  return present.length > 0 ? present.join(" ") : undefined;
 }
 
 /**
@@ -14,16 +23,45 @@ export interface DataSectionProps {
  * field starts with a dated path in a `backups` folder next to the database;
  * the backend creates the folder, and refuses a relative path and a file that
  * already exists, which is written under the field. A finished backup says
- * where it went.
+ * where it went. Below it, the number of daily backups kept (Diurna makes one
+ * a day; a new number applies from the next one). That form is not validated
+ * by the browser, so that a number outside 1 to 60 gets the app's own message
+ * (the same one for a blank or fractional number) instead of a native bubble.
+ * Above that field the switch "Daily backup" (D119): off, there is no daily
+ * backup and nothing is deleted, so the number is disabled, with the reason
+ * under it. The last block is the app's log (D120, {@link AppLogBlock}).
  */
 export function DataSection(props: DataSectionProps) {
   const backup = () => props.settings.backup;
   const fieldId = createUniqueId();
   const errorId = `${fieldId}-error`;
+  const keptId = `${fieldId}-kept`;
+  const keptErrorId = `${keptId}-error`;
+  const dailyHintId = `${keptId}-daily-hint`;
+  const dailyErrorId = `${keptId}-daily-error`;
+  const offId = `${keptId}-off`;
+  const [keptText, setKeptText] = createSignal(String(backup().kept()));
+  // The field follows the saved number while nothing was typed in it: the number may be read after the section opens, and must not
+  // replace what is being typed.
+  let edited = false;
+  createEffect(() => {
+    const saved = String(backup().kept());
+    if (!edited) setKeptText(saved);
+  });
   onMount(() => void backup().load());
   const onSubmit = (e: SubmitEvent) => {
     e.preventDefault();
     void backup().run();
+  };
+  const onSaveKept = async (e: SubmitEvent) => {
+    e.preventDefault();
+    const typed = keptText().trim();
+    // `Number("")` is 0 and `Number("2.5")` is not whole: both are refused by `saveKept`.
+    if (await backup().saveKept(/^\d+$/.test(typed) ? Number(typed) : Number.NaN)) {
+      // Saved: the field shows the number as saved ("03" as 3) and follows it again.
+      edited = false;
+      setKeptText(String(backup().kept()));
+    }
   };
   return (
     <section class="st-page" aria-labelledby="st-data-title">
@@ -86,6 +124,83 @@ export function DataSection(props: DataSectionProps) {
           )}
         </Show>
       </form>
+      <form class="st-block" aria-label="Daily backups" onSubmit={onSaveKept} noValidate>
+        <h3 class="st-eyebrow">Daily backups</h3>
+        <p class="st-note">
+          Diurna makes one backup a day, in the backups folder next to the database, and keeps the newest few. A new
+          number applies from the next daily backup; nothing is deleted before then.
+        </p>
+        <div class="st-pref st-pref-flush">
+          <div class="st-pref-text">
+            <span class="st-label" aria-hidden="true">
+              Daily backup
+            </span>
+            <span class="st-hint" id={dailyHintId}>
+              Copies the whole database into the backups folder once a day, the first time Diurna runs that day.
+            </span>
+          </div>
+          <Switch
+            label="Daily backup"
+            aria-describedby={dailyHintId}
+            checked={backup().dailyOn()}
+            onChange={(on) => void backup().setDailyOn(on)}
+          />
+        </div>
+        <Show when={backup().dailyError()}>
+          {(message) => (
+            <p class="st-error" role="alert" id={dailyErrorId}>
+              {message()}
+            </p>
+          )}
+        </Show>
+        <label class="st-label" for={keptId}>
+          Daily backups to keep
+        </label>
+        <div class="st-input">
+          <span class="st-input-fixed">
+            <input
+              id={keptId}
+              class="input"
+              type="number"
+              inputMode="numeric"
+              min={BACKUPS_KEPT_RANGE.min}
+              max={BACKUPS_KEPT_RANGE.max}
+              step="1"
+              value={keptText()}
+              onInput={(e) => {
+                edited = true;
+                setKeptText(e.currentTarget.value);
+              }}
+              disabled={!backup().dailyOn()}
+              aria-invalid={backup().keptError() ? "true" : undefined}
+              aria-describedby={describedBy(!backup().dailyOn() && offId, backup().keptError() && keptErrorId)}
+            />
+          </span>
+          <Button type="submit" disabled={!backup().dailyOn()}>
+            Save
+          </Button>
+        </div>
+        <Show when={!backup().dailyOn()}>
+          <p class="st-hint" id={offId}>
+            The daily backup is off
+          </p>
+        </Show>
+        <Show when={backup().keptError()}>
+          {(message) => (
+            <p class="st-error" role="alert" id={keptErrorId}>
+              {message()}
+            </p>
+          )}
+        </Show>
+        <Show when={backup().keptSaved()}>
+          {(count) => (
+            <p class="st-done" role="status">
+              Saved. The next daily backup keeps {count() === 1 ? "only the last one" : `the last ${count()}`}.
+            </p>
+          )}
+        </Show>
+      </form>
+      <AppLogBlock settings={props.settings} />
     </section>
   );
 }

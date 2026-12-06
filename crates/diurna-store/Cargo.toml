@@ -22,8 +22,9 @@ thiserror.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-# `trace` lets a test count the statements a query runs.
-rusqlite = { workspace = true, features = ["trace"] }
+# `trace` lets a test count the statements a query runs; `limits` lowers SQLite's
+# variable limit to prove a query binds a bounded number of them.
+rusqlite = { workspace = true, features = ["trace", "limits"] }
 serde.workspace = true
 tempfile.workspace = true
 diurna-store = { path = ".", features = ["test-support"] }

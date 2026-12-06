@@ -102,7 +102,7 @@ export function PlanActualGrid(props: PlanActualGridProps) {
                   <span class="pa-cell pa-plan">{row.plan}</span>
                 </td>
                 <td>
-                  <span class="pa-cell" classList={{ "pa-actual": row.actual !== null, "pa-none": row.actual === null }}>
+                  <span class="pa-cell pa-wrap" classList={{ "pa-actual": row.actual !== null, "pa-none": row.actual === null }}>
                     {row.actual ?? "Not logged"}
                     {row.diff !== null && (
                       <span class="pa-diff">

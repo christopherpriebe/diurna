@@ -7,7 +7,7 @@ import { screen } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import type { Api, SearchHit } from "../lib/api";
 import { makeTodo } from "./todoFixtures";
-import { itemHit, todoHit } from "./searchHits";
+import { itemHit, page, todoHit } from "./searchHits";
 import { TODOS, setupTodoApp } from "./todoApp";
 
 /** The hits the scripted search returns for any query: a one-off, a series, a block todo and an inbox todo. */
@@ -29,7 +29,7 @@ export const HITS: SearchHit[] = [
 
 /** Render the app on the todo api with `search` answering the palette (every query gives {@link HITS} by default). */
 export function setupSearchApp(
-  search: Api["search"] = async () => HITS,
+  search: Api["search"] = async () => page(HITS),
   overrides: Partial<Api> = {},
 ) {
   return setupTodoApp(TODOS, { search, ...overrides });

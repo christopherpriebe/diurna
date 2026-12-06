@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeItem, makeOccurrence } from "./test/fixtures";
 import { renderApp } from "./test/renderApp";
-import { itemHit, todoHit } from "./test/searchHits";
+import { itemHit, page, todoHit } from "./test/searchHits";
 import { createTodoApi } from "./test/todoApi";
 import { makeTodo } from "./test/todoFixtures";
 import { mockNarrow, restoreMatchMedia } from "./test/narrow";
@@ -30,7 +30,7 @@ async function pickWithKeys(index: number) {
 
 describe("picking an item", () => {
   it("closes the palette, opens the panel and shows the item's week", async () => {
-    setupSearchApp(async () => [itemHit("later", { title: "Review", date: "2026-10-22" })]);
+    setupSearchApp(async () => page([itemHit("later", { title: "Review", date: "2026-10-22" })]));
     expect(heading()).toBe("Oct 12 – 18, 2026");
     await searchFor("rev");
     await userEvent.keyboard("{Enter}");
@@ -42,7 +42,7 @@ describe("picking an item", () => {
   });
 
   it("picks the hit for the text typed so far when Enter comes before the debounce", async () => {
-    const search = vi.fn(async (q: string) => [itemHit("dw", { title: `Deep work ${q}` })]);
+    const search = vi.fn(async (q: string) => page([itemHit("dw", { title: `Deep work ${q}` })]));
     setupSearchApp(search);
     await pressSearch();
     await userEvent.type(box(), "dee{Enter}");
@@ -55,7 +55,7 @@ describe("picking an item", () => {
     const scrollSet = vi.fn();
     vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation(scrollSet);
     try {
-      setupSearchApp(async () => [itemHit("later", { title: "Review", date: "2026-10-22", start_min: 600 })]);
+      setupSearchApp(async () => page([itemHit("later", { title: "Review", date: "2026-10-22", start_min: 600 })]));
       await searchFor("rev");
       await userEvent.keyboard("{Enter}");
       await detailPanel();
@@ -69,7 +69,7 @@ describe("picking an item", () => {
     const scrollSet = vi.fn();
     vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation(scrollSet);
     try {
-      setupSearchApp(async () => [itemHit("dw", { start_min: 600 })]);
+      setupSearchApp(async () => page([itemHit("dw", { start_min: 600 })]));
       await userEvent.click(screen.getByRole("radio", { name: "Month" }));
       await searchFor("dee");
       await userEvent.keyboard("{Enter}");
@@ -134,7 +134,7 @@ describe("picking an item", () => {
     const { api } = createTodoApi({
       items: [gym],
       occurrences: [makeOccurrence("gym", "2026-10-13", [540, 600], { title: "Gym", recurring: true })],
-      overrides: { search: async () => [itemHit("gym", { kind: { type: "series", rule: "weekly", upcoming: true } })] },
+      overrides: { search: async () => page([itemHit("gym", { kind: { type: "series", rule: "weekly", upcoming: true } })]) },
     });
     renderApp({ api });
     await searchFor("gym");
@@ -152,7 +152,7 @@ describe("picking an item", () => {
 
 describe("picking a todo", () => {
   it("opens the block it is linked to", async () => {
-    setupSearchApp(async () => [HITS[2] ?? itemHit("none")]);
+    setupSearchApp(async () => page([HITS[2] ?? itemHit("none")]));
     await searchFor("intro");
     await userEvent.keyboard("{Enter}");
     await detailPanel();
@@ -160,7 +160,7 @@ describe("picking a todo", () => {
   });
 
   it("focuses the todo's row in the sidebar when it is in the inbox", async () => {
-    setupSearchApp(async () => [HITS[3] ?? itemHit("none")]);
+    setupSearchApp(async () => page([HITS[3] ?? itemHit("none")]));
     await searchFor("physio");
     await screen.findByRole("checkbox", { name: "Book physio" });
     await userEvent.keyboard("{Enter}");
@@ -170,7 +170,7 @@ describe("picking a todo", () => {
   });
 
   it("falls back to the Inbox heading when the todo has no row", async () => {
-    setupSearchApp(async () => [todoHit("gone", { todo: makeTodo("gone", { text: "Gone", done: true }) })]);
+    setupSearchApp(async () => page([todoHit("gone", { todo: makeTodo("gone", { text: "Gone", done: true }) })]));
     await searchFor("gone");
     await userEvent.keyboard("{Enter}");
     expect(screen.getByRole("heading", { name: "Inbox" })).toHaveFocus();
@@ -178,7 +178,7 @@ describe("picking a todo", () => {
 
   it("opens the todo drawer in a narrow window", async () => {
     mockNarrow();
-    setupSearchApp(async () => [HITS[3] ?? itemHit("none")]);
+    setupSearchApp(async () => page([HITS[3] ?? itemHit("none")]));
     await searchFor("physio");
     await userEvent.keyboard("{Enter}");
     expect(screen.getByRole("complementary", { name: "Sidebar" })).toHaveClass("open");

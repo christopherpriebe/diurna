@@ -9,8 +9,8 @@ use common::{add_field_as, d, fields, new_item, series, snapshot, undo_step_coun
 use diurna_core::{Rule, Span};
 use diurna_sdk::{Field, FieldValue, Phase};
 use diurna_store::{
-    CollectionRules, EditScope, ItemEdit, NewItem, NewTask, Priority, SearchHit, Store, StoreEdit,
-    StoreError, TaskFields, TypeChange, UNDO_HISTORY_LIMIT,
+    CollectionRules, EditScope, ItemEdit, NewEntry, NewItem, NewTask, PlannedItem, Priority,
+    SearchHit, Store, StoreEdit, StoreError, TaskFields, TypeChange, UNDO_HISTORY_LIMIT,
 };
 
 const TODAY: &str = "2026-10-11";
@@ -412,6 +412,27 @@ roundtrip!(undo_move_occurrence_of_one_off, "Move item", |w| w
     .s
     .move_occurrence(&w.dentist, d("2026-10-07"), d("2026-10-14"))
     .unwrap());
+roundtrip!(undo_move_and_edit_occurrence_of_series, "Move item", |w| w
+    .s
+    .move_and_edit_occurrence(
+        &w.gym,
+        d("2026-10-12"),
+        d("2026-10-13"),
+        &ItemEdit {
+            start_min: Some(MORNING),
+            ..ItemEdit::default()
+        },
+    )
+    .unwrap());
+roundtrip!(undo_move_and_edit_occurrence_of_one_off, "Move item", |w| w
+    .s
+    .move_and_edit_occurrence(
+        &w.dentist,
+        d("2026-10-07"),
+        d("2026-10-14"),
+        &rename("Dentist!"),
+    )
+    .unwrap());
 roundtrip!(undo_move_running_item, "Move item", |w| w
     .s
     .move_single(&w.run, d("2026-10-10"))
@@ -779,6 +800,52 @@ roundtrip!(undo_create_item_with_plans, "Add item", |w| w
     )
     .unwrap());
 
+roundtrip!(undo_create_items_with_plans, "Copy week", |w| w
+    .s
+    .create_items_with_plans(
+        &[
+            PlannedItem {
+                item: new_item("Copied run", "2026-10-14", 600, 30),
+                plans: vec![(
+                    "p".into(),
+                    vec![Field::new("effort", FieldValue::Number(3.0))]
+                )],
+            },
+            PlannedItem {
+                item: new_item("Copied call", "2026-10-15", 660, 30),
+                plans: Vec::new(),
+            },
+        ],
+        "Copy week",
+    )
+    .unwrap());
+
+roundtrip!(undo_create_entries, "Add items and todos", |w| w
+    .s
+    .create_entries(
+        &[
+            NewEntry::Item(PlannedItem {
+                item: new_item("Added run", "2026-10-14", 600, 30),
+                plans: vec![(
+                    "p".into(),
+                    vec![Field::new("effort", FieldValue::Number(3.0))]
+                )],
+            }),
+            NewEntry::Task(NewTask {
+                fields: TaskFields {
+                    text: "Pack bag".into(),
+                    due: None,
+                    priority: None,
+                    estimate_min: Some(10),
+                },
+                parent_id: None,
+                link: None,
+            }),
+        ],
+        "Add items and todos",
+    )
+    .unwrap());
+
 // --- collection entries --------------------------------------------------
 
 roundtrip!(undo_collection_put_new, "Add entry", |w| w
@@ -830,6 +897,106 @@ fn undo_with_nothing_to_undo_returns_none() {
     s.add_todo("x").unwrap();
     assert!(s.undo().unwrap().is_some());
     assert_eq!(s.undo().unwrap(), None);
+}
+
+#[test]
+fn next_undo_names_the_newest_step_by_id_and_label() {
+    let mut s = Store::open_in_memory().unwrap();
+    assert_eq!(s.next_undo().unwrap(), None);
+    let a = s.add_todo("a").unwrap();
+    let first = s.next_undo().unwrap().unwrap();
+    assert_eq!(first.label, "Add todo");
+    s.set_todo_text(&a, "b").unwrap();
+    let second = s.next_undo().unwrap().unwrap();
+    assert_eq!(second.label, "Edit todo");
+    assert!(second.id > first.id);
+    // Asking changes nothing, and undo reports the same step.
+    assert_eq!(s.next_undo().unwrap().as_ref(), Some(&second));
+    assert_eq!(s.undo().unwrap(), Some(second));
+    assert_eq!(s.next_undo().unwrap(), Some(first));
+}
+
+#[test]
+fn undo_if_reverts_the_step_when_it_is_the_newest() {
+    let mut s = Store::open_in_memory().unwrap();
+    let a = s.add_todo("a").unwrap();
+    s.set_todo_text(&a, "b").unwrap();
+    let step = s.next_undo().unwrap().unwrap();
+    let undone = s.undo_if(step.id).unwrap();
+    assert_eq!(undone, step);
+    assert_eq!(s.get_todo(&a).unwrap().unwrap().text, "a");
+    // The step is gone: asking for it again is refused, and the one before it stays.
+    assert!(matches!(
+        s.undo_if(step.id),
+        Err(StoreError::UndoSuperseded { step: id }) if id == step.id
+    ));
+    assert_eq!(s.next_undo_label().unwrap().as_deref(), Some("Add todo"));
+}
+
+#[test]
+fn undo_if_refuses_and_changes_nothing_when_a_later_step_exists() {
+    let mut s = Store::open_in_memory().unwrap();
+    let a = s.add_todo("a").unwrap();
+    s.set_todo_text(&a, "b").unwrap();
+    let earlier = s.next_undo().unwrap().unwrap();
+    s.set_todo_text(&a, "c").unwrap();
+    let later = s.next_undo().unwrap().unwrap();
+    let before = snapshot(&s);
+    let steps = undo_step_count(&s);
+
+    let err = s.undo_if(earlier.id).unwrap_err();
+    assert!(matches!(err, StoreError::UndoSuperseded { step } if step == earlier.id));
+    assert_eq!(snapshot(&s), before);
+    assert_eq!(undo_step_count(&s), steps);
+    assert_eq!(s.next_undo().unwrap(), Some(later));
+}
+
+#[test]
+fn undo_if_refuses_when_there_is_nothing_to_undo() {
+    let mut s = Store::open_in_memory().unwrap();
+    assert!(matches!(
+        s.undo_if(1),
+        Err(StoreError::UndoSuperseded { step: 1 })
+    ));
+    let a = s.add_todo("a").unwrap();
+    s.undo().unwrap().unwrap();
+    assert!(s.get_todo(&a).unwrap().is_none());
+    assert!(matches!(
+        s.undo_if(1),
+        Err(StoreError::UndoSuperseded { .. })
+    ));
+}
+
+#[test]
+fn undo_step_ids_are_not_reused_after_an_undo() {
+    let mut s = Store::open_in_memory().unwrap();
+    let a = s.add_todo("a").unwrap();
+    s.set_todo_text(&a, "b").unwrap();
+    let old = s.next_undo().unwrap().unwrap();
+    s.undo().unwrap().unwrap();
+    // A new change after the undo gets a new id, so a toast that still holds
+    // the old one cannot revert the new change.
+    s.set_todo_text(&a, "c").unwrap();
+    let new = s.next_undo().unwrap().unwrap();
+    assert!(new.id > old.id);
+    assert!(matches!(
+        s.undo_if(old.id),
+        Err(StoreError::UndoSuperseded { step }) if step == old.id
+    ));
+    assert_eq!(s.get_todo(&a).unwrap().unwrap().text, "c");
+    assert_eq!(s.next_undo().unwrap(), Some(new));
+}
+
+#[test]
+fn undo_if_refuses_a_step_that_never_existed_even_beyond_the_newest() {
+    let mut s = Store::open_in_memory().unwrap();
+    s.add_todo("a").unwrap();
+    let newest = s.next_undo().unwrap().unwrap();
+    assert!(matches!(
+        s.undo_if(newest.id + 1),
+        Err(StoreError::UndoSuperseded { .. })
+    ));
+    assert_eq!(s.next_undo().unwrap(), Some(newest));
 }
 
 #[test]
@@ -1175,8 +1342,9 @@ const UNLOGGED: [(&str, &str); 5] = [
 /// Public methods that are neither mutators nor unlogged writers: `&mut self`
 /// methods that replay, and `&self` methods that run SQL without writing the
 /// database.
-const NOT_A_WRITE: [(&str, &str); 2] = [
+const NOT_A_WRITE: [(&str, &str); 3] = [
     ("undo", "replays steps; it is not a step itself"),
+    ("undo_if", "undo, when the newest step is the one asked for"),
     ("backup_to", "VACUUM INTO writes a file, not the database"),
 ];
 
@@ -1362,4 +1530,54 @@ fn undo_survives_a_failed_or_empty_value_rewrite() {
         Some("Change setting")
     );
     assert_eq!(s.undo().unwrap().unwrap().label, "Change setting");
+}
+
+#[test]
+fn the_step_a_connection_committed_is_its_own_when_another_commits_after() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("diurna.sqlite");
+    let mut a = Store::open(&path).unwrap();
+    let mut b = Store::open(&path).unwrap();
+
+    // Nothing committed yet on this connection.
+    assert_eq!(a.committed_step(), None);
+
+    a.add_todo("From A").unwrap();
+    let a_step = a.next_undo().unwrap().unwrap().id;
+    // Another connection commits after A's change, before A asks.
+    b.add_todo("From B").unwrap();
+    let b_step = b.next_undo().unwrap().unwrap().id;
+    assert_ne!(a_step, b_step);
+
+    assert_eq!(a.next_undo().unwrap().unwrap().id, b_step, "newest overall");
+    assert_eq!(a.committed_step(), Some(a_step), "A's own step");
+    assert_eq!(
+        a.committed_step(),
+        Some(a_step),
+        "reading does not clear it"
+    );
+    a.forget_committed_step();
+    assert_eq!(a.committed_step(), None);
+    assert_eq!(b.committed_step(), Some(b_step));
+}
+
+#[test]
+fn a_change_that_logged_nothing_commits_no_step() {
+    let mut store = Store::open_in_memory().unwrap();
+    let id = store.add_todo("Task").unwrap();
+    assert!(store.committed_step().is_some());
+    store.forget_committed_step();
+    // Setting the text it already has changes no row, so the step is dropped.
+    store.set_todo_text(&id, "Task").unwrap();
+    assert_eq!(store.committed_step(), None);
+}
+
+#[test]
+fn a_step_that_logged_nothing_does_not_erase_the_one_committed_before_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    let id = store.add_todo("Task").unwrap();
+    let step = store.next_undo().unwrap().unwrap().id;
+    // A later no-op step (nothing logged, so it is dropped).
+    store.set_todo_text(&id, "Task").unwrap();
+    assert_eq!(store.committed_step(), Some(step));
 }

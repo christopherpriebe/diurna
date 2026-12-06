@@ -337,7 +337,7 @@ describe("createTodos: the fill plan", () => {
   });
 
   it("accepts a proposal through applyFill, reads both again and counts in idle", async () => {
-    const writing = deferred<{ linked: Assignment[]; skipped: Assignment[] }>();
+    const writing = deferred<{ linked: Assignment[]; skipped: Assignment[]; undo_step: number | null }>();
     const fake = createTodoApi({ todos: TODOS, plan: PLAN, overrides: { applyFill: () => writing.promise } });
     await createRoot(async (dispose) => {
       const todos = createTodos(fake.api, () => "2026-10-14");
@@ -347,7 +347,7 @@ describe("createTodos: the fill plan", () => {
       void todos.idle().then(() => (idle = true));
       await tick();
       expect(idle).toBe(false);
-      writing.resolve({ linked: [A1], skipped: [] });
+      writing.resolve({ linked: [A1], skipped: [], undo_step: null });
       expect(await accepted).toBe(true);
       await tick();
       expect(idle).toBe(true);
@@ -364,7 +364,7 @@ describe("createTodos: the fill plan", () => {
     const fake = createTodoApi({
       todos: TODOS,
       plan: PLAN,
-      overrides: { applyFill: async (assignments) => ({ linked: [], skipped: assignments }) },
+      overrides: { applyFill: async (assignments) => ({ linked: [], skipped: assignments, undo_step: null }) },
     });
     await createRoot(async (dispose) => {
       const todos = createTodos(fake.api, () => "2026-10-14", { show });
@@ -414,12 +414,40 @@ describe("createTodos: the fill plan", () => {
     });
   });
 
+  it("offers Undo for the step the link recorded, and not when every proposal was left alone", async () => {
+    const announce = vi.fn();
+    const show = vi.fn();
+    const linking = createTodoApi({
+      todos: TODOS,
+      plan: PLAN,
+      overrides: { applyFill: async (assignments) => ({ linked: [...assignments], skipped: [], undo_step: 3 }) },
+    });
+    const refusing = createTodoApi({
+      todos: TODOS,
+      plan: PLAN,
+      overrides: { applyFill: async (assignments) => ({ linked: [], skipped: assignments, undo_step: null }) },
+    });
+    await createRoot(async (dispose) => {
+      const todos = createTodos(linking.api, () => "2026-10-14", { show, announce });
+      await tick();
+      await todos.applyFill([A1, A2]);
+      expect(announce).toHaveBeenCalledExactlyOnceWith("Planned 2 todos into blocks", 3);
+      expect(show).not.toHaveBeenCalled();
+      const stale = createTodos(refusing.api, () => "2026-10-14", { show, announce });
+      await tick();
+      await stale.applyFill([A1]);
+      expect(show).toHaveBeenCalledExactlyOnceWith("That block no longer has room");
+      expect(announce).toHaveBeenCalledOnce();
+      dispose();
+    });
+  });
+
   it("adds how many proposals no longer fit to the toast of Plan all", async () => {
     const show = vi.fn();
     const fake = createTodoApi({
       todos: TODOS,
       plan: PLAN,
-      overrides: { applyFill: async (assignments) => ({ linked: assignments.slice(0, 1), skipped: assignments.slice(1) }) },
+      overrides: { applyFill: async (assignments) => ({ linked: assignments.slice(0, 1), skipped: assignments.slice(1), undo_step: null }) },
     });
     await createRoot(async (dispose) => {
       const todos = createTodos(fake.api, () => "2026-10-14", { show });
@@ -435,7 +463,7 @@ describe("createTodos: the fill plan", () => {
     const fake = createTodoApi({
       todos: TODOS,
       plan: PLAN,
-      overrides: { applyFill: async (assignments) => ({ linked: [], skipped: assignments }) },
+      overrides: { applyFill: async (assignments) => ({ linked: [], skipped: assignments, undo_step: null }) },
     });
     await createRoot(async (dispose) => {
       const todos = createTodos(fake.api, () => "2026-10-14", { show });

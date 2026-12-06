@@ -48,7 +48,7 @@ import { createSignal, onCleanup } from "solid-js";
 import { type Api, type CommandPreview, type CommandRun, type Plugin, normalizeError } from "../lib/api";
 import type { DateString } from "../lib/dates";
 import { type PaletteCommand, matchCommands, offeredCommands } from "../lib/paletteCommands";
-import type { Toasts } from "./toasts";
+import { type ChangeToasts, announceChange } from "./toasts";
 
 /** Delay between the active command settling and the preview request. */
 export const PREVIEW_DEBOUNCE_MS = 150;
@@ -106,8 +106,8 @@ export interface PaletteCommandDeps {
   exclusive: <T>(task: () => Promise<T>) => Promise<T>;
   /** Bring the screen up to date after a command wrote. */
   afterRun: () => void;
-  /** Where the outcome is announced. */
-  toasts: Pick<Toasts, "show">;
+  /** Where the outcome is announced; a command that changed something comes with Undo where the app provides it. */
+  toasts: ChangeToasts;
 }
 
 /** What asking a plugin for a command's preview came to. */
@@ -251,7 +251,9 @@ export function createPaletteCommands(api: Api, deps: PaletteCommandDeps): Palet
       previews.forget();
       if (mine === session()) deps.close();
       deps.afterRun();
-      deps.toasts.show(ranMessage(command.label, seen.summary, result));
+      const message = ranMessage(command.label, seen.summary, result);
+      // The edits are one step; a command whose edits changed nothing recorded none (`undo_step` is null) and has no Undo.
+      announceChange(deps.toasts, message, result.undo_step);
     } catch (e) {
       previews.forget();
       const message = normalizeError(e).message;

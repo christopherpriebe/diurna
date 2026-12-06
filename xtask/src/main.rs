@@ -59,7 +59,7 @@ fn run(command: Command) -> Result<()> {
         Command::Install { wasm, dir } => {
             let dir = match dir {
                 Some(dir) => dir,
-                None => install::default_plugins_dir()?,
+                None => install::default_plugins_dir(false)?,
             };
             println!("{}", install::install(&wasm, &dir)?);
         }

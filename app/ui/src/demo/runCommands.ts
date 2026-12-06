@@ -1,6 +1,6 @@
 /**
  * The demo's plugin commands, which mirror the backend's rules (D55, D56,
- * `app/src-tauri/src/api/commands.rs`) for the demo-only Geometry Dash plugin,
+ * `crates/diurna-api/src/commands.rs`) for the demo-only Geometry Dash plugin,
  * with the command of `plugins/geometry-dash`: "Make this the current level"
  * (on a session: sets `current_level` to its last level).
  * Like the backend, a paused or switched-off plugin is not asked.
@@ -70,7 +70,7 @@ export function runCommands(ctx: DemoContext): RunCommandApi {
       const { summary, key } = prepareSetCurrent(state, target);
       ctx.record("Make this the current level");
       state.settings[GEOMETRY_PLUGIN] = upsert(state.settings[GEOMETRY_PLUGIN] ?? [], "current_level", { ref: key });
-      return { summary, details: [], edits: 1, rerun };
+      return { summary, details: [], edits: 1, rerun, undo_step: null };
     },
   };
 }

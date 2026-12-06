@@ -4,6 +4,8 @@ import { layoutWeek } from "./column";
 import {
   EDGE_MAX_STEP_PX,
   EDGE_ZONE_PX,
+  anchorMinute,
+  anchoredScrollTop,
   edgeScrollDelta,
   initialScrollTop,
   locateOccurrence,
@@ -12,6 +14,7 @@ import {
   scrollToMinuteTop,
   splitOccurrenceKey,
 } from "./scroll";
+import { minuteToY } from "./window";
 
 describe("initialScrollTop", () => {
   it("opens on 6:00 when now is not in view", () => {
@@ -146,5 +149,42 @@ describe("revealOccurrenceScrollTop", () => {
 
   it("counts a copy that is only partly in view as not in view", () => {
     expect(revealOccurrenceScrollTop({ own: { top: 590, bottom: 620 }, all: [{ top: 590, bottom: 620 }] }, view)).toBe(566);
+  });
+});
+
+describe("zoom_anchoring", () => {
+  const from = { start: 0, end: 1500, hourPx: 36 };
+  const to = { start: 0, end: 1500, hourPx: 72 };
+
+  it("anchors on the first candidate that is in view, else on the minute at the top of the viewport", () => {
+    const view = { scrollTop: 360, height: 400 }; // 10:00 to 21:07 at 36px
+    expect(anchorMinute(view, from, [null, 12 * 60, 15 * 60])).toBe(12 * 60);
+    expect(anchorMinute(view, from, [5 * 60, 23 * 60])).toBe(10 * 60);
+    expect(anchorMinute(view, from, [])).toBe(10 * 60);
+  });
+
+  it("anchors on the top minute when there is no viewport height (nothing is laid out)", () => {
+    expect(anchorMinute({ scrollTop: 72, height: 0 }, from, [60])).toBe(120);
+  });
+
+  it("keeps the anchor at the same distance from the top of the viewport", () => {
+    const view = { scrollTop: 360, height: 400 };
+    // 12:00 sits 72px below the top at 36px per hour; at 72px per hour it must still be 72px below the top.
+    const top = anchoredScrollTop(12 * 60, view, from, to);
+    expect(minuteToY(12 * 60, to) - top).toBe(72);
+  });
+
+  it("keeps the hour at the top when zooming out too, and never goes negative", () => {
+    // 15:00 is at 1080px and 80px below the top at 72px per hour; at 36px per hour it is at 540px, so the top moves to 460px.
+    expect(anchoredScrollTop(15 * 60, { scrollTop: 1000, height: 400 }, to, from)).toBe(460);
+    expect(anchoredScrollTop(0, { scrollTop: 0, height: 400 }, from, to)).toBe(0);
+    expect(anchoredScrollTop(2 * 60, { scrollTop: 0, height: 400 }, from, { ...to, start: 5 * 60 })).toBe(0);
+  });
+
+  it("follows a change of the first drawn hour", () => {
+    const view = { scrollTop: 360, height: 400 };
+    const later = { ...from, start: 7 * 60 };
+    const top = anchoredScrollTop(12 * 60, view, from, later);
+    expect(minuteToY(12 * 60, later) - top).toBe(minuteToY(12 * 60, from) - 360);
   });
 });

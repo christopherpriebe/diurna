@@ -70,7 +70,8 @@ span.todo-twisty-none { cursor: default; }
   font-size: 12px;
   color: var(--color-text-muted);
 }
-.todo-chip { white-space: nowrap; }
+/* A chip moves to the next line whole; one wider than the row (a note in a deep row of the sidebar) wraps inside itself instead of running out of it. */
+.todo-chip { max-width: 100%; overflow-wrap: break-word; }
 .todo-chip-danger { color: var(--color-danger); }
 .todo-chip-priority { font-weight: var(--weight-semibold); color: var(--color-text); }
 .todo-chip-low { font-weight: var(--weight-normal); }

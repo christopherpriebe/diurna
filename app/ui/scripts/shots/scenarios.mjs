@@ -20,6 +20,24 @@ const HOUR_PX = 36;
 export const START_HOUR = 6;
 
 /**
+ * Drag over Wednesday 4pm to 5:30pm on the grid and let go: the command line holds the range and the parse is shown.
+ *
+ * @param {import("playwright").Page} page
+ */
+async function dragCreate(page) {
+  await scrollGridToHour(page, 12);
+  const box = await page.locator('.wk-col[data-date="2026-10-14"]').boundingBox();
+  if (!box) throw new Error("no Wednesday column");
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + 16.1 * HOUR_PX);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + 17.6 * HOUR_PX, { steps: 8 });
+  await page.mouse.up();
+  await page.getByTestId("quick-preview").waitFor();
+  await page.mouse.move(0, 0);
+}
+
+/**
  * Scroll the time grid so that `hour` is at its top, or as close to it as the
  * scroll range allows (a window taller than the grid cannot show 6:00 at the top
  * and the end of the day together). The grid draws the whole day (D53) and opens
@@ -48,12 +66,41 @@ export function todoRow(page, name) {
   return page.locator("li.todo").filter({ has: page.getByRole("checkbox", { name, exact: true }) }).last();
 }
 
+/**
+ * Plan the running Essay draft (2pm, live since 2:02pm) to end at 2:10pm through its panel, so that the demo's
+ * 2:20pm leaves the timer ten minutes past the plan: the toolbar's pill turns to its overrun look. The panel is
+ * closed again.
+ *
+ * @param {import("playwright").Page} page
+ */
+export async function overrunEssay(page) {
+  await page.getByRole("button", { name: /^Essay draft, Wed.*live/ }).click();
+  const end = page.getByRole("textbox", { name: "End", exact: true });
+  await end.fill("14:10");
+  await end.blur();
+  await page.getByRole("button", { name: /^Running: Essay draft, .*over plan/ }).waitFor();
+  await page.getByRole("button", { name: "Close details" }).click();
+  await page.getByRole("complementary", { name: "Item details" }).waitFor({ state: "detached" });
+  await page.mouse.move(0, 0);
+}
+
 /** Open Settings and one of its sections. */
 async function openSettingsSection(page, name) {
   await page.getByRole("button", { name: "Settings" }).click();
   const nav = page.getByRole("navigation", { name: "Settings sections" });
   await nav.waitFor();
   await nav.getByRole("button", { name }).click();
+}
+
+/**
+ * Open the palette and type a date, so that its "Go to" row shows.
+ *
+ * @param {import("playwright").Page} page
+ */
+async function openPaletteWithDate(page) {
+  await page.keyboard.press("Meta+k");
+  await page.getByRole("combobox", { name: "Search" }).fill("dec 3");
+  await page.getByRole("option", { name: "Go to Thu, Dec 3, 2026" }).waitFor();
 }
 
 /**
@@ -85,7 +132,7 @@ async function openMonthWithSleepAndWarning(page) {
  *
  * @param {import("playwright").Page} page
  */
-async function logMidnightNight(page) {
+export async function logMidnightNight(page) {
   await page.evaluate(() =>
     // @ts-ignore the demo boot puts its api on the window
     window.__diurnaDemoApi.acceptProposal("core-sleep", "sleep:2026-10-16", { start: 1440, end: 1950 }),
@@ -105,6 +152,18 @@ async function logMidnightNight(page) {
 export const SCENARIOS = [
   // The start state: no steps.
   { name: "week", viewport: DESKTOP, run: async () => {} },
+  {
+    // A drag on an empty slot of Wednesday (D103), released: the selected range under the dashed preview of the line it filled.
+    name: "week-drag-create",
+    viewport: DESKTOP,
+    run: dragCreate,
+  },
+  {
+    // The same on a phone, in the day view.
+    name: "day-drag-create-narrow",
+    viewport: NARROW,
+    run: dragCreate,
+  },
   {
     // The grid scrolled to the night hours (D53): midnight at the top, with last night's sleep drawn from 0:00 on the Wednesday column.
     name: "week-night",
@@ -137,6 +196,54 @@ export const SCENARIOS = [
     run: async (page) => {
       await logMidnightNight(page);
       await scrollGridToHour(page, 0);
+    },
+  },
+  {
+    // The smallest hour (28px, D94): the toolbar's zoom buttons, the week at a glance.
+    name: "week-zoom-compact",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await page.keyboard.press("-");
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    // A tall hour (48px, D94): the same week with room for the boxes' second lines.
+    name: "week-zoom-tall",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await page.keyboard.press("=");
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    // The tallest hour in the phone window, which shows the day view.
+    name: "day-zoom-tall-narrow",
+    viewport: NARROW,
+    run: async (page) => {
+      await page.keyboard.press("=");
+      await page.keyboard.press("=");
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    // The smallest hour in the phone window.
+    name: "day-zoom-compact-narrow",
+    viewport: NARROW,
+    run: async (page) => {
+      await page.keyboard.press("-");
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    // Settings → General: the theme, the day's first and last hour and the todo threshold.
+    name: "settings-hours",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await openSettingsSection(page, "General");
+      await page.getByLabel("Day starts at").selectOption("7");
+      await page.getByLabel("Day ends at").selectOption("22");
+      await page.mouse.move(0, 0);
     },
   },
   {
@@ -386,6 +493,46 @@ export const SCENARIOS = [
     },
   },
   {
+    // The daily backup switched off: the keep-count field is disabled and says why (D119).
+    name: "settings-backup-daily-off",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await openSettingsSection(page, "Data and backup");
+      await page.getByRole("switch", { name: "Daily backup" }).locator("xpath=ancestor::label").click();
+      await page.getByText("The daily backup is off").waitFor();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    // The app log block (D120), scrolled into view.
+    name: "settings-backup-log",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await openSettingsSection(page, "Data and backup");
+      await page.getByRole("log", { name: "App log" }).scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: "settings-backup-daily-off-narrow",
+    viewport: NARROW,
+    run: async (page) => {
+      await openSettingsSection(page, "Data and backup");
+      await page.getByRole("switch", { name: "Daily backup" }).locator("xpath=ancestor::label").click();
+      await page.getByText("The daily backup is off").scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
+    name: "settings-backup-log-narrow",
+    viewport: NARROW,
+    run: async (page) => {
+      await openSettingsSection(page, "Data and backup");
+      await page.getByRole("log", { name: "App log" }).scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+    },
+  },
+  {
     // Settings opened over the detail sheet of a narrow-but-not-phone window (<= 1180px): the sheet must not paint over it.
     name: "settings-sheet",
     viewport: { width: 1100, height: 800 },
@@ -410,7 +557,7 @@ export const SCENARIOS = [
     },
   },
   {
-    // Search ("deep") over item titles, notes and todos.
+    // Search ("deep") over item titles, notes and todos: the blocks with an actual have a solid glyph, the open ones an outline.
     name: "palette",
     viewport: DESKTOP,
     run: async (page) => {
@@ -418,6 +565,61 @@ export const SCENARIOS = [
       const input = page.getByRole("combobox", { name: "Search" });
       await input.fill("deep");
       await page.getByRole("option").first().waitFor();
+      await page.locator(".palette-glyph-actual").first().waitFor();
+      await page.locator(".palette-glyph:not(.palette-glyph-actual):not(.palette-glyph-todo)").first().waitFor();
+    },
+  },
+  {
+    // A capped answer (D128): 230 todos match "bill", the palette shows the first 200 and, muted after them, "30 more — keep typing".
+    name: "palette-capped",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await page.evaluate(async () => {
+        // @ts-ignore the demo boot puts its api on the window
+        for (let i = 0; i < 230; i++) await window.__diurnaDemoApi.addTodo(`Pay bill ${i}`);
+      });
+      await page.keyboard.press("Meta+k");
+      await page.getByRole("combobox", { name: "Search" }).fill("bill");
+      await page.getByText("30 more — keep typing").waitFor();
+      // The line is the end of the list, which the body scrolls: bring it into view.
+      await page.getByText("30 more — keep typing").scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // A date typed into the palette ("dec 3"): the "Go to Thu, Dec 3, 2026" row first and active, with ↵.
+    name: "palette-jump",
+    viewport: DESKTOP,
+    run: openPaletteWithDate,
+  },
+  {
+    // The same row in a phone-sized window.
+    name: "palette-jump-narrow",
+    viewport: NARROW,
+    run: openPaletteWithDate,
+  },
+  {
+    // Proposals match too (D114): "tempo" finds the stored Tempo run and, after it, the Running plugin's ghost, with the dashed glyph and "Proposal · Fri 7:30am"; the arrows are on the ghost.
+    name: "palette-proposals",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await page.keyboard.press("Meta+k");
+      await page.getByRole("combobox", { name: "Search" }).fill("tempo");
+      await page.getByRole("option", { name: /^Tempo run · 7 km/ }).waitFor();
+      await page.keyboard.press("ArrowDown");
+      await page.getByRole("option", { name: /Proposal/ }).waitFor();
+    },
+  },
+  {
+    // Places to go to (D115): "week" finds the item and todo, then a "Go to" row with its key cap; the row is active.
+    name: "palette-places",
+    viewport: DESKTOP,
+    run: async (page) => {
+      await page.keyboard.press("Meta+k");
+      await page.getByRole("combobox", { name: "Search" }).fill("week");
+      await page.getByRole("option", { name: /^Weekly review/ }).waitFor();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.getByRole("option", { name: "Week view" }).waitFor();
     },
   },
   {
@@ -544,6 +746,24 @@ export const SCENARIOS = [
       await page.getByRole("listbox", { name: "Item type" }).waitFor();
       await page.mouse.move(0, 0);
     },
+  },
+  {
+    // The running-timer pill past its planned end (2:10pm; it is 2:20pm): danger tone and "+10m over".
+    name: "timer-over",
+    viewport: DESKTOP,
+    run: overrunEssay,
+  },
+  {
+    // The pill in a phone-sized window: dot, time and Stop (the title is in its accessible name).
+    name: "timer-narrow",
+    viewport: NARROW,
+    run: async () => {},
+  },
+  {
+    // The overrun pill in a phone-sized window: "+10m" after the time.
+    name: "timer-over-narrow",
+    viewport: NARROW,
+    run: overrunEssay,
   },
   {
     // The todo sidebar, opened as a drawer on a narrow screen.

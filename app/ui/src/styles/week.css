@@ -72,6 +72,8 @@
   line-height: 14px;
   color: var(--color-text-subtle);
 }
+/* Left out (not removed): the now chip covers it, or the edge of the scroll area would cut it in half. */
+.wk-hour--hidden { visibility: hidden; }
 .wk-now-label {
   position: absolute;
   right: 4px;
@@ -86,6 +88,7 @@
 }
 
 .wk-col {
+  cursor: cell; /* an empty click fills the command line (D90) */
   position: relative;
   flex: 1 1 0;
   min-width: 0;
@@ -100,7 +103,7 @@
 
 /* ---- Sleep: one continuous tinted band per night -------------------------- */
 /* Design 1b: a 7% ink tint with a ruled bedtime (top) and wake line (bottom) where they fall in the column; the logged night is a darker fill over it. */
-.wk-sleep, .wk-sleep-logged { position: absolute; left: 0; right: 0; box-sizing: border-box; z-index: 0; }
+.wk-sleep, .wk-sleep-logged { position: absolute; left: 0; right: 0; box-sizing: border-box; }
 .wk-sleep {
   margin: 0;
   padding: 4px 6px;
@@ -122,6 +125,14 @@
 .wk-sleep:focus-visible { outline-offset: -2px; }
 .wk-sleep--selected { box-shadow: inset 0 0 0 2px var(--color-text); }
 .wk-sleep-label {
+  /* The bands are not stacking contexts (no z-index of their own, they paint at the bottom of the column), so the label can rise above
+     an item that reaches it ("bed 12am" under Friday's late call): it sits on the paper like the overhead labels, and a click goes through. */
+  position: relative;
+  z-index: 5;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: var(--color-surface);
+  pointer-events: none;
   font-family: var(--font-mono);
   font-size: 10px;
   line-height: 13px;
@@ -192,14 +203,28 @@
   opacity: 0.85;
 }
 .wk-item--conflict, .wk-item--conflict.wk-item--missed { border-color: var(--color-danger); }
+/* The text of an item that cuts into sleep sits on the paper (like the overhead labels), so the hatch behind it never makes the title or the
+   "Cuts sleep" line unreadable: an item wholly inside sleep is all hatch. The box-shadow widens the backing without moving the text. */
+.wk-item--conflict .wk-title, .wk-item--conflict .wk-sub, .wk-ghost--conflict .wk-title, .wk-ghost--conflict .wk-sub {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 2px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+/* On the ink fill the text is inverted: its backing is the ink. */
+.wk-item--conflict.wk-item--inverted .wk-title, .wk-item--conflict.wk-item--inverted .wk-sub {
+  background: var(--color-text);
+  box-shadow: 0 0 0 2px var(--color-text);
+}
 .wk-sub--danger { color: var(--color-danger); }
 .wk-item--inverted .wk-sub--danger { color: var(--color-text-inverse); }
 
 /* ---- Items ---------------------------------------------------------------- */
 /* Layers inside the grid (all z-index values of the week view live here):
-   sleep band and logged night (0), overhead hatch (1),
+   sleep band and logged night (0), overhead hatch (1), the range of a drag on an empty slot (1),
    paper base (2), ink fill of the actual (3), conflict hatch (3, after the fill) and the now label in the gutter (3),
-   outline + text (4), selected ring (5), quick-add preview (6), the focused ghost (8), now line (9).
+   outline + text (4), selected ring (5), quick-add preview (6), the preview of a drag (7), the focused ghost (8), now line (9).
    The edge markers sit in strips outside the scroll area and need no layer.
    Overlays above the grid are in app.css (drawer, scrim), detail.css (sheet) and search.css (palette, toast). */
 .wk-base, .wk-fill, .wk-item { position: absolute; box-sizing: border-box; border-radius: 8px; }
@@ -364,6 +389,66 @@
 .wk-ghost--stale.wk-ghost--focus { border-color: var(--color-text); }
 /* Its overhead is a suggestion too. */
 .wk-ovh--ghost { opacity: 0.7; }
+
+/* ---- Dragging an item (D101) ----------------------------------------------- */
+/* The handles at the bottom edge (the end) and the top edge (the start) of a box: a few pixels that resize it, with the resize cursor. A larger target for a finger. A short box gives each a third, so they never meet. */
+.wk-resize,
+.wk-resize-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: min(6px, 34%);
+  cursor: ns-resize;
+}
+.wk-resize { bottom: 0; }
+.wk-resize-top { top: 0; }
+@media (pointer: coarse) {
+  .wk-resize,
+  .wk-resize-top { height: min(14px, 34%); }
+}
+/* While a box is held: nothing under the pointer is selected, the cursor says what the drag does. */
+.wk[data-drag] { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.wk[data-drag="resize"], .wk[data-drag="resize-start"] { cursor: ns-resize; }
+.wk[data-drag] .wk-item, .wk[data-drag] .wk-resize, .wk[data-drag] .wk-resize-top { cursor: inherit; }
+/* The box stays where it was, faint; the preview is where it would land. */
+.wk-item--dragging { opacity: 0.35; }
+/* Solid outline and the selected ring: the item as it would be, not a proposal (dashed). Never takes the pointer. */
+.wk-drag {
+  position: absolute;
+  z-index: 7;
+  box-sizing: border-box;
+  padding: 4px 7px 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  border: 1.5px solid var(--color-text);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 3.5px var(--color-text), var(--shadow-md);
+}
+.wk-drag--short { flex-direction: row; align-items: center; gap: 6px; padding: 0 7px; }
+
+/* ---- Dragging on an empty slot (D103) --------------------------------------- */
+/* The range being selected, and after the release until the command line is submitted or left: a tint of the ink with a
+   solid outline, under every item and above the sleep band, with the range on its first line. The dashed quick-add preview
+   is drawn over it. Never takes the pointer. */
+.wk-select {
+  position: absolute;
+  z-index: 1;
+  left: 2px;
+  right: 2px;
+  box-sizing: border-box;
+  padding: 2px 7px 0;
+  overflow: hidden;
+  pointer-events: none;
+  border: 1.5px solid var(--color-text-muted);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+.wk-select .wk-sub { color: var(--color-text); }
+.wk[data-drag="create"] { cursor: cell; }
 
 /* The occurrence open in the detail panel: a heavier outline, same box. */
 .wk-item--selected {

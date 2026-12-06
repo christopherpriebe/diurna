@@ -15,6 +15,8 @@
  * - The todo drawer is a view of the sidebar in a narrow window.
  * - Proposals (ghosts, standing nights) have their own card instead of the
  *   panel: selecting one opens it, and opening either closes the other.
+ * - A write by another process (the command line) arrives as `data:changed`: `outside` reloads what is on screen as an undo
+ *   does, and takes the Undo buttons off the toasts (D106).
  * - Search picks open an occurrence (or the todos). Undo waits for the todo
  *   writes and the panel's actions, then reloads the calendar, the todos and
  *   the panel (see `undo`); it reports through `toasts`.
@@ -22,12 +24,16 @@
  * @module
  */
 import { type Accessor, batch, createEffect, createMemo, on } from "solid-js";
-import { type Api, type QuickReading, type SearchHit } from "../lib/api";
+import { type Api, type Proposal, type QuickReading, type SearchHit, normalizeError } from "../lib/api";
 import { type BlockTally, tallyOf } from "../lib/blockTally";
+import { type CopyOffer, copiedMessage } from "../lib/copyDays";
 import { type Clock, type DateString, type Minutes, addDays, dateOf } from "../lib/dates";
-import { focusTodo } from "../lib/focus";
+import { focusIsLost, focusOccurrence, focusTodo } from "../lib/focus";
+import type { Place, SettingsPlaceSection } from "../lib/places";
+import { ghostProposals } from "../lib/proposals";
 import { type KindLabels, kindLabels } from "../lib/quickSummary";
 import { readingCoversDay } from "../lib/preview";
+import { type RunningPill, runningPill, timerStoppedMessage } from "../lib/running";
 import { isProposalId } from "../lib/standing";
 import { coversWeek } from "../lib/view";
 import { type WeekStats, weekStats } from "../lib/weekStats";
@@ -35,11 +41,15 @@ import { createBlockLoads } from "./blockLoads";
 import { type BlockTodoList, createBlockTodoList } from "./blockTodos";
 import { type Collections, createCollections } from "./collections";
 import { type Detail, createDetail } from "./detail";
+import { type GridDrop, createGridEdit } from "./gridEdit";
 import { type Drawer, createDrawer } from "./drawer";
+import { type GridView, createGridView } from "./gridView";
 import { type HideStale, createHideStale } from "./hideStale";
+import { type ItemKeys, createItemKeys } from "./itemKeys";
 import { type Presets, createPresets } from "./overheadPresets";
 import { type PluginEvents, type PluginView, createPluginView } from "./plugins";
 import { createMinuteClock } from "./minuteClock";
+import { type DataEvents, createOutsideChanges } from "./outsideChanges";
 import { createNarrow } from "./narrow";
 import { createNights } from "./nights";
 import { type Proposals, createProposals } from "./proposals";
@@ -49,8 +59,9 @@ import { type RangeData, createRangeData } from "./rangeData";
 import { type Search, createSearch } from "./search";
 import { type SlashCommands, createSlashCommands } from "./slashCommands";
 import { type Settings, createSettings } from "./settings";
-import { type Toasts, createToasts } from "./toasts";
+import { type ChangeToasts, type Toasts, announceChange, createToasts } from "./toasts";
 import { type Todos, createTodos } from "./todos";
+import { type ShortcutPrefs, createShortcutPrefs } from "./shortcutPrefs";
 import { createUndo } from "./undo";
 import { type ViewState, createViewState } from "./view";
 import { type WeekData, createWeekOccurrences } from "./weekOccurrences";
@@ -59,10 +70,16 @@ import { type WeekData, createWeekOccurrences } from "./weekOccurrences";
 export interface AppState {
   /** Mode, selected date and the visible range. */
   view: ViewState;
+  /** The grid's zoom level and visible hours (D94), kept on this machine. */
+  grid: GridView;
+  /** The keyboard preference: whether the single-character shortcuts act (D109), kept on this machine. */
+  shortcuts: ShortcutPrefs;
   /** The occurrences of the data range (`view.dataRange`: the visible range, or the whole week in the day view, D81). */
   data: RangeData;
   /** The item detail panel. */
   detail: Detail;
+  /** The keyboard actions on the item the panel shows: timer, delete, move and resize (D92). */
+  itemKeys: ItemKeys;
   /** The sidebar's todo lists. */
   todos: Todos;
   /** The todos of the block shown in the panel. */
@@ -95,6 +112,11 @@ export interface AppState {
   hideStale: HideStale;
   /** The ghost proposals on screen, the open proposal card and its actions. */
   proposals: Proposals;
+  /**
+   * An item box was dragged on the grid and dropped (D101): one call to the backend for the move or resize, an Undo toast, the
+   * panel follows the occurrence if it showed it. Resolves to whether the change was made.
+   */
+  dragItem: (drop: GridDrop) => Promise<boolean>;
   /** A selection on the grid: a proposal opens its card, anything else the detail panel. */
   select: (itemId: string, date: DateString) => void;
   /** `G` / `⇧G`: open the next / previous ghost (closing the panel). */
@@ -105,6 +127,16 @@ export interface AppState {
   openSearch: () => void;
   /** `,` / ⌘,: open the Settings screen or leave it. Opening lets a field being edited commit and closes the search palette. */
   toggleSettings: () => void;
+  /** What the toolbar's pill shows while a timer runs (aged by the minute clock), or `null`. */
+  timerPill: Accessor<RunningPill | null>;
+  /** The pill's click: show the running occurrence (moving the view to its day if it is not on screen) and open it in the panel. */
+  openRunning: () => void;
+  /**
+   * The pill's Stop: stop the running timer as an exclusive step of the panel's action queue (after the actions
+   * before it, holding back those after it, as an undo does), then reload the calendar and read the panel's item
+   * again, so the pill, the grid and the panel agree. A refusal shows as a toast.
+   */
+  stopRunning: () => Promise<void>;
   /** Undo the latest change: ⌘Z. Reloads the screen and shows what was undone. */
   undo: () => Promise<void>;
   /** The current time, moving once a minute (and at once on focus and wake): the app's one minute clock, which `App` shares with the grids and the panel. */
@@ -130,10 +162,37 @@ export interface AppState {
  * Create the application state. Call it inside a reactive owner (the root
  * component); `clock` drives the view's "today" and the running timer's minute.
  */
-export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEvents): AppState {
+export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEvents, dataEvents?: DataEvents): AppState {
   const view = createViewState(clock, createNarrow());
   const hideStale = createHideStale();
+  const grid = createGridView();
+  const shortcuts = createShortcutPrefs();
   const toasts = createToasts();
+  // Undo is created here so that the states below can announce their changes with an Undo button; what it reloads and waits for is built
+  // further down, so its targets are read when an Undo runs and not now.
+  const undo = createUndo(api, {
+    reloadCalendar: () => reloadAfterWrite(),
+    todosIdle: () => todos.idle(),
+    exclusive: (task) => detail.exclusive(task),
+    refreshPanel: () => detail.refresh(),
+    outsideStep: () => outside.newestStep(),
+    ownStep: (id) => outside.learn(id),
+    toasts,
+  });
+  /** The toasts that changes report to: the plain ones, and `announce`, which offers Undo for the change just made. */
+  let spoken = 0;
+  const changeToasts: ChangeToasts = {
+    show: (...args) => {
+      spoken++;
+      toasts.show(...args);
+    },
+    announce: (message, step, restores) => {
+      spoken++;
+      undo.announce(message, step, restores);
+    },
+    clearActions: toasts.clearActions,
+    spoken: () => spoken,
+  };
   const plugins = createPluginView(api, view.range, pluginEvents, hideStale.hidden, (message) => toasts.show(message, "danger"));
   const collections = createCollections(api, () => plugins.state().plugins);
   const slash = createSlashCommands(api, () => plugins.state().plugins);
@@ -149,12 +208,14 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
       if (previous !== undefined && view.selected() === previous) view.select(current);
     }),
   );
-  const todos = createTodos(api, today, toasts, now);
-  const settings = createSettings(api, plugins, hideStale, todos);
+  const todos = createTodos(api, today, changeToasts, now);
+  const settings = createSettings(api, plugins, hideStale, todos, grid);
   const calendar = {
+    /** Reload the calendar and the todo lists; the promise settles when the calendar's data has landed. */
     reload: () => {
-      data.reload();
+      const landed = data.reload();
       todos.reload();
+      return landed;
     },
   };
   const nights = createNights({
@@ -176,8 +237,10 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
       afterNow: nights.afterNow,
       acceptGhost: (proposal, actual) => proposals.acceptFor(proposal, actual),
     },
-    toasts,
+    changeToasts,
   );
+  const itemKeys = createItemKeys(detail, today);
+  const dragItem = createGridEdit(api, { detail, reload: calendar.reload, toasts: changeToasts });
   const presets = createPresets(api);
   const blockTodos = createBlockTodoList(api, todos, detail);
   const weekData = createWeekOccurrences(api, { selected: view.selected, range: view.dataRange }, data);
@@ -204,7 +267,7 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
     openStored: (itemId, date) => detail.open(itemId, date, { focus: false }),
     view,
     reload: calendar.reload,
-    toasts,
+    toasts: changeToasts,
   });
   // The panel and the proposal card share the right-hand side of the screen: opening one closes the other.
   createEffect(on(detail.selection, (selection) => selection && proposals.close(), { defer: true }));
@@ -220,12 +283,12 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
   };
 
   // A new item shows up: move the view to its day, reload (once, with a range change), then select it.
-  const onAdded = (itemId: string, reading: QuickReading, warnings: string[]) => {
+  const onAdded = (itemId: string, reading: QuickReading, warnings: string[], undoStep: number | null) => {
     if (warnings.length > 0) toasts.show(warnings.join(". "));
     // A `/todo` line adds a todo to the inbox: no item to show, so the lists reload and a toast says where it went.
     if (reading.todo) {
       todos.reload();
-      toasts.show(`Added to the inbox: ${reading.todo.text}`);
+      announceChange(changeToasts, `Added to the inbox: ${reading.todo.text}`, undoStep);
       return;
     }
     batch(() => {
@@ -237,6 +300,46 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
   };
   const quickAdd = createQuickAdd(api, view.selected, onAdded);
 
+  const timerPill = createMemo(() => {
+    const item = data.runningItem();
+    const timer = data.running();
+    return item && timer ? runningPill(item, timer, now().getTime()) : null;
+  });
+  const openRunning = () => {
+    const timer = data.running();
+    if (!timer) return;
+    if (!view.days().includes(timer.date)) view.select(timer.date);
+    detail.open(timer.itemId, timer.date);
+  };
+  const stopRunning = async () => {
+    const timer = data.running();
+    if (!timer) return;
+    const title = data.runningItem()?.title ?? "timer";
+    // The pill goes away with the timer, and the Stop button that has focus with it: remember that it had.
+    const stopHadFocus = document.activeElement?.closest(".running-pill") != null;
+    let landed: Promise<unknown> | void = undefined;
+    try {
+      await detail.exclusive(async () => {
+        try {
+          const stopped = await api.stopTimer(timer.itemId);
+          // A step was recorded, so the Undo buttons of older toasts could only be refused (D87); the timer has none of its own.
+          toasts.clearActions();
+          toasts.show(timerStoppedMessage(title, stopped?.actual ?? null));
+        } finally {
+          // Also after a refusal (the timer may have stopped elsewhere): show what is stored.
+          landed = calendar.reload();
+          await detail.refresh();
+        }
+      });
+    } catch (e) {
+      toasts.show(normalizeError(e).message, "danger");
+    }
+    await landed;
+    // Keyboard focus must not fall to the page when the pill is removed: to the stopped occurrence, else the toolbar's Search button (D109).
+    if (stopHadFocus && focusIsLost()) {
+      if (!focusOccurrence(timer.itemId, timer.date)) document.querySelector<HTMLElement>(".toolbar-search")?.focus();
+    }
+  };
   const openTodoBlock = (itemId: string, date: DateString, startMin?: Minutes) => {
     batch(() => {
       drawer.hide();
@@ -269,13 +372,14 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
   };
   /** Reload what a write of settings, entries or plugin data can have changed (an undo or a plugin command); the same for both. */
   const reloadAfterWrite = () => {
-    calendar.reload();
+    const landed = calendar.reload();
     // A setting write is an undo step too: the open form shows what is stored now.
     void settings.reloadSettings();
     // So is an entry of a collection: a picker must not offer one an undo removed.
     void collections.refresh();
     // An undo or a command can add proposals or change what the plugins compute from the data.
     void plugins.refresh();
+    return landed;
   };
   const commands = createPaletteCommands(api, {
     plugins: () => plugins.state().plugins,
@@ -287,21 +391,88 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
       reloadAfterWrite();
       void detail.refresh();
     },
-    toasts,
+    toasts: changeToasts,
   });
-  const search = createSearch(api, pickHit, commands);
-  const undo = createUndo(api, {
-    reloadCalendar: reloadAfterWrite,
-    todosIdle: todos.idle,
-    exclusive: detail.exclusive,
-    refreshPanel: detail.refresh,
-    toasts,
-  });
+  /** The palette's "Copy ... to ..." (D96, D124): copy as one undo step, move to the target, say what was made, with an Undo. */
+  const copyDays = async (offer: CopyOffer) => {
+    try {
+      const done = offer.days === null ? await api.copyRange(offer.from, offer.through, offer.to) : await api.copyDays(offer.from, offer.to, offer.days);
+      if (done.copied === 0) return toasts.show(copiedMessage(offer, 0));
+      const landed = batch(() => {
+        view.select(offer.to);
+        return reloadAfterWrite();
+      });
+      announceChange(changeToasts, copiedMessage(offer, done.copied), done.undo_step);
+      // The palette's focus goes back after the day or week has been shown, so it does not return to a box that the date took off the grid (D109).
+      await landed;
+    } catch (e) {
+      toasts.show(normalizeError(e).message, "danger");
+    }
+  };
+  /** What opening Settings does first: the calendar goes inert, so a draft in a field commits now, as when the field is left; the palette closes. */
+  const prepareSettings = () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    search.hide({ restoreFocus: false });
+  };
+  /** Open Settings on `section` (a "Go to" row of the palette, D115); from the open screen it only changes the section. */
+  const showSettings = (section: SettingsPlaceSection) => {
+    if (!settings.open()) prepareSettings();
+    settings.setSection(section);
+    if (!settings.open()) settings.show();
+  };
+  /** Go to a place of the palette (D115): a Settings section, a plugin's detail in Settings, today or a view. The palette is closed already. */
+  const goToPlace = (place: Place) => {
+    const target = place.target;
+    if (target.kind === "settings") return showSettings(target.section);
+    if (target.kind === "plugin") {
+      settings.select(target.id);
+      return showSettings("plugins");
+    }
+    if (target.kind === "today") return view.goToday();
+    view.setMode(target.mode);
+  };
+  /** Show a proposal the palette found (D114): its day (a month view gives way to the week, as for a block), then its card. */
+  const openProposal = (proposal: Proposal) => {
+    batch(() => {
+      drawer.hide();
+      view.select(proposal.date);
+      if (view.mode() === "month") view.setMode("week");
+    });
+    select(proposal.context_id, proposal.date);
+    focusOccurrence(proposal.context_id, proposal.date);
+  };
+  const search = createSearch(
+    api,
+    pickHit,
+    commands,
+    { today, go: view.select, say: (message) => toasts.show(message) },
+    { today, mode: view.mode, selected: view.selected, run: copyDays },
+    {
+      proposals: { list: () => ghostProposals(plugins.proposals(), plugins.isBackground), open: openProposal },
+      places: { today, singleKeys: shortcuts.singleKeys, plugins: settings.ordered, go: goToPlace, say: (message) => toasts.show(message) },
+    },
+  );
+
+  // The command line wrote to the database (D106): reload what is on screen, as after an undo. Created last, so everything it reloads exists.
+  const outside = createOutsideChanges(
+    {
+      reload: reloadAfterWrite,
+      refreshPanel: () => detail.refresh("outside"),
+      refreshPresets: () => presets.refresh(),
+      refreshSearch: search.refresh,
+      clearActions: toasts.clearActions,
+      todosIdle: () => todos.idle(),
+      exclusive: (task) => detail.exclusive(task),
+    },
+    dataEvents,
+    (message) => toasts.show(message, "danger"),
+  );
 
   return {
     view,
     data,
     detail,
+    itemKeys,
     todos,
     blockTodos,
     drawer,
@@ -317,7 +488,10 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
     collections,
     settings,
     hideStale,
+    grid,
+    shortcuts,
     proposals,
+    dragItem,
     select,
     stepProposal,
     selectedKey: () => detail.selectedKey() ?? proposals.focusedKey(),
@@ -326,13 +500,12 @@ export function createAppState(api: Api, clock: Clock, pluginEvents?: PluginEven
       search.show();
     },
     toggleSettings: () => {
-      if (!settings.open()) {
-        // The calendar goes inert: a draft in a field commits now, as when the field is left.
-        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        search.hide({ restoreFocus: false });
-      }
+      if (!settings.open()) prepareSettings();
       settings.toggle();
     },
+    timerPill,
+    openRunning,
+    stopRunning,
     undo: undo.run,
     now,
     today,

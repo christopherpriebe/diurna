@@ -299,7 +299,7 @@ fn query_todos(
 }
 
 /// Trims `text`, rejecting it if nothing is left.
-fn clean_text(text: &str) -> Result<&str, StoreError> {
+pub(crate) fn clean_text(text: &str) -> Result<&str, StoreError> {
     let text = text.trim();
     if text.is_empty() {
         Err(StoreError::EmptyTodo)
@@ -309,7 +309,7 @@ fn clean_text(text: &str) -> Result<&str, StoreError> {
 }
 
 /// Checks the estimate of a task: when given, it is 1 to 1440 minutes.
-fn check_estimate(estimate_min: Option<u32>) -> Result<(), StoreError> {
+pub(crate) fn check_estimate(estimate_min: Option<u32>) -> Result<(), StoreError> {
     match estimate_min {
         Some(m) if !(MIN_ESTIMATE_MIN..=MAX_ESTIMATE_MIN).contains(&m) => {
             Err(StoreError::InvalidEstimate(m))
@@ -390,6 +390,43 @@ fn insert_todo(conn: &Connection, row: &TaskRow<'_>) -> Result<String, StoreErro
         ],
     )?;
     Ok(id)
+}
+
+/// Inserts the todo `task` inside an open step and returns its id: the checks
+/// that need the database (the parent exists and is not on the last level, the
+/// link names an occurrence), a done parent reopened, then the row. The text
+/// and the estimate are checked here too, so a caller that has not run
+/// [`NewEntry::check`] is safe.
+///
+/// [`NewEntry::check`]: crate::NewEntry::check
+pub(crate) fn insert_task(conn: &Connection, task: &NewTask) -> Result<String, StoreError> {
+    let text = clean_text(&task.fields.text)?;
+    check_estimate(task.fields.estimate_min)?;
+    if let Some(parent) = &task.parent_id {
+        require_todo(conn, parent)?;
+        if depth_of(conn, parent)? >= TODO_DEPTH_CAP {
+            return Err(StoreError::TodoTooDeep(parent.clone()));
+        }
+        reopen_done_ancestors(conn, parent)?;
+    }
+    let link = task
+        .link
+        .as_ref()
+        .map(|(item_id, date)| (item_id.as_str(), *date));
+    if let Some((item_id, date)) = link {
+        require_occurrence(conn, item_id, date)?;
+    }
+    insert_todo(
+        conn,
+        &TaskRow {
+            text,
+            due: task.fields.due,
+            priority: task.fields.priority,
+            estimate_min: task.fields.estimate_min,
+            parent_id: task.parent_id.as_deref(),
+            link,
+        },
+    )
 }
 
 /// Reopens `id` and every ancestor of it that is done, clearing their
@@ -599,34 +636,8 @@ impl Store {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn add_task(&mut self, task: &NewTask) -> Result<String, StoreError> {
-        let text = clean_text(&task.fields.text)?;
-        check_estimate(task.fields.estimate_min)?;
         let tx = self.begin_step("Add todo")?;
-        if let Some(parent) = &task.parent_id {
-            require_todo(&tx, parent)?;
-            if depth_of(&tx, parent)? >= TODO_DEPTH_CAP {
-                return Err(StoreError::TodoTooDeep(parent.clone()));
-            }
-            reopen_done_ancestors(&tx, parent)?;
-        }
-        let link = task
-            .link
-            .as_ref()
-            .map(|(item_id, date)| (item_id.as_str(), *date));
-        if let Some((item_id, date)) = link {
-            require_occurrence(&tx, item_id, date)?;
-        }
-        let id = insert_todo(
-            &tx,
-            &TaskRow {
-                text,
-                due: task.fields.due,
-                priority: task.fields.priority,
-                estimate_min: task.fields.estimate_min,
-                parent_id: task.parent_id.as_deref(),
-                link,
-            },
-        )?;
+        let id = insert_task(&tx, task)?;
         tx.commit()?;
         Ok(id)
     }

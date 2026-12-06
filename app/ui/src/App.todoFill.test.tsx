@@ -86,7 +86,7 @@ describe("tentative blocks in the sidebar", () => {
   });
 
   it("says so and reads the plan again when the block no longer has room (the proposal went stale)", async () => {
-    const applyFill = vi.fn(async (assignments: Assignment[]) => ({ linked: [], skipped: assignments }));
+    const applyFill = vi.fn(async (assignments: Assignment[]) => ({ linked: [], skipped: assignments, undo_step: null }));
     const { calls, setPlan } = setup(POOL, PLAN, { applyFill });
     const row = await findTodoItem("Reply to review comments");
     const reads = calls("fillPlan").length;
@@ -211,7 +211,7 @@ describe("Plan all", () => {
   });
 
   it("counts the proposals that went stale in the toast", async () => {
-    const applyFill = vi.fn(async (assignments: Assignment[]) => ({ linked: assignments.slice(0, 1), skipped: assignments.slice(1) }));
+    const applyFill = vi.fn(async (assignments: Assignment[]) => ({ linked: assignments.slice(0, 1), skipped: assignments.slice(1), undo_step: null }));
     setup(POOL, PLAN, { applyFill });
     await userEvent.click(await screen.findByRole("button", { name: "Plan all (2)" }));
     expect(await screen.findByText("Planned 1 todo into blocks · 1 no longer fit")).toBeInTheDocument();
@@ -520,7 +520,7 @@ describe("the block's header and proposals in the panel", () => {
   });
 
   it("says so when the proposal went stale instead of linking the todo", async () => {
-    const applyFill = vi.fn(async (assignments: Assignment[]) => ({ linked: [], skipped: assignments }));
+    const applyFill = vi.fn(async (assignments: Assignment[]) => ({ linked: [], skipped: assignments, undo_step: null }));
     setupPanel({ overrides: { applyFill } });
     const aside = await openBlock(/^Deep work, Fri/);
     const list = await within(aside).findByRole("list", { name: "Proposed todos" });

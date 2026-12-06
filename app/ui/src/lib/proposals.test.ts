@@ -5,6 +5,7 @@ import {
   compareProposals,
   formatFieldValue,
   ghostInfos,
+  ghostProposals,
   isStale,
   overheadSummary,
   proposalFields,
@@ -192,5 +193,15 @@ describe("proposalFields", () => {
     expect(formatFieldValue({ day: "2026-10-17" })).toBe("2026-10-17");
     expect(formatFieldValue({ segments: [{ label: "Warm-up", minutes: 10 }, { label: "Shower", minutes: 15 }] })).toBe("Warm-up 10m, Shower 15m");
     expect(formatFieldValue({ number: 3 })).toBe("3");
+  });
+});
+
+describe("ghostProposals (the ones the grid draws, whatever the day)", () => {
+  it("keeps ghosts, and drops standing proposals and those of a background type", () => {
+    const ghost = proposal("a", "2026-10-17", 540);
+    const standing = proposal("b", "2026-10-17", 540, { mode: "standing" });
+    const night = proposal("c", "2026-10-17", 540, { type_id: "core-sleep/night" });
+    expect(ghostProposals([ghost, standing, night], (t) => t === "core-sleep/night")).toEqual([ghost]);
+    expect(ghostProposals([ghost, standing, night])).toEqual([ghost, night]);
   });
 });

@@ -129,10 +129,19 @@
 
 
 /* Narrow window (compact month, after the prototype): dots only, wrapped in a row. */
-.mo--narrow .mo-cell { padding: 3px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 3px; }
-.mo--narrow .mo-head { width: 100%; }
+.mo--narrow .mo-cell { padding: 3px 1px 3px 8px; flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 3px; }
+/* The dots start where the day number's text does (the cell's 8px inset); the header takes the 5px back that the number's own padding gives. */
+.mo--narrow .mo-head { width: calc(100% + 5px); margin-left: -5px; }
 .mo--narrow .mo-text, .mo--narrow .mo-more { display: none; }
 .mo--narrow .mo-item { padding: 0; }
 
 /* The occurrence open in the detail panel. */
 .mo-item--selected { background: var(--color-accent-soft); box-shadow: inset 0 0 0 1.5px var(--color-text); }
+
+/* Dragging a chip onto another day (D123): the source chip stays, faint; the day it would land on gets the selected
+   day's ring and a tint, and a solid chip with the selected look as its first line (solid: dashed means a proposal). */
+.mo[data-drag] { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+.mo[data-drag] .mo-item, .mo[data-drag] .mo-cell, .mo[data-drag] .mo-num, .mo[data-drag] .mo-more { cursor: inherit; }
+.mo-item--dragging { opacity: 0.35; }
+.mo-cell--drop { background: var(--color-surface-sunken); box-shadow: inset 0 0 0 2px var(--color-text); }
+.mo-drag { pointer-events: none; }

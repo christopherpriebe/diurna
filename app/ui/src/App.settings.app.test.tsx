@@ -142,3 +142,298 @@ describe("Settings → Data and backup", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not read the data location: no data dir");
   });
 });
+
+describe("Settings → Data and backup → daily backups kept", () => {
+  const info = { db_path: "/Users/me/Library/diurna.sqlite", default_backup_path: "/Users/me/Library/backups/diurna-2026-10-14-1420.sqlite" };
+  const keptField = async () => (await screen.findByRole("spinbutton", { name: "Daily backups to keep" })) as HTMLInputElement;
+
+  it("shows 7 until another number is saved, and saves the number typed", async () => {
+    const setBackupsKept = vi.fn(async (_count: number) => {});
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, setBackupsKept },
+    });
+    await openSection(user, "Data and backup");
+    const field = await keptField();
+    await waitFor(() => expect(field.value).toBe("7"));
+
+    await user.clear(field);
+    await user.type(field, "3");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(setBackupsKept).toHaveBeenCalledTimes(1);
+    expect(setBackupsKept).toHaveBeenCalledWith(3);
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved. The next daily backup keeps the last 3.");
+  });
+
+  it("shows the saved number", async () => {
+    const { user } = await renderSettings({ plugins: [], overrides: { dataInfo: async () => info, getBackupsKept: async () => 12 } });
+    await openSection(user, "Data and backup");
+    await waitFor(async () => expect((await keptField()).value).toBe("12"));
+  });
+
+  it("does not call the backend for a number outside 1 to 60 or not whole, and says why", async () => {
+    const setBackupsKept = vi.fn(async (_count: number) => {});
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, setBackupsKept },
+    });
+    await openSection(user, "Data and backup");
+    const field = await keptField();
+    await waitFor(() => expect(field.value).toBe("7"));
+    for (const typed of ["0", "61", "2.5", ""]) {
+      await user.clear(field);
+      if (typed !== "") await user.type(field, typed);
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Enter a whole number from 1 to 60.");
+      expect(field).toHaveAttribute("aria-invalid", "true");
+    }
+    expect(setBackupsKept).not.toHaveBeenCalled();
+  });
+
+  it("shows the backend's refusal and keeps the typed number", async () => {
+    const setBackupsKept = vi.fn(async (_count: number): Promise<void> => {
+      throw new ApiError("internal", "disk full");
+    });
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, setBackupsKept },
+    });
+    await openSection(user, "Data and backup");
+    const field = await keptField();
+    await waitFor(() => expect(field.value).toBe("7"));
+    await user.clear(field);
+    await user.type(field, "5");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
+    expect(field.value).toBe("5");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("keeps what is typed when the saved number is read late", async () => {
+    const reading = deferred<number>();
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: () => reading.promise },
+    });
+    await openSection(user, "Data and backup");
+    const field = await keptField();
+    expect(field.value).toBe("7");
+    await user.clear(field);
+    await user.type(field, "5");
+    reading.resolve(12);
+    await waitFor(() => expect(screen.getByLabelText("Back up to")).toHaveValue(info.default_backup_path));
+    expect(field.value).toBe("5");
+  });
+
+  it("fills the field from the saved number when nothing was typed, also when it is read late", async () => {
+    const reading = deferred<number>();
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: () => reading.promise },
+    });
+    await openSection(user, "Data and backup");
+    const field = await keptField();
+    reading.resolve(12);
+    await waitFor(() => expect(field.value).toBe("12"));
+  });
+
+  it("shows 7 and no error when the saved number cannot be read", async () => {
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => { throw new ApiError("internal", "no settings"); } },
+    });
+    await openSection(user, "Data and backup");
+    const field = await keptField();
+    await waitFor(() => expect(screen.getByLabelText("Back up to")).toHaveValue(info.default_backup_path));
+    expect(field.value).toBe("7");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("does not show the last save's message or error again after leaving the section and coming back", async () => {
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, setBackupsKept: async (_count: number) => {} },
+    });
+    await openSection(user, "Data and backup");
+    let field = await keptField();
+    await waitFor(() => expect(field.value).toBe("7"));
+    await user.clear(field);
+    await user.type(field, "0");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a whole number");
+    await openSection(user, "General");
+    await openSection(user, "Data and backup");
+    field = await keptField();
+    await waitFor(() => expect(screen.getByLabelText("Back up to")).toHaveValue(info.default_backup_path));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(field).not.toHaveAttribute("aria-invalid");
+
+    await user.clear(field);
+    await user.type(field, "4");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("keeps the last 4");
+    await openSection(user, "General");
+    await openSection(user, "Data and backup");
+    await keptField();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("says 'only the last one' for one backup rather than 'the last 1'", async () => {
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, setBackupsKept: async (_count: number) => {} },
+    });
+    await openSection(user, "Data and backup");
+    const field = await keptField();
+    await waitFor(() => expect(field.value).toBe("7"));
+    await user.clear(field);
+    await user.type(field, "1");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Saved. The next daily backup keeps only the last one.");
+  });
+});
+
+describe("Settings → Data and backup → the daily backup switch (D119)", () => {
+  const info = { db_path: "/Users/me/Library/diurna.sqlite", default_backup_path: "/Users/me/Library/backups/diurna-2026-10-14-1420.sqlite" };
+  const dailySwitch = async () => (await screen.findByRole("switch", { name: "Daily backup" })) as HTMLInputElement;
+  const keptField = async () => (await screen.findByRole("spinbutton", { name: "Daily backups to keep" })) as HTMLInputElement;
+
+  it("is on by default, described by what the daily backup does, with the keep-count field enabled", async () => {
+    const { user } = await renderSettings({ plugins: [], overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, getDailyBackupOn: async () => true } });
+    await openSection(user, "Data and backup");
+    const toggle = await dailySwitch();
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/once a day/i);
+    expect(await keptField()).toBeEnabled();
+    expect(screen.queryByText("The daily backup is off")).not.toBeInTheDocument();
+  });
+
+  it("switching it off saves that, disables the keep-count field and says so; switching it on undoes both", async () => {
+    const setDailyBackupOn = vi.fn(async (_on: boolean) => {});
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, getDailyBackupOn: async () => true, setDailyBackupOn },
+    });
+    await openSection(user, "Data and backup");
+    const toggle = await dailySwitch();
+
+    await user.click(toggle);
+    expect(setDailyBackupOn).toHaveBeenLastCalledWith(false);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    const field = await keptField();
+    expect(field).toBeDisabled();
+    expect(field).toHaveAccessibleDescription("The daily backup is off");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.click(toggle);
+    expect(setDailyBackupOn).toHaveBeenLastCalledWith(true);
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(field).toBeEnabled();
+    expect(screen.queryByText("The daily backup is off")).not.toBeInTheDocument();
+  });
+
+  it("shows the saved choice when the section opens", async () => {
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, getDailyBackupOn: async () => false },
+    });
+    await openSection(user, "Data and backup");
+    await waitFor(async () => expect(await dailySwitch()).not.toBeChecked());
+    expect(await keptField()).toBeDisabled();
+  });
+
+  it("stays where it was and says why when saving fails", async () => {
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: {
+        dataInfo: async () => info,
+        getBackupsKept: async () => 7,
+        getDailyBackupOn: async () => true,
+        setDailyBackupOn: async (_on: boolean) => {
+          throw new ApiError("internal", "disk full");
+        },
+      },
+    });
+    await openSection(user, "Data and backup");
+    const toggle = await dailySwitch();
+    await user.click(toggle);
+    expect(await screen.findByRole("alert")).toHaveTextContent("disk full");
+    expect(toggle).toBeChecked();
+    expect(await keptField()).toBeEnabled();
+  });
+
+  it("counts a choice that cannot be read as on, without an error", async () => {
+    const { user } = await renderSettings({
+      plugins: [],
+      overrides: { dataInfo: async () => info, getBackupsKept: async () => 7, getDailyBackupOn: async () => { throw new ApiError("internal", "no settings"); } },
+    });
+    await openSection(user, "Data and backup");
+    await waitFor(() => expect(screen.getByLabelText("Back up to")).toHaveValue(info.default_backup_path));
+    expect(await dailySwitch()).toBeChecked();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("Settings → Data and backup → the app log (D120)", () => {
+  const info = { db_path: "/Users/me/Library/diurna.sqlite", default_backup_path: "/Users/me/Library/backups/diurna-2026-10-14-1420.sqlite" };
+  const sample = ["2026-12-03 09:00:01 INFO plugin recompute works again after 2 failures", "2026-12-03 09:12:44 ERROR daily backup failed: disk full"];
+
+  it("shows the last 200 lines in a read-only log region, oldest first, with the file's path", async () => {
+    const readLogTail = vi.fn(async (_max: number) => sample);
+    const { user } = await renderSettings({ plugins: [], overrides: { dataInfo: async () => info, readLogTail } });
+    await openSection(user, "Data and backup");
+    const log = await screen.findByRole("log", { name: "App log" });
+    await waitFor(() => expect(log).toHaveTextContent("daily backup failed: disk full"));
+    expect(readLogTail).toHaveBeenCalledWith(200);
+    const lines = within(log).getAllByRole("listitem").map((li) => li.textContent);
+    expect(lines).toEqual(sample);
+    expect(screen.getByText("/Users/me/Library/logs/diurna.log")).toBeInTheDocument();
+  });
+
+  it("says 'Nothing logged.' when there are no lines", async () => {
+    const { user } = await renderSettings({ plugins: [], overrides: { dataInfo: async () => info, readLogTail: async () => [] } });
+    await openSection(user, "Data and backup");
+    expect(await screen.findByText("Nothing logged.")).toBeInTheDocument();
+    expect(screen.queryByRole("log", { name: "App log" })).not.toBeInTheDocument();
+  });
+
+  it("reads the log again on Refresh", async () => {
+    let lines = sample.slice(0, 1);
+    const readLogTail = vi.fn(async (_max: number) => lines);
+    const { user } = await renderSettings({ plugins: [], overrides: { dataInfo: async () => info, readLogTail } });
+    await openSection(user, "Data and backup");
+    const log = await screen.findByRole("log", { name: "App log" });
+    await waitFor(() => expect(within(log).getAllByRole("listitem")).toHaveLength(1));
+    const calls = readLogTail.mock.calls.length;
+
+    lines = sample;
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await waitFor(() => expect(within(log).getAllByRole("listitem")).toHaveLength(2));
+    expect(readLogTail.mock.calls.length).toBe(calls + 1);
+  });
+
+  it("keeps the lines it has and says why when a refresh fails", async () => {
+    let fail = false;
+    const readLogTail = vi.fn(async (_max: number) => {
+      if (fail) throw new ApiError("internal", "cannot read the log");
+      return sample;
+    });
+    const { user } = await renderSettings({ plugins: [], overrides: { dataInfo: async () => info, readLogTail } });
+    await openSection(user, "Data and backup");
+    const log = await screen.findByRole("log", { name: "App log" });
+    await waitFor(() => expect(within(log).getAllByRole("listitem")).toHaveLength(2));
+
+    fail = true;
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not read the log: cannot read the log");
+    expect(within(log).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("can be scrolled with the keyboard", async () => {
+    const { user } = await renderSettings({ plugins: [], overrides: { dataInfo: async () => info, readLogTail: async () => sample } });
+    await openSection(user, "Data and backup");
+    expect(await screen.findByRole("log", { name: "App log" })).toHaveAttribute("tabindex", "0");
+  });
+});

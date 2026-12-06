@@ -1,9 +1,10 @@
-import { For, Index, Show, createMemo } from "solid-js";
+import { For, Index, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { Occurrence, QuickReading } from "../lib/api";
 import type { BlockTally } from "../lib/blockTally";
 import {
   type Clock,
   type DateString,
+  type Minutes,
   dateOf,
   minutesOf,
 } from "../lib/dates";
@@ -13,17 +14,21 @@ import {
   type ScrollMemory,
   type Stamp,
   gridHeight,
+  hourLabelHidden,
   layoutWeek,
   minuteToY,
   nowPlacement,
 } from "../lib/layout";
 import { occurrenceKey } from "../lib/detailLabel";
+import type { SlotSelection } from "../lib/itemDrag";
 import { layoutPreview } from "../lib/preview";
 import { proposalOccurrences } from "../lib/standing";
 import { type RunningTimer, elapsedMinutes, withRunning } from "../lib/running";
 import { formatDuration } from "../lib/timeInput";
 import { formatTime } from "../lib/time";
+import type { GridDrop } from "../state/gridEdit";
 import { createGridScroll } from "../state/gridScroll";
+import { createItemDrag } from "../state/itemDrag";
 import { useNow } from "../state/minuteClock";
 import type { PluginView } from "../state/plugins";
 import type { ScrollTarget } from "../state/view";
@@ -67,6 +72,21 @@ export interface WeekGridProps {
   plugins?: PluginView;
   /** The todo figures a task block's box adds to its second line (`2/5 +2`); nothing is added without it. */
   blockTally?: (itemId: string, date: DateString) => BlockTally | null;
+  /** Called when an empty part of a day column is clicked, with its date and the minute clicked (1440 and more are the next day's first hour, drawn under this column). Without it such a click does nothing. */
+  onPickSlot?: (date: DateString, minute: Minutes) => void;
+  /**
+   * Called when an item box was dragged somewhere new and dropped (D101): moved to another time or, in the week, day,
+   * or its end changed. The grid shows the result as a preview until the returned promise settles. Without it the
+   * boxes cannot be dragged.
+   */
+  onDragItem?: (drop: GridDrop) => Promise<unknown> | void;
+  /**
+   * Called when a drag on an empty part of a day column ended on a range of that day (D103), in minutes from its date's
+   * midnight as in `onPickSlot`. Without it such a press is not a drag.
+   */
+  onPickRange?: (range: SlotSelection) => void;
+  /** The range the last drag selected, which the grid keeps drawing until the caller drops it (D103). */
+  selection?: SlotSelection | null;
 }
 
 /** Half the line height of an hour label: centres it on its line. */
@@ -89,9 +109,13 @@ const NOW_LABEL_OFFSET_PX = 8;
  * the layout is not redone when it scrolls. The grid opens where `scrollMemory`
  * says, else on "now" (or 6:00 when the shown days do not contain it), goes to
  * "now" on every `scrollRequest`, scrolls an occurrence's start into view on
- * every `scrollTarget` (a search hit, a todo's block) and brings the selected
+ * every `scrollTarget` (a search hit, a todo's block), reports a click on an empty
+ * part of a column through `onPickSlot` (click to add, D90) and brings the selected
  * occurrence into view when the selection changes to one that is off screen
- * (see `createGridScroll`).
+ * (see `createGridScroll`). An item box can be dragged to move it (time, and in
+ * the week day) or by its bottom edge to resize it; the drop is reported through
+ * `onDragItem` (D101, see `createItemDrag`). A drag on an empty part of a column selects a range of its day, drawn while the
+ * pointer is down and, as `selection`, after it; the release is reported through `onPickRange` (D103).
  */
 export function WeekGrid(props: WeekGridProps) {
   const win = () => props.window ?? DEFAULT_WINDOW;
@@ -120,6 +144,15 @@ export function WeekGrid(props: WeekGridProps) {
     return out;
   });
 
+  let scroller: HTMLDivElement | undefined;
+  const drag = createItemDrag({
+    scroller: () => scroller,
+    hourPx: () => win().hourPx,
+    window: win,
+    onDrop: (drop) => props.onDragItem?.(drop),
+    onCreate: props.onPickRange ? (range) => props.onPickRange?.(range) : undefined,
+  });
+
   const scroll = createGridScroll({
     window: win,
     nowMinute: () => placement()?.minute ?? null,
@@ -130,10 +163,26 @@ export function WeekGrid(props: WeekGridProps) {
     memory: () => props.scrollMemory,
   });
 
+  // Where the scroll area is, so that an hour label the area's edge would cut in half (or the now chip covers) is left out.
+  const [view, setView] = createSignal({ scrollTop: 0, height: 0 });
+  const measure = () => {
+    const top = scroller?.scrollTop ?? 0;
+    const height = scroller?.clientHeight ?? 0;
+    if (top !== view().scrollTop || height !== view().height) setView({ scrollTop: top, height });
+  };
+  onMount(() => {
+    measure();
+    if (typeof ResizeObserver === "undefined" || !scroller) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    onCleanup(() => observer.disconnect());
+  });
+
   return (
     <section
       class="wk"
       aria-label={props.label ?? "Week"}
+      data-drag={drag.active()?.kind ?? (drag.creating() ? "create" : undefined)}
       style={{ "--wk-hour": `${win().hourPx}px`, "--wk-height": `${gridHeight(win())}px` }}
     >
       <div class="wk-head-row">
@@ -147,12 +196,27 @@ export function WeekGrid(props: WeekGridProps) {
         />
       </div>
       <EdgeRow edge="earlier" columns={columns()} onSelect={props.onSelect} />
-      <div class="wk-scroll" ref={scroll.ref} onScroll={scroll.onScroll}>
+      <div
+        class="wk-scroll"
+        ref={(el) => {
+          scroller = el;
+          drag.guardTouch(el);
+          scroll.ref(el);
+        }}
+        onScroll={() => {
+          scroll.onScroll();
+          measure();
+        }}
+      >
         <div class="wk-body">
           <div class="wk-gutter" aria-hidden="true">
             <For each={hours()}>
               {(m) => (
-                <span class="wk-hour" style={{ top: `${minuteToY(m, win()) - HOUR_LABEL_OFFSET_PX}px` }}>
+                <span
+                  class="wk-hour"
+                  classList={{ "wk-hour--hidden": hourLabelHidden(minuteToY(m, win()), view(), placement()?.y ?? null) }}
+                  style={{ top: `${minuteToY(m, win()) - HOUR_LABEL_OFFSET_PX}px` }}
+                >
                   {formatTime(m)}
                 </span>
               )}
@@ -179,6 +243,11 @@ export function WeekGrid(props: WeekGridProps) {
                 ghosts={props.plugins?.ghosts()}
                 blockTally={props.blockTally}
                 onSelect={props.onSelect}
+                onPickSlot={props.onPickSlot}
+                window={win()}
+                drag={props.onDragItem ? drag : undefined}
+                slotDrag={props.onPickRange ? drag : undefined}
+                selection={props.selection}
               />
             )}
           </Index>

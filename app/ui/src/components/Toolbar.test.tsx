@@ -51,6 +51,12 @@ describe("<Toolbar/>", () => {
     }
   });
 
+  it("names the zoom keys as aria-keyshortcuts values: = and Plus (the + key cannot be written as +), and -", () => {
+    renderBar({ onZoomIn: vi.fn(), onZoomOut: vi.fn() });
+    expect(screen.getByRole("button", { name: "Zoom in" })).toHaveAttribute("aria-keyshortcuts", "= Plus");
+    expect(screen.getByRole("button", { name: "Zoom out" })).toHaveAttribute("aria-keyshortcuts", "-");
+  });
+
   it("has a view switch with the current mode checked", () => {
     renderBar({ mode: "month" });
     const group = screen.getByRole("radiogroup", { name: "View" });

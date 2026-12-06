@@ -43,6 +43,14 @@ export function compareProposals(a: Proposal, b: Proposal): number {
 /** The `id` of the proposal card, which the ghost it belongs to points at with `aria-controls`. */
 export const CARD_ID = "proposal-card";
 
+/** The ghosts among `proposals`: the suggestions the grid draws as dashed boxes. Standing proposals and those of a background type (a night of sleep) are left out. */
+export function ghostProposals(
+  proposals: readonly Proposal[],
+  isBackground: (typeId: string) => boolean = () => false,
+): Proposal[] {
+  return proposals.filter((p) => p.mode === "ghost" && !isBackground(p.type_id));
+}
+
 /**
  * The ghosts dated on one of `days`, in time order. Ghosts of a background
  * type (a night of sleep) are left out: the grid does not draw them.
@@ -53,8 +61,8 @@ export function visibleGhosts(
   isBackground: (typeId: string) => boolean = () => false,
 ): Proposal[] {
   const shown = new Set(days);
-  return proposals
-    .filter((p) => p.mode === "ghost" && shown.has(p.date) && !isBackground(p.type_id))
+  return ghostProposals(proposals, isBackground)
+    .filter((p) => shown.has(p.date))
     .sort(compareProposals);
 }
 

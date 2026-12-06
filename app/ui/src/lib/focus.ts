@@ -43,6 +43,28 @@ export function focusOccurrence(itemId: string, date: DateString): boolean {
   return el !== null && document.activeElement === el;
 }
 
+/** Whether keyboard focus is on a grid or month button of the occurrence `itemId` on `date`. */
+export function occurrenceHasFocus(itemId: string, date: DateString): boolean {
+  const at = document.activeElement;
+  return at instanceof HTMLElement && at.dataset.itemId === itemId && at.dataset.date === date;
+}
+
+/** Whether focus has fallen to the page itself, as it does when the focused element is removed. */
+export function focusIsLost(): boolean {
+  const at = document.activeElement;
+  return !at || at === document.body || at === document.documentElement || !at.isConnected;
+}
+
+/**
+ * After the occurrence `itemId`@`date` that had focus was replaced by another (a series occurrence detached into a copy
+ * with a new id), put focus on the replacement's box, but only if focus is still lost: the user may have moved it on
+ * meanwhile. Call it once the reloaded calendar has landed, since the new box does not exist before. Returns whether it
+ * took focus.
+ */
+export function focusReplacement(itemId: string, date: DateString): boolean {
+  return focusIsLost() && focusOccurrence(itemId, date);
+}
+
 /**
  * Move focus to the checkbox of the sidebar row of todo `id` (marked
  * `data-todo-id`). Without such a row (a done todo beyond the recent ones),

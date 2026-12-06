@@ -38,10 +38,12 @@ import {
   type TaskFields,
   normalizeError,
 } from "../lib/api";
-import type { DateString, Minutes } from "../lib/dates";
+import { type DateString, type Minutes, addDays } from "../lib/dates";
+import { occurrenceHasFocus } from "../lib/focus";
 import { resolveActual } from "../lib/actual";
 import { previousNightSpan } from "../lib/nights";
-import { durationUntil } from "../lib/timeInput";
+import { MIN_DURATION, movedMessage, nudgedStart, resizedDuration, resizedMessage } from "../lib/nudge";
+import { durationUntil, formatDuration } from "../lib/timeInput";
 import { appliedMessage } from "../lib/todoFill";
 import { typeChangedMessage } from "../lib/typeChange";
 import { BLOCK_OPEN_KEY, CORE_PLUGIN_ID } from "../lib/todos";
@@ -49,10 +51,10 @@ import { type FieldWrite, type PlanLevel, createFieldActions } from "./detailFie
 import { type Next, revalidate, stay } from "./detailNext";
 import { type Logged, type OpenOptions, type Selection, createPanelState } from "./detailPanel";
 import { createActionQueue } from "./detailQueue";
-import type { RunningTimer } from "../lib/running";
+import { type RunningTimer, timerStartedMessage, timerStoppedMessage } from "../lib/running";
 import type { NightQuery, NightTarget, Nights } from "./nights";
 import type { RangeData } from "./rangeData";
-import type { Toasts } from "./toasts";
+import { type ChangeToasts, announceChange } from "./toasts";
 import type { ViewState } from "./view";
 
 export type { Logged, OpenOptions, Selection } from "./detailPanel";
@@ -99,9 +101,11 @@ export interface Detail {
    * the selected day if that is still an occurrence, else on its first real
    * one; the panel closes, with focus on the calendar, if the item is gone or
    * has no occurrence. A closed panel stays closed, and a user who moved on
-   * meanwhile is left where they went.
+   * meanwhile is left where they went. With `"outside"` (a write by the command line, D106) a polite toast says what
+   * happened to the open item: "Deep work was deleted outside Diurna" or "Deep work was changed outside Diurna", and
+   * focus is only moved when it was in the panel (D109).
    */
-  refresh: () => Promise<void>;
+  refresh: (source?: "outside") => Promise<void>;
   /** Rename. Resolves to whether the api accepted it. */
   rename: (title: string) => Promise<boolean>;
   /**
@@ -112,7 +116,10 @@ export interface Detail {
    * shows the item the backend returned, on its date.
    */
   setType: (typeId: string, label: string, night: boolean) => Promise<boolean>;
-  /** Move to another day: the series start with scope `all`, else this occurrence. */
+  /**
+   * Move to another day: the series start with scope `all` (`set_series_start`), else this occurrence, in one
+   * `edit_occurrence` call with a new date (D102, D104). Silent: no toast, unlike a drag.
+   */
   setDate: (date: DateString) => Promise<boolean>;
   /** Change the planned start (minutes from midnight); the duration stays. */
   setStart: (minutes: number) => Promise<boolean>;
@@ -128,8 +135,32 @@ export interface Detail {
   restore: () => Promise<boolean>;
   /** Copy this occurrence to another day as a one-off and show the copy. */
   duplicate: (target: DateString) => Promise<boolean>;
-  /** Delete the item, or the whole series. */
+  /**
+   * Delete the item, or the whole series, for the Delete button and the delete key alike (D92, D98): the deletion
+   * is one undo step, and a toast says "Deleted <title>" with an Undo button for exactly that step (see
+   * `announceChange`).
+   */
   remove: () => Promise<boolean>;
+  /**
+   * Move this occurrence's start by `minutes` (the keyboard's nudge, D92), as the scope `this` whatever the panel's
+   * scope is: a series occurrence becomes a one-off copy, as a drag of one box on the grid would. The start never
+   * leaves its day (see `nudgedStart`): at the edge nothing is sent and a toast says so. A toast says "Moved <title>
+   * to 9:15am", with Undo for the step the change recorded.
+   */
+  moveBy: (minutes: number) => Promise<boolean>;
+  /**
+   * Move this occurrence to the day `days` away (the keyboard's Alt+← / Alt+→, D117), at the same time, as the scope `this`
+   * whatever the panel's scope is: one `edit_occurrence` call with the new date, as a drag to another column makes (D102), so
+   * one undo step, and a series occurrence becomes a one-off copy on the new day. The panel follows it and the view shows
+   * its day. A toast says "Moved <title> to Wed 9am", with Undo for the step the change recorded.
+   */
+  moveDays: (days: number) => Promise<boolean>;
+  /**
+   * Move this occurrence's end by `minutes` (the keyboard's resize, D92), keeping the start, as the scope `this`.
+   * The duration stays at least a quarter of an hour (see `resizedDuration`). Toasts as {@link Detail.moveBy}: "Resized
+   * <title> to 45m".
+   */
+  resizeBy: (minutes: number) => Promise<boolean>;
   /**
    * Log what happened from two typed clock times (minutes from midnight): the
    * start snaps to the day closest to the planned start and the end wraps
@@ -252,17 +283,41 @@ export function createDetail(
   view: Pick<ViewState, "select">,
   data: Pick<RangeData, "reload">,
   nights?: DetailNights,
-  toasts?: Pick<Toasts, "show">,
+  toasts?: ChangeToasts,
 ): Detail {
   const panel = createPanelState(api, view, data);
-  const { perform, exclusive } = createActionQueue(api, panel, data);
+  const { perform: queued, exclusive } = createActionQueue(api, panel, data);
+
+  /**
+   * The panel's own fields stay silent (D98), yet every one that goes through gives the backend a newer undo step than the
+   * one a toast's Undo button is for: that button could only be refused now (D87). So a step that went through without
+   * saying anything takes the Undo buttons off the toasts still up; one that said something (an announced change, a
+   * notice) leaves the newest button alone.
+   */
+  const perform: typeof queued = (step, keep) =>
+    queued(async (sel, current) => {
+      const before = toasts?.spoken?.();
+      const next = await step(sel, current);
+      if (toasts?.spoken && toasts.spoken() === before) toasts.clearActions?.();
+      return next;
+    }, keep);
+
+  /**
+   * Say that a timer started or stopped, politely (D109): the pill and the panel's button change silently, which a screen
+   * reader would not notice. The step is recorded (so the Undo buttons of older toasts could only be refused, D87) but has no
+   * `undo_step` to offer, so the toast is plain and takes them off.
+   */
+  const announceTimer = (message: string) => {
+    toasts?.clearActions?.();
+    toasts?.show(message);
+  };
 
   /** An edit of the selected occurrence with the scope chosen now. */
   const edit = (change: (current: Item) => ItemEdit) => {
     const sc = panel.scope();
     return perform(async (sel, current) => {
-      const id = await api.editOccurrence(sel.itemId, sel.date, sc, change(current));
-      return { itemId: id, date: sel.date, missing: "close" };
+      const done = await api.editOccurrence(sel.itemId, sel.date, sc, change(current));
+      return { itemId: done.item_id, date: sel.date, missing: "close" };
     });
   };
 
@@ -311,14 +366,21 @@ export function createDetail(
     open: panel.open,
     close: panel.close,
     exclusive,
-    refresh: async () => {
+    refresh: async (source) => {
       const sel = panel.selection();
       if (!sel) return;
       const generation = panel.generation();
+      const shown = panel.item();
       try {
         const loaded = await api.getItem(sel.itemId);
         const target = loaded ? await revalidate(api, loaded, sel.date) : { item: null, date: sel.date };
         if (generation !== panel.generation()) return;
+        if (source === "outside" && shown) {
+          const gone = !target.item;
+          const changed = target.date !== sel.date || JSON.stringify(shown) !== JSON.stringify(loaded);
+          if (!loaded) toasts?.show(`${shown.title} was deleted outside Diurna`);
+          else if (gone || changed) toasts?.show(`${loaded.title} was changed outside Diurna`);
+        }
         if (target.item && target.date === sel.date) await panel.load(sel);
         else await panel.settle(sel, target, true);
       } catch (e) {
@@ -330,7 +392,7 @@ export function createDetail(
       const sc = panel.scope();
       return perform(async (sel) => {
         const done = await api.setItemType(sel.itemId, sel.date, sc, typeId);
-        toasts?.show(typeChangedMessage(label, night, done));
+        announceChange(toasts, typeChangedMessage(label, night, done), done.undo_step, { itemId: sel.itemId, date: sel.date });
         return { itemId: done.item_id, date: done.date, missing: "close" };
       });
     },
@@ -343,8 +405,10 @@ export function createDetail(
           await api.setSeriesStart(sel.itemId, date);
           return { itemId: sel.itemId, date: sel.date, missing: "first" };
         }
-        const id = await api.moveOccurrence(sel.itemId, sel.date, date);
-        return { itemId: id, date, missing: "close" };
+        // One call with the scope `this` whatever the panel's scope (a one-off has only itself, and `future` never moved
+        // more than the day). No toast: the panel's own fields stay silent, though the step is recorded (D98, D104).
+        const done = await api.editOccurrence(sel.itemId, sel.date, "this", {}, date);
+        return { itemId: done.item_id, date, missing: "close" };
       });
     },
     setRepeat: (rule) =>
@@ -373,9 +437,48 @@ export function createDetail(
         return { itemId: id, date: target, missing: "close", resetScope: true };
       }),
     remove: () =>
-      perform(async (sel) => {
-        await api.deleteItem(sel.itemId);
+      perform(async (sel, current) => {
+        const done = await api.deleteItem(sel.itemId);
+        announceChange(toasts, `Deleted ${current.title}`, done.undo_step, { itemId: sel.itemId, date: sel.date });
         return null;
+      }),
+    moveBy: (minutes) =>
+      perform(async (sel, current) => {
+        const start = nudgedStart(current.start_min, current.dur_min, minutes);
+        if (start === current.start_min) {
+          toasts?.show(`${current.title} can't move across midnight`);
+          return stay(sel);
+        }
+        // Asked before the call, as for a day move: the write can make the grid draw its boxes again, losing focus before the panel settles.
+        const hadFocus = occurrenceHasFocus(sel.itemId, sel.date);
+        const done = await api.editOccurrence(sel.itemId, sel.date, "this", { start_min: start });
+        announceChange(toasts, movedMessage(current.title, start), done.undo_step, { itemId: sel.itemId, date: sel.date });
+        return { itemId: done.item_id, date: sel.date, missing: "close", hadFocus };
+      }),
+    moveDays: (days) =>
+      perform(async (sel, current) => {
+        const date = addDays(sel.date, days);
+        // Asked before the call: the write can make the grid draw its boxes again, and focus is gone by the time the panel settles.
+        const hadFocus = occurrenceHasFocus(sel.itemId, sel.date);
+        const done = await api.editOccurrence(sel.itemId, sel.date, "this", {}, date);
+        announceChange(toasts, movedMessage(current.title, current.start_min, date), done.undo_step, { itemId: sel.itemId, date: sel.date });
+        return { itemId: done.item_id, date, missing: "close", hadFocus };
+      }),
+    resizeBy: (minutes) =>
+      perform(async (sel, current) => {
+        const duration = resizedDuration(current.start_min, current.dur_min, minutes);
+        if (duration === current.dur_min) {
+          toasts?.show(
+            minutes < 0
+              ? `${current.title} can't be shorter than ${formatDuration(MIN_DURATION)}`
+              : `${current.title} can't be longer`,
+          );
+          return stay(sel);
+        }
+        const hadFocus = occurrenceHasFocus(sel.itemId, sel.date); // asked before the call, as for a nudge
+        const done = await api.editOccurrence(sel.itemId, sel.date, "this", { dur_min: duration });
+        announceChange(toasts, resizedMessage(current.title, duration), done.undo_step, { itemId: sel.itemId, date: sel.date });
+        return { itemId: done.item_id, date: sel.date, missing: "close", hadFocus };
       }),
     setActual: (start, end) =>
       perform(async (sel, current) => {
@@ -420,14 +523,17 @@ export function createDetail(
           const itemId = await lastNightItem(target, null);
           if (itemId === null) return stay(sel);
           await api.startTimer(itemId, target.date);
+          announceTimer(timerStartedMessage(current.title));
           return showLastNight(itemId, target.date);
         }
         await api.startTimer(sel.itemId, sel.date);
+        announceTimer(timerStartedMessage(current.title));
         return stay(sel);
       }, true),
     stopTimer: () =>
-      perform(async (sel) => {
-        await api.stopTimer(sel.itemId);
+      perform(async (sel, current) => {
+        const stopped = await api.stopTimer(sel.itemId);
+        announceTimer(timerStoppedMessage(current.title, stopped?.actual ?? null));
         return stay(sel);
       }, true),
     setNote: (kind, body) =>
@@ -459,7 +565,8 @@ export function createDetail(
         // The backend checks the proposal against a fresh plan: a stale one is skipped, not linked.
         const applied = await api.applyFill([{ ...assignment }]);
         const message = appliedMessage(applied, 1);
-        if (message) toasts?.show(message);
+        // Linking is a recorded step; a proposal the plan no longer had records none (`undo_step` is null).
+        if (message) announceChange(toasts, message, applied.undo_step);
         return stay(sel);
       }, true),
     skipTodoFill: (todoId) =>

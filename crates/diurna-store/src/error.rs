@@ -18,6 +18,11 @@ pub enum StoreError {
     /// user deletes it and starts fresh.
     #[error("this database was made by an older build of Diurna; delete it to start fresh")]
     DatabaseTooOld,
+    /// A database made before D77 has the search triggers that scan the whole
+    /// index; opening it brings them to the current shape, and that failed. The
+    /// repair runs in one transaction, so the database is as it was.
+    #[error("could not bring the search index up to date (the database was not changed): {0}")]
+    SearchRowMapRepair(#[source] rusqlite::Error),
     /// The file is a SQLite database, but not one of Diurna's: it carries
     /// another application's id, or it has tables and no id. It is left
     /// untouched.
@@ -127,6 +132,14 @@ pub enum StoreError {
         #[source]
         source: rusqlite::Error,
     },
+    /// [`Store::undo_if`](crate::Store::undo_if) was asked for a step that is
+    /// not the newest: a later change was recorded since, the step was undone
+    /// already, or there is no history. Nothing was changed.
+    #[error("step {step} is no longer the latest change: a later change came first")]
+    UndoSuperseded {
+        /// The step that was asked for.
+        step: i64,
+    },
     /// A value was refused before it reached the database: an empty item
     /// type id or proposal source, or a start or duration out of range
     /// (negative, a start after the end of the next day, a duration over a
@@ -192,4 +205,22 @@ pub enum StoreError {
     /// Date arithmetic left the supported calendar range.
     #[error("date out of range: {0}")]
     Date(#[from] CoreError),
+}
+
+impl StoreError {
+    /// Whether the file itself is the problem: it is not a SQLite database,
+    /// SQLite finds it corrupt, or it is another application's database
+    /// ([`StoreError::NotADiurnaDatabase`]). The app offers to move such a file
+    /// aside and start fresh (D129). A database of an older or newer build, a
+    /// locked or unreadable file and every other error are not damaged files.
+    pub fn is_damaged_file(&self) -> bool {
+        match self {
+            StoreError::NotADiurnaDatabase => true,
+            StoreError::Sqlite(rusqlite::Error::SqliteFailure(e, _)) => matches!(
+                e.code,
+                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+            ),
+            _ => false,
+        }
+    }
 }

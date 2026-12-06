@@ -192,7 +192,7 @@ describe("the demo's task commands", () => {
     const api = createDemoApi();
     const root = await api.addTask(fields("Quarterly report"), null, AHEAD);
     await api.addTask(fields("Outline chapters"), root, null);
-    const hits = await api.search("chapters");
+    const { hits } = await api.search("chapters");
     const hit = hits.find((h) => h.type === "todo");
     expect(hit).toMatchObject({
       path: ["Quarterly report"],

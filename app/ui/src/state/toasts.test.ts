@@ -134,4 +134,71 @@ describe("createToasts", () => {
       dispose();
     });
   });
+
+  it("carries an action on the toast it was given with", () => {
+    createRoot((dispose) => {
+      const toasts = createToasts();
+      const run = vi.fn();
+      toasts.show("Accepted: Run", "neutral", { label: "Undo", run });
+      toasts.show("Plain");
+      const [first, second] = toasts.list();
+      expect(first?.action).toEqual({ label: "Undo", run });
+      expect(second).not.toHaveProperty("action");
+      dispose();
+    });
+  });
+
+  it("keeps the action only on the newest toast that has one", () => {
+    createRoot((dispose) => {
+      const toasts = createToasts();
+      toasts.show("one", "neutral", { label: "Undo", run: vi.fn() });
+      toasts.show("plain");
+      toasts.show("two", "neutral", { label: "Undo", run: vi.fn() });
+      expect(toasts.list().map((t) => [t.message, t.action !== undefined])).toEqual([
+        ["one", false],
+        ["plain", false],
+        ["two", true],
+      ]);
+      dispose();
+    });
+  });
+
+  it("leaves the action of an older toast when the newer one has none", () => {
+    createRoot((dispose) => {
+      const toasts = createToasts();
+      toasts.show("one", "neutral", { label: "Undo", run: vi.fn() });
+      toasts.show("Nothing to undo");
+      expect(toasts.list().map((t) => t.action !== undefined)).toEqual([true, false]);
+      dispose();
+    });
+  });
+
+  it("takes the action off every toast and leaves the toasts themselves", () => {
+    createRoot((dispose) => {
+      const toasts = createToasts();
+      toasts.show("one", "neutral", { label: "Undo", run: vi.fn() });
+      toasts.clearActions();
+      expect(toasts.list().map((t) => [t.message, t.action !== undefined])).toEqual([["one", false]]);
+      dispose();
+    });
+  });
+
+  it("keeps the older toasts as they are (the same objects) when a newer one brings an action and when the actions are cleared", () => {
+    createRoot((dispose) => {
+      const toasts = createToasts();
+      toasts.show("one", "neutral", { label: "Undo", run: vi.fn() });
+      toasts.show("two", "danger");
+      const [one, two] = toasts.list();
+      toasts.show("three", "neutral", { label: "Undo", run: vi.fn() });
+      // The older ones are not rebuilt: a screen reader would announce a rebuilt toast again.
+      expect(toasts.list()[0]).toBe(one);
+      expect(toasts.list()[1]).toBe(two);
+      expect(one?.action).toBeUndefined();
+      toasts.clearActions();
+      expect(toasts.list()[0]).toBe(one);
+      expect(toasts.list()[1]).toBe(two);
+      expect(toasts.list()[2]?.action).toBeUndefined();
+      dispose();
+    });
+  });
 });

@@ -26,7 +26,13 @@ const removal = (...refs: ProposalRef[]) => ({ added: [], updated: [], removed: 
 const ref = (p: Proposal): ProposalRef => ({ plugin: p.plugin, key: p.key });
 
 /** What the proposal screens use of the rest of the app, over a plugin state the test can change by hand. */
-function setup(proposals: Proposal[], accept: (state: Accessor<PluginState>, set: (s: PluginState) => void) => Api["acceptProposal"]) {
+function setup(
+  proposals: Proposal[],
+  accept: (state: Accessor<PluginState>, set: (s: PluginState) => void) => Api["acceptProposal"],
+  /** Give the toasts an `announce` (the app's, with Undo); without it a change shows a plain toast. */
+  withAnnounce = false,
+) {
+  const announce = vi.fn();
   const [state, setState] = createSignal<PluginState>({ ...EMPTY_PLUGIN_STATE, proposals });
   const acceptProposal = vi.fn(accept(state, setState));
   const show = vi.fn();
@@ -43,16 +49,16 @@ function setup(proposals: Proposal[], accept: (state: Accessor<PluginState>, set
       openStored: vi.fn(),
       view: { days: () => ["2026-10-17", "2026-10-18"], mode: () => "week" },
       reload,
-      toasts: { show },
+      toasts: withAnnounce ? { show, announce } : { show },
     },
   );
-  return { proposals: proposalsState, acceptProposal, show, reload, state, setState };
+  return { proposals: proposalsState, acceptProposal, show, announce, reload, state, setState };
 }
 
 /** An accept that succeeds: the proposal is removed, the revision moves on. */
 const accepting =
   (): Api["acceptProposal"] =>
-  async (plugin, key) => ({ item_id: `item-${key}`, diff: removal({ plugin, key }), revision: 1 }) satisfies Accepted;
+  async (plugin, key) => ({ item_id: `item-${key}`, diff: removal({ plugin, key }), revision: 1, undo_step: null }) satisfies Accepted;
 
 describe("acceptAll", () => {
   it("accepts nothing and says why when every proposal on screen is stale", async () => {
@@ -102,11 +108,32 @@ describe("acceptAll", () => {
     });
   });
 
-  it("names the number accepted when there are several", async () => {
+  it("names the number accepted when there are several, without an Undo that would revert only the last", async () => {
     await createRoot(async (dispose) => {
-      const { proposals, show } = setup([long, easy], accepting);
+      const { proposals, show, announce } = setup([long, easy], accepting, true);
       await proposals.acceptAll();
       expect(show).toHaveBeenCalledExactlyOnceWith("Accepted 2 proposals · undo reverts one at a time");
+      expect(announce).not.toHaveBeenCalled();
+      dispose();
+    });
+  });
+
+  it("offers Undo for the step the accept recorded when exactly one proposal was accepted", async () => {
+    await createRoot(async (dispose) => {
+      const { proposals, show, announce } = setup([long], () => async (plugin, key) => ({ ...(await accepting()(plugin, key, null)), undo_step: 5 }), true);
+      await proposals.acceptAll();
+      expect(announce).toHaveBeenCalledExactlyOnceWith("Accepted: Run long", 5);
+      expect(show).not.toHaveBeenCalled();
+      dispose();
+    });
+  });
+
+  it("shows a plain toast when the single accept recorded no step", async () => {
+    await createRoot(async (dispose) => {
+      const { proposals, show, announce } = setup([long], accepting, true);
+      await proposals.acceptAll();
+      expect(show).toHaveBeenCalledExactlyOnceWith("Accepted: Run long");
+      expect(announce).not.toHaveBeenCalled();
       dispose();
     });
   });
@@ -116,7 +143,7 @@ describe("acceptAll", () => {
       const { proposals, acceptProposal, show } = setup([long, easy], (state, set) => async (plugin, key) => {
         // An event lands during the first accept: the second proposal is withdrawn.
         set({ ...state(), proposals: state().proposals.filter((p) => p.key !== "easy") });
-        return { item_id: `item-${key}`, diff: removal({ plugin, key }), revision: 1 };
+        return { item_id: `item-${key}`, diff: removal({ plugin, key }), revision: 1, undo_step: null };
       });
       await proposals.acceptAll();
       expect(acceptProposal.mock.calls).toEqual([["running", "long", null]]);
@@ -133,7 +160,7 @@ describe("acceptAll", () => {
       await createRoot(async (dispose) => {
         const { proposals, acceptProposal, show } = setup([long, easy], (state, set) => async (plugin, key) => {
           set({ ...state(), proposals: state().proposals.map((p) => (p.key === "easy" ? change(p) : p)) });
-          return { item_id: `item-${key}`, diff: removal({ plugin, key }), revision: 1 };
+          return { item_id: `item-${key}`, diff: removal({ plugin, key }), revision: 1, undo_step: null };
         });
         await proposals.acceptAll();
         expect(acceptProposal.mock.calls).toEqual([["running", "long", null]]);
@@ -147,7 +174,7 @@ describe("acceptAll", () => {
     await createRoot(async (dispose) => {
       const { proposals, acceptProposal, show, reload } = setup([long, easy], () => async (_plugin, key) => {
         if (key === "long") throw { code: "not_found", message: "gone" };
-        return { item_id: `item-${key}`, diff: removal(ref(easy)), revision: 1 };
+        return { item_id: `item-${key}`, diff: removal(ref(easy)), revision: 1, undo_step: null };
       });
       await proposals.acceptAll();
       expect(acceptProposal).toHaveBeenCalledTimes(2);

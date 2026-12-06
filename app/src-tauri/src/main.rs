@@ -1,5 +1,7 @@
-//! Binary entry point: runs the app and turns a startup failure into a
-//! message on stderr and a non-zero exit code.
+//! Binary entry point: runs the app. A failed start is shown in a dialog and
+//! ends the process from inside `run` (D129); what reaches this is Tauri
+//! failing to start at all, which becomes a message on stderr and a non-zero
+//! exit code.
 
 use std::process::ExitCode;
 

@@ -54,7 +54,7 @@ export function renderQuickAddApp() {
       parseReadings: async () => [
         { type_id: "core/event", title: "Deep work", date: "2026-10-13", start_min: 540, dur_min: 120 },
       ],
-      quickAdd: async () => ({ id: "dw", warnings: [] }),
+      quickAdd: async () => ({ id: "dw", warnings: [], undo_step: null }),
     },
   });
   return renderApp({ api });

@@ -229,6 +229,12 @@ compile_error!("diurna-host needs panic = \"unwind\": plugin panics are caught w
 /// it lives in the host so that whatever loads the folder shares the name.
 pub const PLUGINS_DIR: &str = "plugins";
 
+/// Appended to the name of the app data folder by debug builds of the app
+/// (`app.diurna` becomes `app.diurna-dev`), so they never touch the installed
+/// app's database or plugins (D84). Shared with `cargo xtask`, which installs
+/// plugins into that folder for debug builds, the way [`PLUGINS_DIR`] is.
+pub const DEV_DATA_SUFFIX: &str = "-dev";
+
 mod cache;
 mod calendar;
 mod context;

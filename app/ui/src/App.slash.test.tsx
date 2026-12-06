@@ -35,7 +35,7 @@ const chip = () => screen.getByRole("button", { name: /^Type: / });
 /** Render with a fake whose parse always answers `readings`, and whose slash commands are `commands`. */
 function setup(readings: QuickReading[], overrides: Parameters<typeof createFakeApi>[0] = {}, commands: SlashCommand[] = COMMANDS) {
   const parseReadings = vi.fn(async (_text: string, _date: string) => readings);
-  const quickAdd = vi.fn(async (_reading: QuickReading) => ({ id: "new-id", warnings: [] as string[] }));
+  const quickAdd = vi.fn(async (_reading: QuickReading) => ({ id: "new-id", warnings: [] as string[], undo_step: null }));
   const slashCommands = vi.fn(async () => commands);
   const api = createFakeApi({ ...overrides, overrides: { parseReadings, quickAdd, slashCommands, ...overrides.overrides } });
   return { ...renderApp({ api }), parseReadings, quickAdd, slashCommands };
@@ -536,10 +536,23 @@ describe("/todo", () => {
     expect(document.querySelector('[data-testid="quick-preview"]')).toBeNull();
   });
 
+  it("offers Undo for the step the add recorded", async () => {
+    const quickAdd = vi.fn(async (_reading: QuickReading) => ({ id: "t1", warnings: [] as string[], undo_step: 9 }));
+    const undoStep = vi.fn(async (step: number) => ({ id: step, label: "Add todo" }));
+    setup([todo], { overrides: { quickAdd, undoStep } });
+    await userEvent.type(input(), "/todo Draft report due fri !high 45m");
+    await waitFor(() => expect(summary()).toHaveTextContent("Draft report"));
+    await userEvent.keyboard("{Enter}");
+    const toast = (await screen.findByText("Added to the inbox: Draft report")).closest(".toast") as HTMLElement;
+    await userEvent.click(within(toast).getByRole("button", { name: /^Undo:/ }));
+    expect(await screen.findByText("Undid: Add todo")).toBeInTheDocument();
+    expect(undoStep).toHaveBeenCalledExactlyOnceWith(9);
+  });
+
   it("adds the todo on Enter, tells the warnings and reloads the todos", async () => {
     const todoGroups = vi.fn(async () => emptyGroups());
     const warned = { ...todo, warnings: ["+todos only opens a task block; it is a word of the todo here"] };
-    const quickAdd = vi.fn(async (_reading: QuickReading) => ({ id: "t1", warnings: ["Not a date: due someday"] }));
+    const quickAdd = vi.fn(async (_reading: QuickReading) => ({ id: "t1", warnings: ["Not a date: due someday"], undo_step: null }));
     const { api } = setup([warned], { overrides: { todoGroups, quickAdd } });
     await userEvent.type(input(), "/todo Draft report due fri !high 45m +todos");
     await waitFor(() => expect(document.querySelector(".cmdline-warning")).toHaveTextContent("+todos only opens a task block"));
@@ -549,6 +562,8 @@ describe("/todo", () => {
     await waitFor(() => expect(todoGroups.mock.calls.length).toBeGreaterThan(loads));
     expect(await screen.findByText("Not a date: due someday")).toBeInTheDocument();
     expect(screen.getByText("Added to the inbox: Draft report")).toBeInTheDocument();
+    // The add recorded no step (`undo_step` null): a plain toast, no Undo.
+    expect(screen.queryByRole("button", { name: /^Undo:/ })).toBeNull();
     expect(input()).toHaveValue("");
     // Only a todo was added: the calendar is not moved to a day.
     expect(api.occurrenceCalls).toHaveLength(1);
@@ -621,5 +636,27 @@ describe("the commands follow the plugins", () => {
     await waitFor(() => expect(slashCommands).toHaveBeenCalledTimes(2));
     await userEvent.type(input(), "/");
     await waitFor(() => expect(options()).toHaveLength(5));
+  });
+});
+
+describe("the reserved-command hint", () => {
+  const hint = () => document.querySelector(".cmdline-habit");
+
+  it("says where /go goes, beside the core's warning, and Enter still adds the event", async () => {
+    const { quickAdd } = setup([reading("fri", { warnings: ["No command /go; added as an event"] })]);
+    await userEvent.type(input(), "/go fri");
+    await waitFor(() => expect(hint()).toHaveTextContent(/^(⌘|Ctrl\+)K goes to dates and places$/));
+    expect(hint()).not.toHaveAttribute("role");
+    await waitFor(() => expect(document.querySelector(".cmdline-warning")).toHaveTextContent("No command /go; added as an event"));
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(quickAdd).toHaveBeenCalledTimes(1));
+    expect(quickAdd).toHaveBeenCalledWith(expect.objectContaining({ type_id: "core/event", title: "fri" }));
+  });
+
+  it("is gone for a plain line", async () => {
+    setup([reading("go fri")]);
+    await userEvent.type(input(), "go fri");
+    await waitFor(() => expect(summary()).toHaveTextContent("go fri"));
+    expect(hint()).toBeNull();
   });
 });

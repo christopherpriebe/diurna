@@ -4,7 +4,7 @@
 //!
 //! - `cargo xtask build-plugins` only asks whether the [`TARGET`] is installed
 //!   ([`target_installed`]) and runs its own, workspace-wide build.
-//! - Tests that run a plugin as a component (`diurna-host`, the app, the
+//! - Tests that run a plugin as a component (`diurna-host`, `diurna-api`, the app, the
 //!   plugins' own `tests/component.rs`) build one plugin crate on demand with
 //!   [`build_plugin`] (or [`build_plugin_cached`], once per test binary), so they
 //!   all build it the same way and skip the same way when the target is missing. [`assert_plugin_world`] checks the shape of

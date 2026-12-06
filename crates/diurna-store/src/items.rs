@@ -541,6 +541,26 @@ impl Store {
         load_item(&self.conn, id)
     }
 
+    /// The items whose id, written without its dashes, starts with `prefix`
+    /// (compared exactly: no wildcards), by date and then id. For a command
+    /// that takes a shortened id. An empty prefix is every item.
+    ///
+    /// The comparison is case-sensitive and ids are lowercase UUIDs, so the
+    /// caller passes a lowercase prefix without dashes; an uppercase or
+    /// dashed prefix matches nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::MalformedRow`] if a matching row is not a valid
+    /// item and [`StoreError::Sqlite`] on database failure.
+    pub fn items_with_id_prefix(&self, prefix: &str) -> Result<Vec<StoredItem>, StoreError> {
+        query_items(
+            &self.conn,
+            "WHERE substr(replace(id, '-', ''), 1, length(?1)) = ?1 ORDER BY date, id",
+            [prefix],
+        )
+    }
+
     /// Which of the proposal keys in `keys` have been accepted: the distinct
     /// `(type_id, source)` pairs of all items whose `source` is one of
     /// `keys`, wherever in the calendar they are. A proposal counts as

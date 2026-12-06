@@ -101,6 +101,26 @@ fn runtime_a_disabled_plugin_is_not_called_and_returns_fresh_nothing() {
 }
 
 #[test]
+fn runtime_a_plugin_registered_off_is_never_called_until_it_is_switched_on() {
+    flaky!(CountedOff, "counted-off", FAIL, CALLS);
+    let reg = Registry::new();
+    reg.register_off(native::<CountedOff>()).unwrap();
+    assert!(!reg.status("counted-off").unwrap().enabled);
+    let plan = reg.plan("counted-off", 1, &ctx()).unwrap();
+    assert!(plan.value.is_empty() && !plan.stale && plan.error.is_none());
+    assert_eq!(CALLS.load(SeqCst), 0, "not called even once");
+    // The registry's other rules apply as for `register`.
+    assert!(matches!(
+        reg.register_off(native::<CountedOff>()),
+        Err(HostError::DuplicatePlugin(_))
+    ));
+
+    reg.set_enabled("counted-off", true).unwrap();
+    assert_eq!(reg.plan("counted-off", 2, &ctx()).unwrap().value.len(), 1);
+    assert_eq!(CALLS.load(SeqCst), 1);
+}
+
+#[test]
 fn runtime_a_disabled_extension_attaches_nothing_for_every_item() {
     let reg = Registry::new();
     reg.register(native::<Good>()).unwrap();

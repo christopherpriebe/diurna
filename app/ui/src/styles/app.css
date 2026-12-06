@@ -141,7 +141,52 @@ body { overflow: hidden; font-variant-numeric: tabular-nums; }
 .toolbar-end { margin-left: auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2) 10px; align-items: center; }
 .toolbar-search { padding-inline: 10px; color: var(--color-text-muted); border-color: var(--color-border); font-weight: var(--weight-normal); }
 .toolbar-keys { display: flex; gap: 2px; }
+.toolbar-zoom { display: flex; align-items: center; gap: var(--space-1); }
 .toolbar-nav .btn { gap: var(--space-2); }
+
+/* Running-timer pill: outlined like a plan, ink dot for the live part; past the planned end it turns danger (the overrun spilling past the outline). */
+.running-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 2px 2px 0;
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+.running-pill-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 2px var(--space-2) 2px var(--space-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.running-pill-stop { border-radius: var(--radius-full); }
+.running-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.running-title { min-width: 0; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-semibold); }
+.running-time, .running-over { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.running-time { color: var(--color-text-muted); }
+.running-pill[data-over] { border-color: var(--color-danger); background: var(--color-danger-soft); color: var(--color-danger); }
+.running-pill[data-over] .running-time { color: inherit; }
+.running-pill[data-over] .running-dot { background: var(--color-danger); box-shadow: none; }
+.running-pill[data-over] .running-over { font-weight: var(--weight-semibold); }
 .toolbar-key { padding-block: 0; font-size: 10px; }
 
 /* Not much room: the key hints go (the buttons keep their shortcuts in `aria-keyshortcuts` and tooltips). */
@@ -152,6 +197,11 @@ body { overflow: hidden; font-variant-numeric: tabular-nums; }
 /* Narrow: the title wraps below the buttons, as in the prototype. */
 @container toolbar (max-width: 760px) {
   .toolbar-title { order: 9; flex-basis: 100%; font-size: 15px; }
+  /* The pill keeps its dot, time and Stop; the title and the word "over" stay in its accessible name. Past the planned end the
+     elapsed time and the dot go too (the danger tone says the same) and the overrun ("+10m") stays, so the pill is no wider than normal and the toolbar keeps its rows. */
+  .running-title, .running-over-word { display: none; }
+  .running-pill[data-over] .running-time, .running-pill[data-over] .running-dot { display: none; }
+  .running-pill[data-over] .running-pill-main { padding-left: var(--space-3); }
 }
 
 .main {
@@ -163,10 +213,11 @@ body { overflow: hidden; font-variant-numeric: tabular-nums; }
   border-top: var(--border-width) solid var(--color-border);
 }
 
-/* Command line: 46px, mono 13px, on the page background. */
+/* Command line: 46px, mono 13px, on the page background. The height is a variable so what floats above it (the toasts, search.css) clears it. */
+:root { --cmdline-height: 46px; }
 .cmdline {
   position: relative;
-  height: 46px;
+  height: var(--cmdline-height);
   flex: none;
   display: flex;
   align-items: center;
@@ -209,18 +260,21 @@ body { overflow: hidden; font-variant-numeric: tabular-nums; }
 .cmdline-input {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0;
+  /* Not the whole 46px row: the focus ring must not touch the line's top border or the window's edge. The inline padding is taken back by an equal
+     negative margin, so the text stays where it was while the ring stands off it. */
+  height: calc(var(--cmdline-height) - var(--space-3));
+  padding: 0 var(--space-2);
+  margin-inline: calc(var(--space-2) * -1);
   font-family: inherit;
   font-size: inherit;
   color: var(--color-text);
   background: transparent;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   text-overflow: ellipsis;  /* a narrow line (the panel is open) cuts the placeholder with an ellipsis, not mid-word */
 }
 .cmdline-input::placeholder { color: var(--color-text-subtle); }
-.cmdline-input:focus-visible { outline-offset: -2px; }  /* base outline, kept inside the 46px row */
+.cmdline-input:focus-visible { outline-offset: 0; }  /* the base outline (the focus ring colour), inside the row: 6px of room above and below it */
 .cmdline-hints {
   min-width: 0;
   margin-left: auto;
@@ -263,7 +317,8 @@ body { overflow: hidden; font-variant-numeric: tabular-nums; }
   gap: 5px;
   height: 20px;
   padding: 0 var(--space-2);
-  font: inherit;
+  font-family: inherit;
+  font-size: 11.5px;  /* its own size, the command line's hint size, so the panel's chip does not take the panel's larger text and crowd the 20px pill */
   color: var(--color-text);
   background: transparent;
   border: var(--border-width) solid var(--color-border-strong);

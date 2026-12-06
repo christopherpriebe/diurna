@@ -9,13 +9,13 @@
  *   of its own on that day, if the series still occurs then.
  * - Items come first: those on or after today by date, then the earlier ones
  *   newest first, ties by start time and item id. Todos follow in creation
- *   order. There is no limit.
+ *   order. At most {@link SEARCH_LIMIT} hits are returned with the total, as the app does (D128).
  * - Simplification: case folding is JavaScript's `toLowerCase`, not Rust's
  *   per-character fold.
  *
  * @module
  */
-import type { Item, ItemHit, SearchHit, Snippet, TextRange, TodoHit } from "../lib/api";
+import type { Item, ItemHit, SearchHit, SearchPage, Snippet, TextRange, TodoHit } from "../lib/api";
 import { type DateString, addDays, dayNumber } from "../lib/dates";
 import { occurs } from "./occurrences";
 import { type DemoState, key } from "./store";
@@ -26,6 +26,9 @@ const SNIPPET_BEFORE = 30;
 
 /** Characters of context kept after a match in a note excerpt (the store's `SNIPPET_AFTER`). */
 const SNIPPET_AFTER = 60;
+
+/** How many hits a search returns (the api's `SEARCH_LIMIT`, D128); the rest are only counted. */
+export const SEARCH_LIMIT = 200;
 
 /** How far a series is searched for its next occurrence, in days. */
 const HORIZON_DAYS = 400;
@@ -79,6 +82,7 @@ function itemHits(state: DemoState, item: Item, needle: string, today: DateStrin
     kind,
     title_match: titleMatch,
     note,
+    has_actual: key(item.id, date) in state.actuals,
   });
   const ownText = state.notes[key(item.id, null)];
   const own = ownText === undefined ? null : snippet(ownText, needle);
@@ -110,10 +114,10 @@ function sortKey(hit: ItemHit, today: DateString): [number, number, number] {
   return [upcoming ? 0 : 1, upcoming ? days : -days, hit.start_min];
 }
 
-/** Items and todos matching `query`, in the store's order. */
-export function search(state: DemoState, query: string, today: DateString): SearchHit[] {
+/** The first {@link SEARCH_LIMIT} items and todos matching `query`, in the store's order, and how many match in all. */
+export function search(state: DemoState, query: string, today: DateString): SearchPage {
   const needle = query.trim().toLowerCase();
-  if (!needle) return [];
+  if (!needle) return { hits: [], total: 0 };
   const items = [...state.items]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .flatMap((item) => itemHits(state, item, needle, today));
@@ -141,5 +145,5 @@ export function search(state: DemoState, query: string, today: DateString): Sear
     ...items.map((hit): SearchHit => ({ type: "item", ...hit })),
     ...todos.map((hit): SearchHit => ({ type: "todo", ...hit })),
   ];
-  return structuredClone(hits);
+  return structuredClone({ hits: hits.slice(0, SEARCH_LIMIT), total: hits.length });
 }

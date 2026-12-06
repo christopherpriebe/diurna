@@ -23,7 +23,7 @@ const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 /** Render with a fake whose parse always answers `readings`. */
 function setup(readings: QuickReading[], overrides: Parameters<typeof createFakeApi>[0] = {}) {
   const parseReadings = vi.fn(async () => readings);
-  const quickAdd = vi.fn(async (_reading: QuickReading) => ({ id: "new-id", warnings: [] }));
+  const quickAdd = vi.fn(async (_reading: QuickReading) => ({ id: "new-id", warnings: [], undo_step: null }));
   const api = createFakeApi({ ...overrides, overrides: { parseReadings, quickAdd, ...overrides.overrides } });
   return { ...renderApp({ api }), parseReadings, quickAdd };
 }

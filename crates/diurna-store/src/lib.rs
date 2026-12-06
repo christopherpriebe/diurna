@@ -13,13 +13,19 @@
 //!   [`StoreError::SchemaTooNew`] and someone else's file with
 //!   [`StoreError::NotADiurnaDatabase`]; the user deletes the first. A change
 //!   to the schema is an edit of the baseline.
+//!   [`Store::open_read_only`] opens an existing database for reading only
+//!   (D105): the same header check, then no WAL switch, no schema and no
+//!   repair, so it works beside a process that is writing.
+//!   The one repair at open is the search row map of a database made before
+//!   D77 (D99): [`StoreError::SearchRowMapRepair`] if it fails.
 //! - Typed item operations live on [`Store`]: [`Store::create_item`],
 //!   [`Store::get_item`], [`Store::update_item`] and [`Store::delete_item`];
 //!   the range query [`Store::occurrences`]; the series structure setters
 //!   [`Store::set_until`], [`Store::set_series_start`] and
 //!   [`Store::set_recur`]; and the edits of single occurrences of a series
 //!   ([`Store::edit_occurrence`] with an [`EditScope`], [`Store::move_single`],
-//!   [`Store::move_occurrence`], [`Store::skip`] and [`Store::restore`]), and
+//!   [`Store::move_occurrence`], [`Store::move_and_edit_occurrence`], [`Store::skip`] and
+//!   [`Store::restore`]), and
 //!   changing an item's type ([`Store::set_item_type`] with a [`TypeChange`]). See
 //!   [`EditScope`] for what the scopes mean. Each multi-statement
 //!   operation runs in one transaction. A stored row that is not a valid
@@ -50,7 +56,8 @@
 //!   [`Store::apply_fill`], [`Store::skip_fill`] and [`Store::block_loads`].
 //! - [`Store::search`] finds items (by title, series note or day note) and
 //!   todos by case-insensitive substring and returns [`SearchHit`]s with
-//!   highlight ranges.
+//!   highlight ranges; [`Store::search_page`] returns only the first hits and
+//!   counts the rest (a [`SearchPage`]).
 //! - Plugin data: field values on items ([`Store::set_field`],
 //!   [`Store::clear_field`], and the merged reads [`Store::fields_for`] and
 //!   [`Store::fields_for_occurrences`]), plugin settings ([`Store::set_setting`],
@@ -115,7 +122,7 @@
 //!
 //! | Operation | Series-level rows | Dated rows |
 //! |---|---|---|
-//! | detach ([`EditScope::This`], [`Store::move_occurrence`]) | copied to the new one-off as its base | the day's rows move to the one-off, which is dated the same day |
+//! | detach ([`EditScope::This`], [`Store::move_occurrence`], [`Store::move_and_edit_occurrence`]) | copied to the new one-off as its base | the day's rows move to the one-off, which is dated the same day |
 //! | split ([`EditScope::Future`]) | copied to the new series | rows on or after the cut move to the new series |
 //! | [`Store::move_single`] | stay | the item's own-date rows move to the new date, replacing rows of the same field already there |
 //! | [`Store::restore`] | the copy's base is dropped with the copy | the copy's own-date rows replace the series' rows of that day |
@@ -240,6 +247,7 @@
 
 mod actuals;
 mod app_settings;
+mod batch;
 mod collections;
 mod columns;
 mod day_tables;
@@ -264,6 +272,7 @@ mod todos;
 mod undo;
 
 pub use actuals::StoppedTimer;
+pub use batch::{NewEntry, PlannedItem};
 pub use collections::CollectionRules;
 pub use diurna_core::tasks::{
     ParsePriorityError, Priority, TaskFields, MAX_ESTIMATE_MIN, MIN_ESTIMATE_MIN,
@@ -279,7 +288,7 @@ pub use retype::{TypeChange, TypeChanged};
 pub use rewrite::{StoredValue, ValuePlace};
 pub use schema::latest_version;
 pub use scoped::EditScope;
-pub use search::{ItemHit, ItemHitKind, SearchHit, Snippet, TextRange, TodoHit};
+pub use search::{ItemHit, ItemHitKind, SearchHit, SearchPage, Snippet, TextRange, TodoHit};
 pub use store::Store;
 pub use todo_tree::{CoveringLink, TaskFilter, TodoGroups, TodoNode};
 pub use todos::{NewTask, Todo, TodoLink};

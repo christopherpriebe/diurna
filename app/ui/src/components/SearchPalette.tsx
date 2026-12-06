@@ -1,10 +1,12 @@
 import { For, type JSX, Show, createEffect, createMemo, createUniqueId, on, onCleanup } from "solid-js";
 import { classNames } from "../lib/classNames";
-import type { DateString } from "../lib/dates";
+import type { CopyOffer } from "../lib/copyDays";
+import { type DateString, formatDayTitle } from "../lib/dates";
 import { trapTab } from "../lib/focus";
 import type { Segment } from "../lib/highlight";
 import { type PaletteCommand, commandSegments } from "../lib/paletteCommands";
-import { type RowGroup, type SearchRow, groupRows, rowLabel, searchRow } from "../lib/searchRows";
+import { type Place, placeCaps } from "../lib/places";
+import { type SearchRow, groupRows, proposalRow, rowLabel, searchRow } from "../lib/searchRows";
 import type { PaletteCommands } from "../state/paletteCommands";
 import type { Search } from "../state/search";
 import { Kbd } from "./Kbd";
@@ -17,6 +19,8 @@ export interface SearchPaletteProps {
   commands: PaletteCommands;
   /** Today, for the labels of the blocks that todo hits are linked to. */
   today: DateString;
+  /** Whether the single-character shortcuts work: the "Go to" rows show their key caps only then (D109, D115). Defaults to on. */
+  singleKeys?: boolean;
 }
 
 /**
@@ -56,7 +60,9 @@ function SearchOption(props: {
         class={classNames(
           "palette-glyph",
           props.row.kind === "todo" && "palette-glyph-todo",
+          props.row.kind === "proposal" && "palette-glyph-proposal",
           props.row.done && "palette-glyph-done",
+          props.row.actual && "palette-glyph-actual",
         )}
         aria-hidden="true"
       />
@@ -118,6 +124,99 @@ function CommandOption(props: {
   );
 }
 
+/** The "Go to <date>" row for a typed date: its accessible name is the text on it. */
+function JumpOption(props: { id: string; date: DateString; active: boolean; onHover: () => void; onPick: () => void }): JSX.Element {
+  return (
+    <div
+      id={props.id}
+      class={classNames("palette-option", "palette-option-jump", props.active && "palette-option-active")}
+      role="option"
+      aria-selected={props.active}
+      aria-label={`Go to ${formatDayTitle(props.date)}`}
+      onMouseMove={props.onHover}
+      onClick={props.onPick}
+    >
+      <span class="palette-title" aria-hidden="true">
+        Go to <mark>{formatDayTitle(props.date)}</mark>
+      </span>
+      <span class="palette-run" aria-hidden="true">
+        {props.active ? "↵" : ""}
+      </span>
+    </div>
+  );
+}
+
+/** The "Go to" group of the list: one row, first in the option order, when the query is a date. */
+function JumpGroup(props: { search: Search; listId: string; optionId: (index: number) => string }): JSX.Element {
+  const labelId = `${props.listId}-jump`;
+  return (
+    <Show when={props.search.jump()}>
+      {(date) => (
+        <div class="palette-group" role="group" aria-labelledby={labelId}>
+          <div id={labelId} class="palette-label">
+            Date
+          </div>
+          <JumpOption
+            id={props.optionId(0)}
+            date={date()}
+            active={props.search.jumpActive()}
+            onHover={() => props.search.setActive(0)}
+            onPick={() => props.search.pick(0)}
+          />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+/** The "Copy" row for a typed "copy to <date>": its accessible name is the text on it. */
+function CopyOption(props: { id: string; offer: CopyOffer; active: boolean; onHover: () => void; onPick: () => void }): JSX.Element {
+  return (
+    <div
+      id={props.id}
+      class={classNames("palette-option", "palette-option-jump", props.active && "palette-option-active")}
+      role="option"
+      aria-selected={props.active}
+      aria-label={props.offer.label}
+      onMouseMove={props.onHover}
+      onClick={props.onPick}
+    >
+      <span class="palette-title" aria-hidden="true">
+        {props.offer.label}
+      </span>
+      <span class="palette-run" aria-hidden="true">
+        {props.active ? "↵" : ""}
+      </span>
+    </div>
+  );
+}
+
+/** The "Copy" group of the list: one row, first in the option order, when the query asks for a copy (D96). */
+function CopyGroup(props: { search: Search; listId: string; optionId: (index: number) => string }): JSX.Element {
+  const labelId = `${props.listId}-copy`;
+  return (
+    <Show when={props.search.copy()}>
+      {(offer) => (
+        <div class="palette-group" role="group" aria-labelledby={labelId}>
+          <div id={labelId} class="palette-label">
+            Copy
+          </div>
+          <CopyOption
+            id={props.optionId(0)}
+            offer={offer()}
+            active={props.search.copyActive()}
+            onHover={() => props.search.setActive(0)}
+            onPick={() => props.search.pick(0)}
+          />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+/** How many entries the "Go to" or "Copy" row puts before the commands: `1` for a date or a copy, else `0`. */
+const jumpOffset = (search: Search) => (search.jump() || search.copy() ? 1 : 0);
+
 /**
  * What the preview has besides the summary (the row shows that): the detail
  * lines, or the plugin's refusal or the error in its words. Muted mono text under the
@@ -169,6 +268,7 @@ function CommandGroup(props: {
   optionId: (index: number) => string;
 }): JSX.Element {
   const labelId = `${props.listId}-commands`;
+  const first = () => jumpOffset(props.search);
   return (
     <Show when={props.search.commands().length > 0}>
       <div class="palette-group" role="group" aria-labelledby={labelId}>
@@ -178,13 +278,13 @@ function CommandGroup(props: {
         <For each={props.search.commands()}>
           {(command, index) => (
             <CommandOption
-              id={props.optionId(index())}
+              id={props.optionId(first() + index())}
               command={command}
               query={props.search.query()}
-              active={index() === props.search.active()}
+              active={first() + index() === props.search.active()}
               summary={props.commands.summary()}
-              onHover={() => props.search.setActive(index())}
-              onPick={() => props.search.pick(index())}
+              onHover={() => props.search.setActive(first() + index())}
+              onPick={() => props.search.pick(first() + index())}
             />
           )}
         </For>
@@ -193,23 +293,38 @@ function CommandGroup(props: {
   );
 }
 
-/** The "Items" or "Todos" group of the list; its options follow the commands in the option order. */
+/** What a screen reader hears when `more` hits were left out (D128); empty when none were. The line on screen says the same in fewer words. */
+function moreAnnouncement(more: number): string {
+  return more > 0 ? `${more} more results. Keep typing to narrow them.` : "";
+}
+
+/** The heading of each kind of row group. */
+const GROUP_LABELS: Record<SearchRow["kind"], string> = { item: "Items", todo: "Todos", proposal: "Proposals" };
+
+/**
+ * A group of result rows under its heading ("Items", "Todos" or "Proposals"); `first` is the index of its first option. With `more` above `0`
+ * (the last group of the hits, when the backend left hits out, D128) the line "N more — keep typing" follows its last row: muted text, not an
+ * option (it has no index and is never active). It is hidden from assistive tech: a listbox's groups may own only options, and a live region
+ * inside it is announced unreliably, so the palette announces the same fact from a live region outside the listbox ({@link moreAnnouncement}).
+ */
 function ItemGroup(props: {
   search: Search;
-  section: RowGroup;
+  kind: SearchRow["kind"];
+  rows: SearchRow[];
+  first: number;
+  more?: number;
   listId: string;
   optionId: (index: number) => string;
 }): JSX.Element {
-  const labelId = `${props.listId}-group-${props.section.start}`;
-  const first = () => props.search.commands().length + props.section.start;
+  const labelId = `${props.listId}-group-${props.kind}-${props.first}`;
   return (
     <div class="palette-group" role="group" aria-labelledby={labelId}>
       <div id={labelId} class="palette-label">
-        {props.section.kind === "item" ? "Items" : "Todos"}
+        {GROUP_LABELS[props.kind]}
       </div>
-      <For each={props.section.rows}>
+      <For each={props.rows}>
         {(row, offset) => {
-          const index = () => first() + offset();
+          const index = () => props.first + offset();
           return (
             <SearchOption
               id={props.optionId(index())}
@@ -221,7 +336,76 @@ function ItemGroup(props: {
           );
         }}
       </For>
+      <Show when={(props.more ?? 0) > 0}>
+        <p class="palette-more" aria-hidden="true">
+          {props.more} more — keep typing
+        </p>
+      </Show>
     </div>
+  );
+}
+
+/**
+ * One "Go to" row (design 2d): the highlighted label and the key caps of its
+ * shortcut at the right. Its accessible name is the label; the caps are
+ * decoration (the shortcut is also listed in Settings → Keyboard).
+ */
+function PlaceOption(props: {
+  id: string;
+  place: Place;
+  query: string;
+  singleKeys: boolean;
+  active: boolean;
+  onHover: () => void;
+  onPick: () => void;
+}): JSX.Element {
+  return (
+    <div
+      id={props.id}
+      class={classNames("palette-option", "palette-option-jump", props.active && "palette-option-active")}
+      role="option"
+      aria-selected={props.active}
+      aria-label={props.place.label}
+      onMouseMove={props.onHover}
+      onClick={props.onPick}
+    >
+      <span class="palette-title" aria-hidden="true">
+        <Highlighted segments={commandSegments(props.place.label, props.query)} />
+      </span>
+      <span class="palette-keys" aria-hidden="true">
+        <For each={placeCaps(props.place, props.singleKeys)}>{(cap) => <Kbd>{cap}</Kbd>}</For>
+      </span>
+    </div>
+  );
+}
+
+/** The "Go to" group of the list (D115): the places the query finds, after the proposals. */
+function PlaceGroup(props: { search: Search; singleKeys: boolean; listId: string; optionId: (index: number) => string }): JSX.Element {
+  const labelId = `${props.listId}-places`;
+  return (
+    <Show when={props.search.places().length > 0}>
+      <div class="palette-group" role="group" aria-labelledby={labelId}>
+        <div id={labelId} class="palette-label">
+          Go to
+        </div>
+        <For each={props.search.places()}>
+          {(place, offset) => {
+            const index = () => props.search.placesAt() + offset();
+            return (
+              <PlaceOption
+                id={props.optionId(index())}
+                place={place}
+                query={props.search.query()}
+                singleKeys={props.singleKeys}
+                active={index() === props.search.active()}
+                onHover={() => props.search.setActive(index())}
+                onPick={() => props.search.pick(index())}
+              />
+            );
+          }}
+        </For>
+      </div>
+    </Show>
   );
 }
 
@@ -235,7 +419,13 @@ function PaletteFooter(props: { search: Search }): JSX.Element {
       </span>
       <span>
         <Kbd>↵</Kbd>
-        {props.search.activeCommand() ? "run" : "open"}
+        {props.search.activeCommand()
+          ? "run"
+          : props.search.jumpActive() || props.search.activePlace()
+            ? "go"
+            : props.search.copyActive()
+              ? "copy"
+              : "open"}
       </span>
       <Show when={props.search.activeCommand()}>
         <span>
@@ -269,14 +459,29 @@ function PaletteFooter(props: { search: Search }): JSX.Element {
  * for the preview at once and moves focus to the pane to read it; Tab again,
  * the arrows, or typing a character return focus to the field.
  *
- * Items show a plan outline glyph and todos a ring. Ghost proposals and a
- * filled glyph for an item with an actual are not built (see
- * `ROADMAP.md`).
+ * A query that is wholly a date ("dec 3", see `lib/jumpDate`) puts a "Go to
+ * Thu, Dec 3, 2026" row before everything else (D88), active at first, so
+ * Enter selects that date and closes the palette; the hits stay below it.
+ * A query like "copy to fri" (`lib/copyDays`, D96) puts a "Copy Wed, Oct 14 to
+ * Fri, Oct 16" row in the same place; Enter makes the copy.
+ *
+ * The backend gives at most 200 hits (D128). When it left some out, the last
+ * group of the hits ends with the muted line "N more — keep typing": text for
+ * the eye (hidden from assistive tech, announced from a live region outside the
+ * listbox), not an option, so the arrows and Enter never reach it.
+ *
+ * Items show a plan outline glyph, filled solid when the hit's occurrence has
+ * an actual (outline = plan, solid ink = what happened), and todos a ring.
+ * Ghost proposals whose title matches follow under "Proposals" with the dashed
+ * glyph of the grid and `Proposal · Sat 9am` on the row (D114, design 2d);
+ * Enter shows the proposal's week and opens its card. Under them a "Go to"
+ * group (D115) offers the Settings sections, Today and the views that the
+ * query names, each with the key caps of its shortcut.
  */
 export function SearchPalette(props: SearchPaletteProps) {
   return (
     <Show when={props.search.open()}>
-      <PaletteDialog search={props.search} commands={props.commands} today={props.today} />
+      <PaletteDialog search={props.search} commands={props.commands} today={props.today} singleKeys={props.singleKeys} />
     </Show>
   );
 }
@@ -296,7 +501,9 @@ function PaletteDialog(props: SearchPaletteProps) {
   const rows = createMemo(() => search().hits().map((hit) => searchRow(hit, props.today)));
   /** The rows under their "Items" and "Todos" headings. */
   const sections = createMemo(() => groupRows(rows()));
-  const total = () => search().commands().length + search().hits().length;
+  /** The rows of the proposals the query finds, which follow the hits. */
+  const proposalRows = createMemo(() => search().proposals().map((match) => proposalRow(match, props.today)));
+  const total = () => search().placesAt() + search().places().length;
   const activeId = () => (total() > 0 ? optionId(search().active()) : undefined);
 
   // A failed run's message goes when the query changes (the active command changing clears it too).
@@ -422,11 +629,31 @@ function PaletteDialog(props: SearchPaletteProps) {
             )}
           </Show>
           <div id={listId} class="palette-list" role="listbox" aria-label="Results" hidden={total() === 0}>
+            <JumpGroup search={search()} listId={listId} optionId={optionId} />
+            <CopyGroup search={search()} listId={listId} optionId={optionId} />
             <CommandGroup search={search()} commands={props.commands} listId={listId} optionId={optionId} />
             <For each={sections()}>
-              {(section) => <ItemGroup search={search()} section={section} listId={listId} optionId={optionId} />}
+              {(section, i) => (
+                <ItemGroup
+                  search={search()}
+                  kind={section.kind}
+                  rows={section.rows}
+                  more={i() === sections().length - 1 ? search().more() : 0}
+                  first={jumpOffset(search()) + search().commands().length + section.start}
+                  listId={listId}
+                  optionId={optionId}
+                />
+              )}
             </For>
+            <Show when={proposalRows().length > 0}>
+              <ItemGroup search={search()} kind="proposal" rows={proposalRows()} first={search().proposalsAt()} listId={listId} optionId={optionId} />
+            </Show>
+            <PlaceGroup search={search()} singleKeys={props.singleKeys ?? true} listId={listId} optionId={optionId} />
           </div>
+        </div>
+        {/* What a screen reader hears of the "N more" line (hidden from it, as it cannot sit in the listbox): polite, read whole, a region that stays so a change of its text is announced. */}
+        <div class="visually-hidden" aria-live="polite" aria-atomic="true">
+          {moreAnnouncement(search().more())}
         </div>
         {/* What a screen reader hears of the summary the active row shows (the row is hidden from it): polite, read whole. */}
         <div id={summaryId} class="visually-hidden" aria-live="polite" aria-atomic="true">

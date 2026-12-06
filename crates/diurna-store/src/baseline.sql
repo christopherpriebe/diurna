@@ -192,6 +192,12 @@ CREATE VIRTUAL TABLE search_fts USING fts5(
     tokenize = 'trigram'
 );
 
+-- The search row map and the search triggers, from here to the end marker.
+-- `schema.rs` runs this section on its own to bring a database made before D77
+-- (no map, triggers that scan the index) to this shape, so keep it to the map
+-- table, its index and the search triggers, and keep the two marker lines
+-- exactly as they are.
+-- search-row-map:begin
 -- The row map. FTS5 finds a row quickly only by rowid; `kind`, `ref_id` and
 -- `day` are UNINDEXED columns, so looking a row up by them scans the whole
 -- index on every edit. `search_fts_rows` is an ordinary table whose rowid is
@@ -263,6 +269,7 @@ BEGIN
     WHERE rowid IN (SELECT rowid FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'todo' AND day IS NULL);
     DELETE FROM search_fts_rows WHERE ref_id = OLD.id AND kind = 'todo' AND day IS NULL;
 END;
+-- search-row-map:end
 
 -- Undo history (see src/undo.rs): the steps, the inverse statements logged
 -- under them, and the one row that says which step is being recorded.

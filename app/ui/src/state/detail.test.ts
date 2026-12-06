@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type Api, ApiError, type Item, type Occurrence } from "../lib/api";
 import { deferred, tick } from "../test/async";
 import { createFakeApi } from "../test/fakeApi";
-import { makeItem } from "../test/fixtures";
+import { edited, makeItem } from "../test/fixtures";
 import { createDetail } from "./detail";
 
 /** A detail panel on `api` whose calendar and range are stubs. */
@@ -18,7 +18,7 @@ describe("createDetail", () => {
           if (id === "gym-copy") throw new ApiError("internal", "read failed");
           return id === "gym" ? series : null;
         },
-        editOccurrence: async () => "gym-copy",
+        editOccurrence: async () => edited("gym-copy"),
       },
     });
     const reload = vi.fn();
@@ -203,7 +203,7 @@ describe("createDetail", () => {
         overrides: {
           editOccurrence: async () => {
             await hold.promise;
-            return "copy";
+            return edited("copy");
           },
           setNote: async (id, _date, body) => void written.push(`${id}:${body}`),
         },
@@ -235,7 +235,7 @@ describe("createDetail", () => {
           overrides: {
             editOccurrence: async () => {
               await hold.promise;
-              return "copy";
+              return edited("copy");
             },
             setNote: async (id, date, body) => void written.push(`${id}@${date}:${body}`),
           },
@@ -344,7 +344,7 @@ describe("createDetail", () => {
         overrides: {
           editOccurrence: async (id, _date, _scope, edit) => {
             order.push(`rename ${edit.title}`);
-            return id;
+            return edited(id);
           },
         },
       });
@@ -371,7 +371,7 @@ describe("createDetail", () => {
     });
 
     it("lets the queue go on when the task fails", async () => {
-      const api = createFakeApi({ items: [makeItem("a")], overrides: { editOccurrence: async (id) => id } });
+      const api = createFakeApi({ items: [makeItem("a")], overrides: { editOccurrence: async (id) => edited(id) } });
       await createRoot(async (dispose) => {
         const detail = newDetail(api);
         detail.open("a", "2026-10-13");

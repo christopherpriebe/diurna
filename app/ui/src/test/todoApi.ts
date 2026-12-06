@@ -103,7 +103,7 @@ export function createTodoApi(options: TodoApiOptions = {}): TodoApi {
     // Links what it is given, like the store would for a plan that is still current.
     applyFill: async (assignments) => {
       for (const a of assignments) find(a.todo_id).link = { item_id: a.item_id, date: a.date };
-      return { linked: structuredClone(assignments), skipped: [] };
+      return { linked: structuredClone(assignments), skipped: [], undo_step: null };
     },
     skipFill: async () => {},
     blockLoads: async () => structuredClone(loads),
@@ -111,7 +111,7 @@ export function createTodoApi(options: TodoApiOptions = {}): TodoApi {
     addTodoToBlock: async (text, itemId, date) => add(text, { item_id: itemId, date }),
     addTaskLine: async (text, parentId, link) => {
       const { fields, warnings } = parseTaskLine(text, today);
-      return { id: add(fields.text, link, { ...fields, parent_id: parentId }), warnings };
+      return { id: add(fields.text, link, { ...fields, parent_id: parentId }), warnings, undo_step: null };
     },
     addTask: async (fields, parentId, link) => add(fields.text, link, { ...fields, parent_id: parentId }),
     updateTask: async (id, fields) => void Object.assign(find(id), fields),

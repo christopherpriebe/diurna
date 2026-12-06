@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, type Api, type Item, type Occurrence } from "./lib/api";
+import { ApiError, type Api, type Item, type Occurrence, type OccurrenceEdited } from "./lib/api";
 import { deferred, tick } from "./test/async";
 import {
   ASIDE,
@@ -16,7 +16,7 @@ import {
   title,
 } from "./test/detailPanel";
 import { createFakeApi } from "./test/fakeApi";
-import { deepWork, makeItem, makeOccurrence } from "./test/fixtures";
+import { deepWork, edited, makeItem, makeOccurrence } from "./test/fixtures";
 import { renderApp } from "./test/renderApp";
 
 /** Render with a mutable store behind `getItem`, so tests can script what an edit changed. */
@@ -31,7 +31,7 @@ function setup(overrides: Partial<Api> = {}, occurrences: Occurrence[] = [deepWo
 
 describe("edits queued for an item the user then leaves", () => {
   it("drops queued edits instead of applying them to the new selection", async () => {
-    const first = deferred<string>();
+    const first = deferred<OccurrenceEdited>();
     const edit = vi.fn(() => first.promise);
     setup({ editOccurrence: edit });
     await open(/^Deep work/);
@@ -40,7 +40,7 @@ describe("edits queued for an item the user then leaves", () => {
     commitField(field("End"), "12:00"); // queued behind it
     await open(/^Gym/);
     await shows("Gym");
-    first.resolve("dw");
+    first.resolve(edited("dw"));
     await tick();
     expect(edit).toHaveBeenCalledTimes(1);
     expect(edit).toHaveBeenCalledWith("dw", "2026-10-13", "this", { start_min: 630 });
@@ -48,34 +48,34 @@ describe("edits queued for an item the user then leaves", () => {
   });
 
   it("still applies a queued edit when the user clicks the same item again", async () => {
-    const first = deferred<string>();
-    const edit = vi.fn().mockImplementationOnce(() => first.promise).mockResolvedValue("dw");
+    const first = deferred<OccurrenceEdited>();
+    const edit = vi.fn().mockImplementationOnce(() => first.promise).mockResolvedValue(edited("dw"));
     setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
     commitField(field("Start"), "10:30");
     commitField(field("End"), "12:00");
     await userEvent.click(screen.getByRole("button", { name: /^Deep work/ }));
-    first.resolve("dw");
+    first.resolve(edited("dw"));
     await waitFor(() => expect(edit).toHaveBeenCalledTimes(2));
   });
 
   it("computes the end from the start the earlier edit left behind", async () => {
-    const first = deferred<string>();
-    const edit = vi.fn().mockImplementationOnce(() => first.promise).mockResolvedValue("dw");
+    const first = deferred<OccurrenceEdited>();
+    const edit = vi.fn().mockImplementationOnce(() => first.promise).mockResolvedValue(edited("dw"));
     const { stored } = setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
     commitField(field("Start"), "10:00");
     commitField(field("End"), "12:30");
     stored.set("dw", { ...DW, start_min: 600 });
-    first.resolve("dw");
+    first.resolve(edited("dw"));
     // 10:00 to 12:30 is 150 minutes (from the old 9:00 start it would be 210).
     await waitFor(() => expect(edit).toHaveBeenLastCalledWith("dw", "2026-10-13", "this", { dur_min: 150 }));
   });
 
   it("lands a chained This-day edit on the copy the first one made", async () => {
-    const edit = vi.fn().mockResolvedValueOnce("gym-copy").mockResolvedValue("gym-copy");
+    const edit = vi.fn().mockResolvedValueOnce(edited("gym-copy")).mockResolvedValue(edited("gym-copy"));
     const { stored } = setup({ editOccurrence: edit });
     stored.set("gym-copy", makeItem("gym-copy", { title: "Gym", detached_from: { series_id: "gym", date: "2026-10-13" } }));
     await open(/^Gym/);
@@ -90,7 +90,7 @@ describe("edits queued for an item the user then leaves", () => {
 
 describe("results that arrive after the user moved on", () => {
   it("shows no error and keeps the new item loaded when the old edit fails late", async () => {
-    const first = deferred<string>();
+    const first = deferred<OccurrenceEdited>();
     const getItem = vi.fn(async (id: string) => (id === "dw" ? DW : id === "gym" ? GYM : null));
     setup({ editOccurrence: () => first.promise, getItem });
     await open(/^Deep work/);
@@ -107,7 +107,7 @@ describe("results that arrive after the user moved on", () => {
   });
 
   it("keeps the new selection when the old edit succeeds late, but reloads the range", async () => {
-    const first = deferred<string>();
+    const first = deferred<OccurrenceEdited>();
     const { api } = setup({ editOccurrence: () => first.promise });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -115,7 +115,7 @@ describe("results that arrive after the user moved on", () => {
     await open(/^Gym/);
     await shows("Gym");
     const loads = api.occurrenceCalls.length;
-    first.resolve("dw-new");
+    first.resolve(edited("dw-new"));
     await waitFor(() => expect(api.occurrenceCalls.length).toBeGreaterThan(loads));
     expect(title()).toHaveValue("Gym");
     expect(screen.getByRole("button", { name: /^Gym/ })).toHaveAttribute("aria-current", "true");
@@ -141,7 +141,7 @@ describe("results that arrive after the user moved on", () => {
 
 describe("committing date and time fields", () => {
   it("does not commit on change while the field has focus, only on blur", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -154,7 +154,7 @@ describe("committing date and time fields", () => {
   });
 
   it("commits a change that arrives without focus (a native picker), once", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -167,7 +167,7 @@ describe("committing date and time fields", () => {
   });
 
   it("puts the stored value back after Enter on a cleared field once it is left", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -180,7 +180,7 @@ describe("committing date and time fields", () => {
   });
 
   it("commits on Enter once, even if a blur follows", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -195,7 +195,7 @@ describe("committing date and time fields", () => {
   });
 
   it("does not overwrite what is typed in a field when another edit's result lands", async () => {
-    const first = deferred<string>();
+    const first = deferred<OccurrenceEdited>();
     const edit = vi.fn(() => first.promise);
     const { stored } = setup({ editOccurrence: edit });
     await open(/^Deep work/);
@@ -205,13 +205,13 @@ describe("committing date and time fields", () => {
     field("End").focus();
     fireEvent.change(field("End"), { target: { value: "13:00" } });
     stored.set("dw", { ...DW, start_min: 630 }); // the refresh would show an end of 12:30
-    first.resolve("dw");
+    first.resolve(edited("dw"));
     await waitFor(() => expect(field("Start")).toHaveValue("10:30"));
     expect(field("End")).toHaveValue("13:00");
   });
 
   it("does not overwrite a title being typed when another edit's result lands", async () => {
-    const first = deferred<string>();
+    const first = deferred<OccurrenceEdited>();
     const edit = vi.fn(() => first.promise);
     const { stored } = setup({ editOccurrence: edit });
     await open(/^Deep work/);
@@ -220,27 +220,27 @@ describe("committing date and time fields", () => {
     title().focus();
     await userEvent.type(title(), " notes");
     stored.set("dw", { ...DW, title: "Deep work (renamed elsewhere)", start_min: 630 });
-    first.resolve("dw");
+    first.resolve(edited("dw"));
     await waitFor(() => expect(field("Start")).toHaveValue("10:30"));
     expect(title()).toHaveValue("Deep work notes");
     expect(edit).toHaveBeenCalledTimes(1); // typing alone sent nothing
   });
 
   it("shows the stored value in a focused field the user has not edited", async () => {
-    const first = deferred<string>();
+    const first = deferred<OccurrenceEdited>();
     const { stored } = setup({ editOccurrence: () => first.promise });
     await open(/^Deep work/);
     await shows("Deep work");
     commitField(field("Start"), "10:00"); // held in flight
     field("End").focus(); // tabbed to, not edited
     stored.set("dw", { ...DW, start_min: 600, dur_min: 120 }); // the end is now 12:00
-    first.resolve("dw");
+    first.resolve(edited("dw"));
     await waitFor(() => expect(field("End")).toHaveValue("12:00"));
     expect(field("End")).toHaveFocus();
   });
 
   it("does not send a title that was only tabbed through while a refresh landed", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     const { stored } = setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -254,7 +254,7 @@ describe("committing date and time fields", () => {
   });
 
   it("leaves a field alone that was only tabbed through while a refresh landed", async () => {
-    const edit = vi.fn(async () => "dw");
+    const edit = vi.fn(async () => edited("dw"));
     const { stored } = setup({ editOccurrence: edit });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -267,7 +267,7 @@ describe("committing date and time fields", () => {
   });
 
   it("raises no error when the user opens another item while a commit is in flight", async () => {
-    const first = deferred<string>();
+    const first = deferred<OccurrenceEdited>();
     setup({ editOccurrence: () => first.promise });
     await open(/^Deep work/);
     await shows("Deep work");
@@ -276,7 +276,7 @@ describe("committing date and time fields", () => {
     field("Start").blur(); // commit starts
     await open(/^Gym/);
     await shows("Gym");
-    first.resolve("dw");
+    first.resolve(edited("dw"));
     await tick(); // an unhandled rejection from a stale read would fail the run
     expect(title()).toHaveValue("Gym");
   });
@@ -292,7 +292,7 @@ describe("focus", () => {
   });
 
   it("moves focus to the calendar after Skip and after Delete", async () => {
-    setup({ skip: async () => undefined, deleteItem: async () => undefined });
+    setup({ skip: async () => undefined, deleteItem: async () => ({ undo_step: null }) });
     await open(/^Gym/);
     await shows("Gym");
     await userEvent.click(screen.getByRole("button", { name: "Skip this day" }));
@@ -347,7 +347,7 @@ describe("moving the series start", () => {
 
 describe("settling after an action", () => {
   it("does not let a load started by a re-click overwrite the item a This-day edit selected", async () => {
-    const edit = deferred<string>();
+    const edit = deferred<OccurrenceEdited>();
     const reload = deferred<Item>();
     const copy = makeItem("gym-copy", { title: "Gym copy", detached_from: { series_id: "gym", date: "2026-10-13" } });
     let gymLoads = 0;
@@ -363,7 +363,7 @@ describe("settling after an action", () => {
     await shows("Gym");
     commitField(field("Start"), "10:00"); // edit in flight
     await userEvent.click(screen.getByRole("button", { name: /^Gym/ })); // same item: starts a load
-    edit.resolve("gym-copy");
+    edit.resolve(edited("gym-copy"));
     await shows("Gym copy");
     reload.resolve(GYM); // arrives late with the series
     await tick();
@@ -376,7 +376,7 @@ describe("settling after an action", () => {
       if (id === "gym-copy") throw new ApiError("internal", "read failed");
       return id === "gym" ? GYM : null;
     });
-    const { api } = setup({ editOccurrence: async () => "gym-copy", getItem });
+    const { api } = setup({ editOccurrence: async () => edited("gym-copy"), getItem });
     await open(/^Gym/);
     await shows("Gym");
     const loads = api.occurrenceCalls.length;

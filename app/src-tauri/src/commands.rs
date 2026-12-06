@@ -1,6 +1,6 @@
 //! Tauri command handlers: one-line wrappers over [`crate::api`].
 //!
-//! Every command is `async` and runs its store call through [`Db::run`], so
+//! Every command is `async` and runs its store call through [`DbAsync::run`], so
 //! the UI thread never waits on SQLite. Commands and their arguments are
 //! `snake_case` (`rename_all = "snake_case"`); see the [crate docs](crate) for
 //! the list. Each command has the [`api`] function of the same name and the
@@ -14,15 +14,17 @@ use tauri::State;
 
 use crate::api::dto::{
     AcceptedDto, AddedTaskDto, AppliedDto, AssignmentInputDto, BlockLoadDto, CommandPreviewDto,
-    CommandRunDto, CommandTargetDto, DataInfoDto, DismissedDto, FieldSlotDto, FillPlanDto,
-    InstalledPluginDto, ItemDto, ItemEditDto, LogLineDto, NewItemDto, OccurrenceDto,
-    OccurrenceRefDto, PluginData, PluginDto, PluginsUpdateDto, ProposalDto, QuickReadingDto,
-    SearchHitDto, SlashCommandDto, StoppedTimerDto, TaskFieldsDto, TaskLinkDto, TodoDto,
-    TodoGroupsDto, TodoSettingsDto, TypeChangedDto, UndoneDto, UnloadedListDto,
+    CommandRunDto, CommandTargetDto, CopiedDto, DataInfoDto, DismissedDto, FieldSlotDto,
+    FillPlanDto, InstalledPluginDto, ItemDeletedDto, ItemDto, ItemEditDto, LogLineDto, NewItemDto,
+    OccurrenceDto, OccurrenceEditedDto, OccurrenceRefDto, PluginData, PluginDto, PluginsUpdateDto,
+    ProposalDto, QuickReadingDto, SearchPageDto, SlashCommandDto, StoppedTimerDto, TaskFieldsDto,
+    TaskLinkDto, TodoDto, TodoGroupsDto, TodoSettingsDto, TypeChangedDto, UndoneDto,
+    UnloadedListDto,
 };
 use crate::api::{self, ApiError};
 
-pub use crate::db::{Db, DbPath};
+pub use crate::db::{DbAsync, DbPath};
+pub use diurna_api::Db;
 
 /// Occurrences in `from..=to` with actuals.
 #[tauri::command(rename_all = "snake_case")]
@@ -64,13 +66,21 @@ pub async fn update_item(db: State<'_, Db>, id: String, edit: ItemEditDto) -> Re
     .await
 }
 
-/// Deletes an item or series.
+/// Deletes an item or series and says which undo step it recorded (D92,
+/// D98): `{ undo_step }`, for the Undo button of the toast that announces it.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn delete_item(db: State<'_, Db>, id: String) -> Result<(), ApiError> {
-    db.delete_item_async(id).await
+pub async fn delete_item(db: State<'_, Db>, id: String) -> Result<ItemDeletedDto, ApiError> {
+    db.run_changing(move |s, _, touch| {
+        touch.item_and_copies(s, &id);
+        api::delete_item(s, &id)
+    })
+    .await
 }
 
-/// Edits one occurrence with a scope; returns the edited item id.
+/// Edits one occurrence with a scope; returns the edited item id and the undo
+/// step it recorded: `{ item_id, undo_step }` (D92, D98). With `new_date` (scope
+/// `this` only) the occurrence is moved to that day as well, in the same step
+/// (D102).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn edit_occurrence(
     db: State<'_, Db>,
@@ -78,12 +88,13 @@ pub async fn edit_occurrence(
     date: String,
     scope: String,
     edit: ItemEditDto,
-) -> Result<String, ApiError> {
+    new_date: Option<String>,
+) -> Result<OccurrenceEditedDto, ApiError> {
     db.run_changing(move |s, _, touch| {
         touch.item(s, &item_id);
-        let edited = api::edit_occurrence(s, &item_id, &date, &scope, edit)?;
-        touch.item(s, &edited);
-        Ok(edited)
+        let done = api::edit_occurrence(s, &item_id, &date, &scope, edit, new_date.as_deref())?;
+        touch.item(s, &done.item_id);
+        Ok(done)
     })
     .await
 }
@@ -101,19 +112,31 @@ pub async fn set_item_type(
         .await
 }
 
-/// Moves one occurrence to another day.
+/// Copies a day or a week onto another as one undo step (D96); returns how
+/// many items it made and the undo step it recorded.
 #[tauri::command(rename_all = "snake_case")]
-pub async fn move_occurrence(
+pub async fn copy_days(
     db: State<'_, Db>,
-    item_id: String,
-    date: String,
-    new_date: String,
-) -> Result<String, ApiError> {
-    db.run_changing(move |s, _, touch| {
-        touch.item(s, &item_id);
-        api::move_occurrence(s, &item_id, &date, &new_date)
-    })
-    .await
+    from: String,
+    to: String,
+    days: u32,
+) -> Result<CopiedDto, ApiError> {
+    db.run_host(move |s, c, h| api::copy_days(s, h, c, &from, &to, days))
+        .await
+}
+
+/// Copies the days `from` to `through` onto the days starting at `to` as one
+/// undo step (D124); returns how many items it made and the undo step it
+/// recorded.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn copy_range(
+    db: State<'_, Db>,
+    from: String,
+    through: String,
+    to: String,
+) -> Result<CopiedDto, ApiError> {
+    db.run_host(move |s, c, h| api::copy_range(s, h, c, &from, &through, &to))
+        .await
 }
 
 /// Skips one occurrence of a series.
@@ -498,10 +521,12 @@ pub async fn block_loads(
     db.run(move |s, c| api::block_loads(s, c, &from, &to)).await
 }
 
-/// Searches items and todos.
+/// Searches items and todos: the first [`api::SEARCH_LIMIT`] hits and the
+/// total (D128).
 #[tauri::command(rename_all = "snake_case")]
-pub async fn search(db: State<'_, Db>, query: String) -> Result<Vec<SearchHitDto>, ApiError> {
-    db.run(move |s, c| api::search(s, c, &query)).await
+pub async fn search(db: State<'_, Db>, query: String) -> Result<SearchPageDto, ApiError> {
+    db.run(move |s, c| api::search_page(s, c, &query, api::SEARCH_LIMIT))
+        .await
 }
 
 /// Reverts the latest change.
@@ -513,6 +538,18 @@ pub async fn undo(db: State<'_, Db>) -> Result<Option<UndoneDto>, ApiError> {
             // Anything may have been reverted: items, fields, settings.
             touch.everything();
         }
+        Ok(undone)
+    })
+    .await
+}
+
+/// Reverts the latest change only if it is the step `step`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn undo_step(db: State<'_, Db>, step: i64) -> Result<UndoneDto, ApiError> {
+    db.run_changing(move |s, _, touch| {
+        let undone = api::undo_step(s, step)?;
+        // Anything may have been reverted: items, fields, settings.
+        touch.everything();
         Ok(undone)
     })
     .await
@@ -582,7 +619,12 @@ pub async fn install_plugin(
 /// Uninstalls a WASM plugin.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn uninstall_plugin(db: State<'_, Db>, plugin: String) -> Result<(), ApiError> {
-    db.run_host(move |s, c, h| api::uninstall_plugin(s, h, c, &plugin))
+    // Looking at the plugin's files may compile one that changed on disk:
+    // do it before the store is locked, as install does (D100).
+    let prepared = db
+        .run_plugins(move |h, _| Ok(api::prepare_uninstall_plugin(h, &plugin)))
+        .await?;
+    db.run_host(move |s, c, h| api::uninstall_prepared(s, h, c, prepared))
         .await
 }
 
@@ -810,6 +852,42 @@ pub async fn get_theme(db: State<'_, Db>) -> Result<String, ApiError> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn set_theme(db: State<'_, Db>, mode: String) -> Result<(), ApiError> {
     db.run(move |s, _| api::set_theme(s, &mode)).await
+}
+
+/// How many daily backups are kept (7 unless the user chose another number).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_backups_kept(db: State<'_, Db>) -> Result<usize, ApiError> {
+    db.run(|s, _| api::get_backups_kept(s)).await
+}
+
+/// Saves how many daily backups are kept (1 to 60); the next daily backup
+/// applies it. A number outside that range is refused as `invalid`; a negative
+/// or fractional one does not get that far, since `count` is a `usize` and
+/// Tauri fails to deserialise it (the UI checks first and never sends one).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_backups_kept(db: State<'_, Db>, count: usize) -> Result<(), ApiError> {
+    db.run(move |s, _| api::set_backups_kept(s, count)).await
+}
+
+/// Whether the daily backup is made (D119): `true` until it is switched off.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn get_daily_backup_on(db: State<'_, Db>) -> Result<bool, ApiError> {
+    db.run(|s, _| api::get_daily_backup_on(s)).await
+}
+
+/// Switches the daily backup on or off (D119). Off, the app makes no daily
+/// copy and deletes none; not an undo step.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn set_daily_backup_on(db: State<'_, Db>, on: bool) -> Result<(), ApiError> {
+    db.run(move |s, _| api::set_daily_backup_on(s, on)).await
+}
+
+/// The last `max_lines` lines of the app log (`logs/diurna.log`, D86), oldest
+/// first, at most 500 (D120). No log file gives no lines.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn read_log_tail(db: State<'_, Db>, max_lines: usize) -> Result<Vec<String>, ApiError> {
+    db.run_plugins(move |h, _| api::read_log_tail(h, max_lines))
+        .await
 }
 
 /// The database path and a default path for a backup made now.

@@ -30,11 +30,15 @@ export type ShortcutHandlers = Record<ShortcutAction, () => void>;
  * drawer is open) every other shortcut is ignored, so no key acts on what the
  * drawer covers; only search (which closes the drawer) and undo still work.
  * Undo acts once per key press: the repeats of a held key are swallowed.
+ * While `singleKeys()` is false (Settings → Keyboard, D109) the keys that are a
+ * single character do nothing; ⌘ / Ctrl / Alt combinations, Escape and the
+ * arrows that step the view still work.
  */
 export function useShortcuts(
   handlers: ShortcutHandlers,
   onEscape?: () => boolean,
   enabled: () => boolean = () => true,
+  singleKeys: () => boolean = () => true,
 ): void {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing) return;
@@ -46,7 +50,7 @@ export function useShortcuts(
       if (onEscape?.()) e.preventDefault();
       return;
     }
-    const action = resolveShortcut(e);
+    const action = resolveShortcut(e, { singleKeys: singleKeys() });
     if (!action || (!ALWAYS_ENABLED.has(action) && !enabled())) return;
     e.preventDefault();
     if (action === "undo" && e.repeat) return; // a held key must not walk back through the history

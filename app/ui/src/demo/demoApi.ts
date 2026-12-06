@@ -71,10 +71,8 @@ export function createDemo(clock: Clock = demoClock): { api: Api; pluginEvents: 
     ...runCommands(ctx),
     ...appCommands(),
     search: async (query) => search(ctx.state, query, ctx.today()),
-    undo: async () => {
-      const label = ctx.undo();
-      return label === null ? null : { id: 0, label };
-    },
+    undo: async () => ctx.undo(),
+    undoStep: async (step) => ctx.undoStep(step),
     nextUndoLabel: async () => ctx.nextUndoLabel(),
     quickAdd: async (reading) => (reading.todo ? todos.addTaskLine(reading.title, null, null) : items.quickAdd(reading)),
     parseReadings: async (input, selectedDate) => {
@@ -87,5 +85,34 @@ export function createDemo(clock: Clock = demoClock): { api: Api; pluginEvents: 
     },
     slashCommands: async () => slashCommandList(demoSlash(ctx.state)),
   };
+  // Like the backend (D87), the commands the UI offers Undo for say which undo step they recorded: the newest step after, if it is not the one before.
+  // The result object is filled in before the caller sees it: the handler is attached to the command's own promise, ahead of the caller's, so no
+  // extra turn passes between the command and its caller (the proposals' events rely on that).
+  const recording =
+    <A extends unknown[], R extends { undo_step: number | null }>(command: (...args: A) => Promise<R>) =>
+    (...args: A): Promise<R> => {
+      const before = ctx.nextUndo()?.id ?? null;
+      const promise = command(...args);
+      void promise.then(
+        (result) => {
+          const after = ctx.nextUndo()?.id ?? null;
+          result.undo_step = after !== null && after !== before ? after : null;
+        },
+        () => {},
+      );
+      return promise;
+    };
+  api.acceptProposal = recording(api.acceptProposal);
+  api.editProposal = recording(api.editProposal);
+  api.dismissProposal = recording(api.dismissProposal);
+  api.runCommand = recording(api.runCommand);
+  api.quickAdd = recording(api.quickAdd);
+  api.setItemType = recording(api.setItemType);
+  api.editOccurrence = recording(api.editOccurrence);
+  api.deleteItem = recording(api.deleteItem);
+  api.copyDays = recording(api.copyDays);
+  api.copyRange = recording(api.copyRange);
+  api.applyFill = recording(api.applyFill);
+  api.addTaskLine = recording(api.addTaskLine);
   return { api, pluginEvents: feed.events };
 }

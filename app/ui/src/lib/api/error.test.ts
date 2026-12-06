@@ -10,7 +10,7 @@ describe("normalizeError", () => {
   });
 
   it("accepts every backend code", () => {
-    for (const code of ["not_found", "not_an_occurrence", "invalid", "undo_failed", "internal"]) {
+    for (const code of ["not_found", "not_an_occurrence", "invalid", "undo_failed", "undo_superseded", "internal"]) {
       expect(normalizeError({ code, message: "m" }).code).toBe(code);
     }
   });

@@ -79,14 +79,14 @@ export function offeredCommands(plugins: readonly Plugin[], context: CommandCont
 }
 
 /** The words of a query, lower case. */
-const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);
+export const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);
 
 /**
  * The fewest characters a query needs to find a command at all (a single typed
  * letter would put commands before the hits that Enter means), and the shortest
  * word that finds one by its keywords.
  */
-const MIN_QUERY_CHARS = 2;
+export const MIN_QUERY_CHARS = 2;
 
 /** Whether `word` (from two characters on) starts a word of one of `keywords` (lower case letters and digits, but they may hold other characters). */
 const findsKeyword = (keywords: readonly string[], word: string): boolean =>

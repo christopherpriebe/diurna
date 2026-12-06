@@ -41,6 +41,32 @@ pub(super) fn find_match(text: &str, query: &str) -> Option<TextRange> {
     })
 }
 
+/// Whether [`find_match`] would find `query` in `text`, without building the
+/// match: a one-character query is a lazy scan with no allocation, any other
+/// folds the text once. The search uses it to count the hits it does not show.
+pub(super) fn contains(text: &str, query: &str) -> bool {
+    let mut needle = query.chars().flat_map(char::to_lowercase);
+    let (Some(first), None) = (needle.next(), needle.next()) else {
+        // Empty (no match) or longer than one character.
+        return find_match(text, query).is_some();
+    };
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .any(|c| c == first)
+}
+
+/// Whether [`snippet`] would give one for `query` in `text` (the match is
+/// looked for in the whitespace-collapsed text, so a query with whitespace in
+/// it can differ from [`contains`] on the raw text), without building it.
+pub(super) fn note_contains(text: &str, query: &str) -> bool {
+    if query.chars().any(char::is_whitespace) {
+        find_match(&collapse_whitespace(text), query).is_some()
+    } else {
+        // A match of non-whitespace characters is the same in both texts.
+        contains(text, query)
+    }
+}
+
 /// Collapses every run of whitespace to one space (the prototype's
 /// `replace(/\s+/g, ' ')`; nothing is trimmed).
 fn collapse_whitespace(text: &str) -> String {
@@ -117,6 +143,40 @@ mod tests {
     fn find_match_returns_the_first_occurrence() {
         let r = find_match("abcabc", "BC").unwrap();
         assert_eq!((r.start, r.end), (1, 3));
+    }
+
+    #[test]
+    fn contains_and_note_contains_agree_with_the_matches_they_stand_for() {
+        let texts = [
+            "",
+            "x",
+            "Ärger mit ÖL",
+            "İx",
+            "a  b\n\tc",
+            " a b ",
+            "plain note",
+            "ǅ",
+            "Straße",
+        ];
+        let queries = [
+            "x", "X", "ö", "i", "b", "a b", "a  b", "b c", "\u{307}", "ǆ", "ss", "plain", "zz",
+            "ÄR", "l", "a b ",
+        ];
+        for text in texts {
+            for query in queries {
+                assert_eq!(
+                    contains(text, query),
+                    find_match(text, query).is_some(),
+                    "contains({text:?}, {query:?})"
+                );
+                assert_eq!(
+                    note_contains(text, query),
+                    snippet(text, query).is_some(),
+                    "note_contains({text:?}, {query:?})"
+                );
+            }
+        }
+        assert!(!contains("abc", ""));
     }
 
     #[test]

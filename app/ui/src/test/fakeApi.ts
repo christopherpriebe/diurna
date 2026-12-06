@@ -87,6 +87,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     // The Settings screen reads these when it opens.
     unloadedPlugins: async () => ({ folder: null, files: [] }),
     pluginLogs: async () => [],
+    getBackupsKept: async () => 7,
+    getDailyBackupOn: async () => true,
+    readLogTail: async () => [],
     getActual: async () => null,
     getNote: async () => null,
     pluginFields: async () => [],

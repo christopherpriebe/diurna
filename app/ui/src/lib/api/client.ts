@@ -4,7 +4,7 @@
  *
  * The command list and argument names mirror `app/src-tauri/src/lib.rs` and
  * `commands.rs`, and are pinned by the shared fixture `contract.json`, which
- * `client.test.ts` and the Rust test `tests/ipc_contract/` both read.
+ * `client.test.ts` and the Rust test `tests/app/ipc_contract/` both read.
  */
 import { invoke } from "@tauri-apps/api/core";
 import type { DateString, Minutes } from "../dates";
@@ -40,10 +40,13 @@ import type {
   CommandTarget,
   Rule,
   Scope,
-  SearchHit,
+  SearchPage,
   Span,
   StoppedTimer,
   TypeChanged,
+  OccurrenceEdited,
+  ItemDeleted,
+  Copied,
   TaskFields,
   TaskLink,
   Todo,
@@ -70,17 +73,19 @@ export interface Api {
   createItem(item: NewItem): Promise<string>;
   /** Applies `edit` to the whole item or series. */
   updateItem(id: string, edit: ItemEdit): Promise<void>;
-  /** Deletes the item or series with `id`. */
-  deleteItem(id: string): Promise<void>;
-  /** Edits one occurrence with a scope; returns the edited item id. */
-  editOccurrence(itemId: string, date: DateString, scope: Scope, edit: ItemEdit): Promise<string>;
+  /** Deletes the item or series with `id`; resolves to the undo step the deletion recorded (`undo_step`, D92, D98), for the Undo button of a toast. */
+  deleteItem(id: string): Promise<ItemDeleted>;
+  /**
+   * Edits one occurrence with a scope; resolves to the edited item id and the undo step the edit recorded (`undo_step`, D92, D98).
+   * With `newDate` (scope `this` only) the occurrence is also moved to that day, in the same step (D102): a drag to another day
+   * and the detail panel's date field (D104); an empty `edit` only moves it.
+   */
+  editOccurrence(itemId: string, date: DateString, scope: Scope, edit: ItemEdit, newDate?: DateString): Promise<OccurrenceEdited>;
   /**
    * Changes the type of one occurrence with a scope, as one undo step. Open todos of a task block
    * that is converted go back to the pool; a night is filed or unfiled by the backend (D52).
    */
   setItemType(itemId: string, date: DateString, scope: Scope, typeId: string): Promise<TypeChanged>;
-  /** Moves one occurrence to another day; returns the item id. */
-  moveOccurrence(itemId: string, date: DateString, newDate: DateString): Promise<string>;
   /** Skips one occurrence of a series. */
   skip(seriesId: string, date: DateString): Promise<void>;
   /** Restores a detached copy into its series; resolves to the occurrence that is back. */
@@ -93,6 +98,19 @@ export interface Api {
   setRecur(id: string, occurrenceDate: DateString, recur: Rule | null): Promise<void>;
   /** Copies an occurrence to another day; returns the new item id. */
   duplicate(itemId: string, date: DateString, target: DateString): Promise<string>;
+  /**
+   * Copies the one-off items of a day (`days` 1) or a week (`days` 7, Monday to Sunday; `from` and `to` are any day of their weeks)
+   * onto the day or week `to`, as one undo step (D96). Series occurrences, nights, actuals, timers, notes and todo links are not copied.
+   * Refused for the same day or week, or if an item's values are refused (nothing is copied then).
+   */
+  copyDays(from: DateString, to: DateString, days: 1 | 7): Promise<Copied>;
+  /**
+   * Copies the one-off items of the days `from` to `through` (1 to 31 days) onto the same number of days starting at `to`, as one
+   * undo step "Copy days" (D124); each lands `to - from` days later. The same rules of what is copied as `copyDays`. Refused for a
+   * range that ends before it starts, is longer than 31 days, or a target that is the range itself or overlaps it, and if an item's
+   * values are refused (nothing is copied then).
+   */
+  copyRange(from: DateString, through: DateString, to: DateString): Promise<Copied>;
 
   // Actuals and timers
   /** Logs what happened for an occurrence, in minutes from midnight of `date`. */
@@ -174,10 +192,16 @@ export interface Api {
   blockLoads(from: DateString, to: DateString): Promise<BlockLoad[]>;
 
   // Search, undo and quick-add
-  /** Items and todos matching `query`. */
-  search(query: string): Promise<SearchHit[]>;
+  /** The first hits (at most 200, D128) among the items and todos matching `query`, and how many there are in all. */
+  search(query: string): Promise<SearchPage>;
   /** Reverts the latest change; resolves to what was reverted, or `null` if there was nothing. */
   undo(): Promise<Undone | null>;
+  /**
+   * Reverts the latest change only if it is `step` (the `undo_step` of the result of the change it names), so an Undo button
+   * reverts that change and never a later one. Resolves to what was reverted; rejects with `undo_superseded` (nothing changed) when a later
+   * change came first, `step` was undone already or there is nothing to undo.
+   */
+  undoStep(step: number): Promise<Undone>;
   /** Label of the change the next undo would revert. */
   nextUndoLabel(): Promise<string | null>;
   /** The readings of a quick-add line, with dates resolved against `selectedDate`. */
@@ -269,6 +293,16 @@ export interface Api {
   getTheme(): Promise<string>;
   /** Saves the theme mode, which the next start applies before first paint. Rejects with `invalid` for an unknown mode. */
   setTheme(mode: string): Promise<void>;
+  /** How many daily backups are kept (7 until another number is saved). */
+  getBackupsKept(): Promise<number>;
+  /** Saves how many daily backups are kept, 1 to 60; the next daily backup applies it. Rejects with `invalid` outside that range. */
+  setBackupsKept(count: number): Promise<void>;
+  /** Whether the daily backup is made (D119): `true` until it is switched off. */
+  getDailyBackupOn(): Promise<boolean>;
+  /** Switches the daily backup on or off. Off, the app makes no daily copy and deletes none. */
+  setDailyBackupOn(on: boolean): Promise<void>;
+  /** The last `maxLines` lines of the app log (`logs/diurna.log`, D86), oldest first; the backend returns at most 500. No log file gives `[]` (D120). */
+  readLogTail(maxLines: number): Promise<string[]>;
   /** The database path and a default path for a backup made now. */
   dataInfo(): Promise<DataInfo>;
   /** Copies the database to the new absolute file `path` (directories are created); resolves to the path. Rejects with `invalid` if the path is relative or the file exists. */
@@ -299,12 +333,10 @@ export function createApi(rawInvoke: InvokeFn): Api {
     createItem: (item) => call("create_item", { item }),
     updateItem: (id, edit) => call("update_item", { id, edit }),
     deleteItem: (id) => call("delete_item", { id }),
-    editOccurrence: (itemId, date, scope, edit) =>
-      call("edit_occurrence", { item_id: itemId, date, scope, edit }),
+    editOccurrence: (itemId, date, scope, edit, newDate) =>
+      call("edit_occurrence", { item_id: itemId, date, scope, edit, ...(newDate === undefined ? {} : { new_date: newDate }) }),
     setItemType: (itemId, date, scope, typeId) =>
       call("set_item_type", { item_id: itemId, date, scope, type_id: typeId }),
-    moveOccurrence: (itemId, date, newDate) =>
-      call("move_occurrence", { item_id: itemId, date, new_date: newDate }),
     skip: (seriesId, date) => call("skip", { series_id: seriesId, date }),
     restore: (detachedId) => call("restore", { detached_id: detachedId }),
     setUntil: (id, until) => call("set_until", { id, until }),
@@ -312,6 +344,8 @@ export function createApi(rawInvoke: InvokeFn): Api {
     setRecur: (id, occurrenceDate, recur) =>
       call("set_recur", { id, occurrence_date: occurrenceDate, recur }),
     duplicate: (itemId, date, target) => call("duplicate", { item_id: itemId, date, target }),
+    copyDays: (from, to, days) => call("copy_days", { from, to, days }),
+    copyRange: (from, through, to) => call("copy_range", { from, through, to }),
 
     // Actuals and timers
     setActual: (itemId, date, startMin, endMin) =>
@@ -362,6 +396,7 @@ export function createApi(rawInvoke: InvokeFn): Api {
     // Search, undo and quick-add
     search: (query) => call("search", { query }),
     undo: () => call("undo"),
+    undoStep: (step) => call("undo_step", { step }),
     nextUndoLabel: () => call("next_undo_label"),
     parseReadings: (input, selectedDate) =>
       call("parse_readings", { input, selected_date: selectedDate }),
@@ -396,6 +431,11 @@ export function createApi(rawInvoke: InvokeFn): Api {
     runCommand: (plugin, command, target, token) => call("run_command", { plugin, command, target, token }),
     getTheme: () => call("get_theme"),
     setTheme: (mode) => call("set_theme", { mode }),
+    getBackupsKept: () => call("get_backups_kept"),
+    setBackupsKept: (count) => call("set_backups_kept", { count }),
+    getDailyBackupOn: () => call("get_daily_backup_on"),
+    setDailyBackupOn: (on) => call("set_daily_backup_on", { on }),
+    readLogTail: (maxLines) => call("read_log_tail", { max_lines: maxLines }),
     dataInfo: () => call("data_info"),
     backupDb: (path) => call("backup_db", { path }),
   };

@@ -99,3 +99,32 @@ fn app_settings_are_not_undoable() {
     assert_eq!(s.undo().unwrap(), None);
     assert_eq!(s.app_setting("theme").unwrap().as_deref(), Some("dark"));
 }
+
+/// A read-only connection (the command line's, D105) can back up: `VACUUM
+/// INTO` only reads the source. The connection stays read-only afterwards.
+#[test]
+fn a_read_only_store_can_back_up_and_stays_read_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("live.sqlite");
+    {
+        let mut live = Store::open(&path).unwrap();
+        live.create_item(&new_item("Gym", "2026-10-11", 1080, 60))
+            .unwrap();
+        live.add_todo("Buy milk").unwrap();
+    }
+    let mut reader = Store::open_read_only(&path).unwrap();
+
+    let target = dir.path().join("backup.sqlite");
+    reader.backup_to(&target).unwrap();
+
+    let copy = Store::open(&target).unwrap();
+    assert_eq!(
+        copy.occurrences(d("2026-10-11"), d("2026-10-11"))
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(copy.list_todos().unwrap().len(), 1);
+    assert!(reader.add_todo("Nope").is_err(), "still query-only");
+    assert_eq!(Store::open(&path).unwrap().list_todos().unwrap().len(), 1);
+}

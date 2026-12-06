@@ -57,6 +57,13 @@
   color: var(--color-text-muted);
 }
 .palette-error { color: var(--color-danger); }
+/* "N more — keep typing" after a capped answer (D128): the message's muted text, as a line of the list, never an option. */
+.palette-more {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
 .palette-list,
 .palette-group { display: flex; flex-direction: column; gap: 1px; }
 .palette-list[hidden] { display: none; }
@@ -72,7 +79,8 @@
 /* A row: glyph, title and, on the right, when / where; the note excerpt on a line of its own. */
 .palette-option {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* The title takes its own width when it can; the date after it gives way first (ellipsis), at the right edge, but keeps about ten characters. */
+  grid-template-columns: auto minmax(0, max-content) minmax(5em, 1fr);
   align-items: center;
   column-gap: var(--space-3);
   row-gap: 2px;
@@ -87,6 +95,11 @@
 .palette-title mark,
 .palette-note mark { background: transparent; color: inherit; font-weight: 700; }
 .palette-sub {
+  justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--color-text-muted);
@@ -103,7 +116,7 @@
 .palette-option-active .palette-sub,
 .palette-option-active .palette-note { color: inherit; opacity: 0.8; }
 
-/* The grid's glyphs: outline = plan (items); a ring for a todo, filled once it is done. */
+/* The grid's glyphs: outline = plan (items), solid ink once the occurrence has an actual; a ring for a todo, filled once it is done. */
 .palette-glyph {
   width: 12px;
   height: 9px;
@@ -112,7 +125,11 @@
   border-radius: 3px;
 }
 .palette-glyph-todo { width: 10px; height: 10px; border-radius: var(--radius-full); }
-.palette-glyph-done { background: currentColor; }
+.palette-glyph-done,
+.palette-glyph-actual { background: currentColor; }
+/* Dashed = proposal (the grid's ghost), in the muted tone; on the active row it takes the row's colour to stay visible. */
+.palette-glyph-proposal { border-style: dashed; border-color: var(--color-text-muted); }
+.palette-option-active .palette-glyph-proposal { border-color: currentColor; }
 
 .palette-foot {
   flex: none;
@@ -132,7 +149,7 @@
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .toast-region {
   position: fixed;
-  bottom: var(--space-5);
+  bottom: calc(var(--cmdline-height) + var(--space-3)); /* above the command line, never over its hints or its input */
   right: var(--space-5);
   z-index: 70;
   display: flex;
@@ -140,6 +157,11 @@
   gap: var(--space-2);
   max-width: calc(100% - 2rem);
   pointer-events: none;
+}
+/* A phone's item panel is a bottom sheet (detail.css, 760px) that covers the command line and whose footer holds its actions: while the sheet
+   is open the toasts sit above that footer (a footer is about 3.75rem high) instead of covering the buttons. Keep the breakpoint in step with the sheet's. */
+@media (max-width: 760px) {
+  body:has(.dp) .toast-region { bottom: calc(var(--space-5) + var(--space-8)); }
 }
 .toast {
   display: flex;
@@ -158,6 +180,7 @@
   pointer-events: auto; /* the region lets clicks through between toasts; a toast takes hover and its close button */
 }
 .toast-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-action { flex: none; margin: calc(var(--space-1) * -1) 0; }
 .toast-close { flex: none; margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1) calc(var(--space-1) * -1) 0; }
 .toast-danger { border-left-color: var(--color-danger); }
 
@@ -189,6 +212,16 @@
   white-space: nowrap;
 }
 .palette-run { flex: none; width: 1rem; font-family: var(--font-mono); font-size: 12px; text-align: right; }
+
+/* "Go to <date>" for a typed date: the words, the date in bold, and ↵ on the right when active. */
+.palette-option-jump {
+  display: flex;
+  gap: var(--space-3);
+}
+.palette-option-jump .palette-title { flex: 1; min-width: 0; }
+/* The key caps of a "Go to" place at the right (design 2d). */
+.palette-keys { flex: none; display: flex; gap: 2px; }
+.palette-keys .kbd { padding-block: 0; font-size: 10.5px; }
 
 /* What the preview has besides the summary: detail lines, or the plugin's refusal. Muted mono, so it does not read as an option. Collapsed (but in the page, for the live line) when empty. */
 .palette-preview {

@@ -9,6 +9,7 @@
 //! `describe` in a throwaway instance, whose stderr [`Collect`] keeps for the
 //! error. The limits are explained in the [module above](super).
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use diurna_sdk::{is_allowed_import, Info};
@@ -49,6 +50,9 @@ pub(super) fn prepare(
     engine: &WasmEngine,
     wasm: &[u8],
 ) -> Result<PreparedComponent, WasmLoadError> {
+    // The one place a component is compiled: `load` and `inspect` both come
+    // through here, so `WasmEngine::compilations` cannot miss one.
+    engine.compilations.fetch_add(1, Ordering::Relaxed);
     let component = Component::new(&engine.engine, wasm)
         .map_err(|e| WasmLoadError::Compile(format!("{e:#}")))?;
     let exports: Vec<String> = component

@@ -39,7 +39,7 @@ async function withCommands(
 
 const preview = (id: string, token = `tok-${id}`) => ({ summary: `Summary ${id}`, details: [], edits: 1, token });
 const answer = (_p: string, id: string) => Promise.resolve(preview(id));
-const result = (summary: string, rerun = false) => ({ summary, details: [], edits: 1, rerun });
+const result = (summary: string, rerun = false) => ({ summary, details: [], edits: 1, rerun, undo_step: null });
 
 describe("the preview of the active command", () => {
   it("is asked for once the command has rested, and not at all when the active entry moves off it first", async () => {
@@ -190,6 +190,28 @@ describe("running", () => {
       expect(deps.afterRun).toHaveBeenCalledTimes(1);
       expect(deps.toasts.show).toHaveBeenCalledExactlyOnceWith("Ran: a");
     });
+  });
+
+  it("announces a command with the step it recorded, and one that recorded none plainly", async () => {
+    const announce = vi.fn();
+    const show = vi.fn();
+    // `b` had edits that changed nothing: the store drops its empty step, so the result carries none.
+    const runCommand = vi.fn(async (_p: string, id: string) => ({ ...result(`Summary ${id}`), undo_step: id === "a" ? 7 : null }));
+    await withCommands(
+      { previewCommand: vi.fn(answer), runCommand },
+      async (c) => {
+        c.run(A);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(announce).toHaveBeenCalledExactlyOnceWith("Ran: a", 7);
+        expect(show).not.toHaveBeenCalled();
+        c.reset();
+        c.run(B);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(show).toHaveBeenCalledExactlyOnceWith("Ran: b");
+        expect(announce).toHaveBeenCalledOnce();
+      },
+      { toasts: { show, announce } },
+    );
   });
 
   it("toasts a failure when the palette closed meanwhile, and shows none in the palette", async () => {

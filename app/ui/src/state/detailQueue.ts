@@ -219,7 +219,7 @@ export function createActionQueue(api: Api, panel: QueuePanel, data: Pick<RangeD
       return;
     }
     if (resolved.item) reselections.remember(sel, { itemId: resolved.item.id, date: resolved.date });
-    await panel.settle(sel, resolved, next.resetScope === true);
+    await panel.settle(sel, resolved, next.resetScope === true, next.hadFocus);
   };
 
   return { perform, exclusive: enqueue };

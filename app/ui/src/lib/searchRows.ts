@@ -6,16 +6,18 @@
  *
  * @module
  */
-import type { ItemHit, Rule, SearchHit, TodoHit } from "./api";
-import { type DateString, formatDayShort, formatDayTitle } from "./dates";
+import type { ItemHit, Proposal, Rule, SearchHit, TodoHit } from "./api";
+import { type DateString, formatDayShort, formatDayTitle, formatMonthDay, weekStart, weekdayShort } from "./dates";
 import { type Segment, highlightSegments } from "./highlight";
-import { formatTimeRange } from "./time";
+import { MIN_QUERY_CHARS, commandSegments, words } from "./paletteCommands";
+import { compareProposals } from "./proposals";
+import { formatTime, formatTimeRange } from "./time";
 import { blockLabel } from "./todos";
 
 /** One line of the result list. */
 export interface SearchRow {
-  /** Whether the hit is an item (or one of its notes) or a todo. */
-  kind: "item" | "todo";
+  /** Whether the row is an item (or one of its notes), a todo or a proposal (D114). */
+  kind: "item" | "todo" | "proposal";
   /** The title, or the todo's text, with the match marked. */
   title: Segment[];
   /** The line under the title: when the item is, or where the todo is. */
@@ -24,6 +26,8 @@ export interface SearchRow {
   note: Segment[] | null;
   /** Whether the todo is done; always `false` for an item. */
   done: boolean;
+  /** Whether an item hit's occurrence has an actual (drawn as a solid glyph); always `false` for a todo. */
+  actual: boolean;
 }
 
 const RULE_LABELS: Readonly<Record<Rule, string>> = {
@@ -74,6 +78,7 @@ export function searchRow(hit: SearchHit, today: DateString): SearchRow {
       sub: todoSub(hit, today),
       note: null,
       done: hit.todo.done,
+      actual: false,
     };
   }
   return {
@@ -82,13 +87,59 @@ export function searchRow(hit: SearchHit, today: DateString): SearchRow {
     sub: itemSub(hit),
     note: hit.note ? highlightSegments(hit.note.text, hit.note.highlight) : null,
     done: false,
+    actual: hit.has_actual,
   };
 }
 
-/** The accessible name of `row`: what a sighted user reads on it, as plain text. */
+/** A proposal the query found, with the match marked in its title. */
+export interface ProposalMatch {
+  proposal: Proposal;
+  /** The title with every word of the query marked. */
+  title: Segment[];
+}
+
+/**
+ * The proposals `query` finds (D114): every word of the query is in the title
+ * (anywhere, any case), in time order. Like the plugin commands, a query of
+ * fewer than two characters finds nothing, so that Enter on one typed letter
+ * does not open a proposal. The caller passes only what the grid would draw as
+ * ghosts (`ghostProposals`).
+ */
+export function matchProposals(proposals: readonly Proposal[], query: string): ProposalMatch[] {
+  const wanted = words(query);
+  if (wanted.join(" ").length < MIN_QUERY_CHARS) return [];
+  return [...proposals]
+    .sort(compareProposals)
+    .filter((p) => {
+      const title = p.title.toLowerCase();
+      return wanted.every((w) => title.includes(w));
+    })
+    .map((proposal) => ({ proposal, title: commandSegments(proposal.title, query) }));
+}
+
+/**
+ * The row of a proposal (the design's `Proposal · Sat 9am`): the weekday and
+ * start, with the date added outside the week of `today`, and `stale` after
+ * the word Proposal for a stale one. The grid's dashed outline is its glyph.
+ */
+export function proposalRow(match: ProposalMatch, today: DateString): SearchRow {
+  const { proposal } = match;
+  const day = weekStart(proposal.date) === weekStart(today) ? "" : ` ${formatMonthDay(proposal.date)}`;
+  const when = `${weekdayShort(proposal.date)}${day} ${formatTime(proposal.planned.start)}`;
+  return {
+    kind: "proposal",
+    title: match.title,
+    sub: `Proposal · ${proposal.stale ? "stale · " : ""}${when}`,
+    note: null,
+    done: false,
+    actual: false,
+  };
+}
+
+/** The accessible name of `row`: what a sighted user reads on it, as plain text, plus "actual logged" for a solid glyph (so it is not colour-only). */
 export function rowLabel(row: SearchRow): string {
   const plain = (segments: Segment[]) => segments.map((s) => s.text).join("");
-  return [plain(row.title), row.sub, row.note ? plain(row.note) : null].filter(Boolean).join(", ");
+  return [plain(row.title), row.sub, row.actual ? "actual logged" : null, row.note ? plain(row.note) : null].filter(Boolean).join(", ");
 }
 
 /** A run of rows of one kind, shown under one heading. */

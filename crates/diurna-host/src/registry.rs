@@ -472,12 +472,36 @@ impl Registry {
     /// collection it reads or refers to that it can't have (see D54). The
     /// registry is unchanged on error.
     pub fn register(&self, runtime: impl PluginRuntime + 'static) -> Result<(), HostError> {
+        self.register_as(runtime, true)
+    }
+
+    /// Like [`Registry::register`], with the plugin switched off from the
+    /// first moment it is in the registry (as [`Registry::set_enabled`] with
+    /// `false` leaves it), so that no call can reach it between the two steps.
+    /// For a plugin the user had switched off before it was loaded.
+    ///
+    /// # Errors
+    ///
+    /// As [`Registry::register`].
+    pub fn register_off(&self, runtime: impl PluginRuntime + 'static) -> Result<(), HostError> {
+        self.register_as(runtime, false)
+    }
+
+    /// [`Registry::register`] and [`Registry::register_off`]: adds the plugin
+    /// switched on or off.
+    fn register_as(
+        &self,
+        runtime: impl PluginRuntime + 'static,
+        enabled: bool,
+    ) -> Result<(), HostError> {
         let mut entries = self.write_entries();
         if entries.iter().any(|e| e.id() == runtime.info().id) {
             return Err(HostError::DuplicatePlugin(runtime.info().id.clone()));
         }
         check_manifest(&entries, runtime.info())?;
-        entries.push(Arc::new(Entry::new(Box::new(runtime))));
+        let entry = Entry::new(Box::new(runtime));
+        entry.lock_state().disabled = !enabled;
+        entries.push(Arc::new(entry));
         Ok(())
     }
 

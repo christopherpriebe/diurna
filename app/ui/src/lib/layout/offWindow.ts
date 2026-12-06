@@ -56,6 +56,22 @@ export function nightHiddenEarlier(date: DateString, night: Occurrence, win: Gri
 }
 
 /**
+ * Whether a night (a band, never offered by {@link windowEdge}) of the column's
+ * own `date` has nothing inside `win` and starts at or after the window end:
+ * a day that ends before bedtime (D94, "Day ends at") draws no part of that
+ * night in its own column, so it is offered as `later` there. The night's
+ * hours on the next date are offered by that column as `earlier` where its
+ * window starts after them; a shown column that draws the night takes it off
+ * both lists (`layoutWeek`).
+ */
+export function nightHiddenLater(date: DateString, night: Occurrence, win: GridWindow): boolean {
+  if (night.date !== date) return false;
+  const spans = night.actual ? [night.planned, night.actual] : [night.planned];
+  if (spans.some((span) => clipSpan(span, win) !== null)) return false;
+  return spans.some((span) => span.start >= win.end);
+}
+
+/**
  * Order hidden items in the column's time: last night's spill first (it began
  * before the column), then by planned start (the time their label shows),
  * then by key.

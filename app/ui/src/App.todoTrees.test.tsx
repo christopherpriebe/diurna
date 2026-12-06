@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { collapseKey } from "./lib/todoCollapse";
-import { itemHit, todoHit } from "./test/searchHits";
+import { itemHit, page, todoHit } from "./test/searchHits";
 import { palette, searchFor } from "./test/searchApp";
 import { section, setupTodoApp, sidebar } from "./test/todoApp";
 import { makeTodo } from "./test/todoFixtures";
@@ -131,14 +131,14 @@ describe("searching for a subtask", () => {
   });
 
   it("shows the path under the hit", async () => {
-    setupTodoApp(REPORT, { search: async () => [nested] });
+    setupTodoApp(REPORT, { search: async () => page([nested]) });
     await searchFor("intro");
     expect(screen.getByRole("option", { name: /Todo, in inbox, under Write report › Draft/ })).toBeInTheDocument();
   });
 
   it("expands the ancestors and focuses the row", async () => {
     localStorage.setItem(collapseKey("sidebar"), JSON.stringify(["report", "draft"]));
-    setupTodoApp(REPORT, { search: async () => [nested] });
+    setupTodoApp(REPORT, { search: async () => page([nested]) });
     await findTodoItem("Write report");
     expect(hasTodoItem("Intro")).toBe(false);
     await searchFor("intro");
@@ -155,7 +155,7 @@ describe("searching for a subtask", () => {
       path: ["Write report", "Draft"],
       covered_by: { item_id: "essay", date: "2026-10-14", block_title: "Essay draft", block_start_min: 840, block_end_min: 960 },
     });
-    setupTodoApp(REPORT, { search: async () => [hit] });
+    setupTodoApp(REPORT, { search: async () => page([hit]) });
     await searchFor("intro");
     await userEvent.keyboard("{Enter}");
     await screen.findByRole("complementary", { name: "Item details" });
@@ -163,7 +163,7 @@ describe("searching for a subtask", () => {
   });
 
   it("still opens an item hit", async () => {
-    setupTodoApp(REPORT, { search: async () => [itemHit("dw", { title: "Deep work" })] });
+    setupTodoApp(REPORT, { search: async () => page([itemHit("dw", { title: "Deep work" })]) });
     await searchFor("dee");
     await userEvent.keyboard("{Enter}");
     await screen.findByRole("complementary", { name: "Item details" });
@@ -183,7 +183,7 @@ describe("searching for a subtask in a block", () => {
       path: ["Prepare talk", "Slides"],
       covered_by: { item_id: "fri", date: "2026-10-16", block_title: "Deep work", block_start_min: 540, block_end_min: 660 },
     });
-    setupTodoApp(talk, { search: async () => [hit] });
+    setupTodoApp(talk, { search: async () => page([hit]) });
     await searchFor("charts");
     await userEvent.keyboard("{Enter}");
     const aside = await screen.findByRole("complementary", { name: "Item details" });

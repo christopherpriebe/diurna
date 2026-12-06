@@ -45,7 +45,7 @@ export function fillCommands(ctx: DemoContext): FillApi {
           if (todo) todo.link = { item_id: a.item_id, date: a.date };
         }
       }
-      return structuredClone({ linked, skipped });
+      return structuredClone({ linked, skipped, undo_step: null });
     },
     skipFill: async (todoId, itemId, date) => {
       checkDate(date);

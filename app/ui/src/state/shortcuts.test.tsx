@@ -1,8 +1,9 @@
 import { fireEvent, render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { type ShortcutHandlers, useShortcuts } from "./shortcuts";
 
-function setup(onEscape?: () => boolean, enabled?: () => boolean) {
+function setup(onEscape?: () => boolean, enabled?: () => boolean, singleKeys?: () => boolean) {
   const handlers: ShortcutHandlers = {
     quickAdd: vi.fn(),
     search: vi.fn(),
@@ -20,9 +21,20 @@ function setup(onEscape?: () => boolean, enabled?: () => boolean) {
     dismissProposal: vi.fn(),
     acceptAll: vi.fn(),
     settings: vi.fn(),
+    toggleTimer: vi.fn(),
+    deleteItem: vi.fn(),
+    nudgeEarlier: vi.fn(),
+    nudgeLater: vi.fn(),
+    dayEarlier: vi.fn(),
+    dayLater: vi.fn(),
+    shorter: vi.fn(),
+    longer: vi.fn(),
+    zoomIn: vi.fn(),
+    zoomOut: vi.fn(),
+    zoomReset: vi.fn(),
   };
   function Host() {
-    useShortcuts(handlers, onEscape, enabled);
+    useShortcuts(handlers, onEscape, enabled, singleKeys);
     return (
       <div>
         <input aria-label="field" />
@@ -180,5 +192,37 @@ describe("useShortcuts", () => {
     enabled = true;
     fireEvent.keyDown(document.body, { key: "w" });
     expect(handlers.week).toHaveBeenCalledOnce();
+  });
+
+  it("ignores the single-character keys while the preference is off, and follows it when it changes (D109)", () => {
+    const [on, setOn] = createSignal(false);
+    const { handlers } = setup(undefined, undefined, on);
+    for (const k of ["n", "f", "d", "w", "m", "t", "g", ",", "=", "0", "s", "Delete"]) fireEvent.keyDown(document.body, { key: k });
+    fireEvent.keyDown(document.body, { key: "G", shiftKey: true });
+    for (const [name, handler] of Object.entries(handlers)) expect(handler, name).not.toHaveBeenCalled();
+    // The combinations and the view-stepping arrows still work.
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    fireEvent.keyDown(document.body, { key: ",", metaKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(handlers.search).toHaveBeenCalledOnce();
+    expect(handlers.undo).toHaveBeenCalledOnce();
+    expect(handlers.settings).toHaveBeenCalledOnce();
+    expect(handlers.nudgeLater).toHaveBeenCalledOnce();
+    expect(handlers.next).toHaveBeenCalledOnce();
+    setOn(true);
+    fireEvent.keyDown(document.body, { key: "n" });
+    expect(handlers.quickAdd).toHaveBeenCalledOnce();
+  });
+
+  it("calls the day handlers for Alt with ← and →, and prevents the browser's own history keys", () => {
+    const { handlers } = setup();
+    expect(fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true })).toBe(false);
+    expect(fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true })).toBe(false);
+    expect(handlers.dayEarlier).toHaveBeenCalledOnce();
+    expect(handlers.dayLater).toHaveBeenCalledOnce();
+    expect(handlers.prev).not.toHaveBeenCalled();
+    expect(handlers.next).not.toHaveBeenCalled();
   });
 });

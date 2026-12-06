@@ -8,13 +8,14 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# The data folder the app uses, computed the way the app does.
+diurna-api = { path = "../crates/diurna-api" }
 # The ids no plugin may use.
 diurna-builtin = { path = "../crates/diurna-builtin" }
 # The host's own load path decides what a valid plugin is.
 diurna-host = { path = "../crates/diurna-host" }
 # The wasm target check and its constant, shared with the tests that build plugins.
 diurna-wasm-build = { path = "../crates/diurna-wasm-build" }
-dirs = "7"
 serde_json.workspace = true
 
 [dev-dependencies]

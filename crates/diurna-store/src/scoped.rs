@@ -247,6 +247,37 @@ impl Store {
         Ok(target)
     }
 
+    /// Moves the occurrence of `item_id` on `date` to `new_date` and applies
+    /// `edit` to it, in one transaction and so one undo step; returns the id
+    /// of the item that moved and was edited.
+    ///
+    /// The result is that of [`Store::move_occurrence`] followed by
+    /// [`Store::edit_occurrence`] with [`EditScope::This`] on the moved item
+    /// (a series occurrence is detached into a one-off first), but undoing it
+    /// takes one step, not two. This is what dragging an item to another day
+    /// and another time does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::move_occurrence`], and [`StoreError::InvalidInput`] for an
+    /// edit out of range. On any error nothing is changed.
+    pub fn move_and_edit_occurrence(
+        &mut self,
+        item_id: &str,
+        date: Date,
+        new_date: Date,
+        edit: &ItemEdit,
+    ) -> Result<String, StoreError> {
+        edit.check()?;
+        let tx = self.begin_step("Move item")?;
+        let item = require_item(&tx, item_id)?;
+        let target = scope_target(&tx, &item, date, EditScope::This)?;
+        move_item(&tx, &require_item(&tx, &target)?, new_date)?;
+        apply_edit(&tx, &target, edit)?;
+        tx.commit()?;
+        Ok(target)
+    }
+
     /// Turns a series into a one-off item or the reverse, or changes a
     /// series' rule.
     ///

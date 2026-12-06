@@ -1,5 +1,5 @@
 /** Builders for search hits, shared by the tests of the search state, rows and palette. */
-import type { ItemHit, SearchHit, TodoHit } from "../lib/api";
+import type { ItemHit, SearchHit, SearchPage, TodoHit } from "../lib/api";
 import { makeTodo } from "./todoFixtures";
 
 /** An item hit on a one-off at 9:00 to 10:00 on Tuesday 13 October 2026, with the whole title matched; `extra` overrides any field. */
@@ -16,6 +16,7 @@ export function itemHit(id: string, extra: Partial<ItemHit> = {}): SearchHit {
     kind: { type: "one_off" },
     title_match: { start: 0, end: [...title].length },
     note: null,
+    has_actual: false,
     ...extra,
   };
 }
@@ -33,4 +34,9 @@ export function todoHit(id: string, extra: Partial<TodoHit> = {}): SearchHit {
     block_start_min: null,
     ...extra,
   };
+}
+
+/** The answer of the search api: `hits` and, unless `total` says some were left out (D128), their count as the total. */
+export function page(hits: SearchHit[], total: number = hits.length): SearchPage {
+  return { hits, total };
 }

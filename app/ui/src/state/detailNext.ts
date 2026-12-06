@@ -33,6 +33,12 @@ export interface Next extends Selection {
   missing: "first" | "first-or-keep" | "close";
   /** Whether the scope goes back to `this` (a different occurrence is now shown). */
   resetScope?: boolean;
+  /**
+   * Whether the occurrence's box had keyboard focus before the action started. The action's own write can make the grid
+   * draw its boxes again before the panel settles (a plugin refresh), which loses focus, so a move that knows it had
+   * focus says so here instead of leaving the panel to look. Left out, the panel looks when it settles (D109).
+   */
+  hadFocus?: boolean;
 }
 
 /** The result of an action that changes what is recorded for the occurrence but not which one is shown. */

@@ -58,6 +58,7 @@ User choices (2026-10-22):
 | `/todo` | A todo in the inbox, through the M5 task-line parser: `/todo Draft report due fri !high 45m` |
 
 - **Reserved for later:** `go`, `log`, `note`, `help`. They are never given to a plugin; until they exist they are unknown commands.
+  - Decided later (D118): `/go` and `/help` are not built, since ⌘K and a lone `/` do their work; typed, they show a hint ("⌘K goes to dates and places", "Type / to list the commands") and the CLI refuses them as reserved. `/note` waits for a request and `/log` for plugin commands that take text.
 - **Item-type commands.** There is one per item type of a plugin that is on and not paused, named by the rule below (no WIT change).
 - **Parser names.** Each parse keyword of such a plugin is another name for that plugin's first item type entry.
 - **Today's table:**

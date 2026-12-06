@@ -9,6 +9,7 @@ import {
   habitCommand,
   habitHint,
   matchingCommands,
+  reservedHint,
   retype,
   typeChoices,
 } from "./slashLine";
@@ -128,5 +129,31 @@ describe("the habit hint", () => {
     expect(habitHint("gym sleep", COMMANDS)).toBeNull();
     expect(habitHint("", COMMANDS)).toBeNull();
     expect(habitHint("sleep", [])).toBeNull();
+  });
+});
+
+describe("the reserved-command hint", () => {
+  it("points /go at the palette, in the platform's modifier, with a trailing comma and any case tolerated", () => {
+    expect(reservedHint("/go fri", COMMANDS, "MacIntel")).toBe("⌘K goes to dates and places");
+    expect(reservedHint("/Go, fri", COMMANDS, "MacIntel")).toBe("⌘K goes to dates and places");
+    expect(reservedHint("  /go", COMMANDS, "MacIntel")).toBe("⌘K goes to dates and places");
+    expect(reservedHint("/go fri", COMMANDS, "Linux x86_64")).toBe("Ctrl+K goes to dates and places");
+  });
+
+  it("points /help at the command list", () => {
+    expect(reservedHint("/help", COMMANDS, "MacIntel")).toBe("Type / to list the commands");
+    expect(reservedHint("/HELP, me", COMMANDS, "Linux x86_64")).toBe("Type / to list the commands");
+  });
+
+  it("is null for other names, plain words, a command later in the line, and a real command of that name", () => {
+    expect(reservedHint("/gopher x", COMMANDS, "MacIntel")).toBeNull();
+    expect(reservedHint("go fri", COMMANDS, "MacIntel")).toBeNull();
+    expect(reservedHint("call /go", COMMANDS, "MacIntel")).toBeNull();
+    expect(reservedHint("/sleep 11pm", COMMANDS, "MacIntel")).toBeNull();
+    expect(reservedHint("", COMMANDS, "MacIntel")).toBeNull();
+    const real: SlashCommand = { ...run, name: "go", aliases: [] };
+    expect(reservedHint("/go fri", [...COMMANDS, real], "MacIntel")).toBeNull();
+    const aliased: SlashCommand = { ...run, aliases: ["help"] };
+    expect(reservedHint("/help", [...COMMANDS, aliased], "MacIntel")).toBeNull();
   });
 });

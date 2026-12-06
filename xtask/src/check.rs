@@ -5,7 +5,8 @@
 //! its arguments and environment), so a test can read the list without running
 //! anything. [`run`] runs them in order, prints a numbered heading for each, and
 //! stops at the first failure with an error naming the step. Before the first
-//! step it runs `cargo clean`, and says why, when either
+//! step it empties `target/` (as `cargo clean` does, but keeping the folder,
+//! which may be a mount point), and says why, when either
 //!
 //! - `target/` has grown over [`CLEAN_THRESHOLD_BYTES`] (measured by walking
 //!   the folder, [`dir_size`]), or
@@ -22,7 +23,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 
 use crate::app::{ensure_ui_dependencies, run_step as run_command, NPM};
 use crate::build::{plugin_crates, target_installed, workspace_root, TARGET};
@@ -330,13 +331,13 @@ fn gib(bytes: u64) -> f64 {
 fn clean_message(reason: CleanReason, target_bytes: u64) -> String {
     match reason {
         CleanReason::Oversized => format!(
-            "target/ is {:.1} GiB, over {} GiB: running `cargo clean` first",
+            "target/ is {:.1} GiB, over {} GiB: emptying it first, as `cargo clean` would",
             gib(target_bytes),
             CLEAN_THRESHOLD_BYTES / GIB
         ),
         CleanReason::LowDiskSpace { free } => format!(
             "only {:.1} GiB free on the disk, under {} GiB; target/ is {:.1} GiB: \
-             running `cargo clean` first",
+             emptying it first, as `cargo clean` would",
             gib(free),
             MIN_FREE_BYTES / GIB,
             gib(target_bytes)
@@ -359,7 +360,32 @@ fn still_short_warning(free_after: Option<u64>) -> Option<String> {
         })
 }
 
-/// Runs `cargo clean` when [`clean_reason`] says to, and says why. After a
+/// Removes everything inside `dir` and keeps `dir` itself; a missing `dir` is
+/// already empty. This is what `cargo clean` does to `target/`, except that
+/// `cargo clean` removes the folder too, which fails when `target/` is a mount
+/// point, as the Docker gate's volume is (D83).
+///
+/// # Errors
+///
+/// The first entry that cannot be removed.
+pub fn empty_dir(dir: &Path) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Empties `target/` ([`empty_dir`], as `cargo clean` would) when [`clean_reason`] says to, and says why. After a
 /// clean, warns if the disk is still short of [`MIN_FREE_BYTES`], and carries on.
 fn clean_target_if_needed() -> Result<()> {
     let root = workspace_root();
@@ -369,9 +395,13 @@ fn clean_target_if_needed() -> Result<()> {
         return Ok(());
     };
     println!("{}", clean_message(reason, size));
-    let mut command = Command::new(cargo_program());
-    command.arg("clean").current_dir(&root);
-    run_command("cleaning target/", command)?;
+    let target = root.join("target");
+    empty_dir(&target).with_context(|| {
+        format!(
+            "step \"cleaning target/\" failed: cannot empty {}",
+            target.display()
+        )
+    })?;
     if let Some(warning) = still_short_warning(free_space(&root)) {
         println!("{warning}");
     }
@@ -438,6 +468,29 @@ pub fn run(quick: bool) -> Result<Vec<Timing>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_dir_removes_files_and_folders_and_keeps_the_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("target");
+        std::fs::create_dir_all(dir.join("debug/deps")).unwrap();
+        std::fs::write(dir.join("debug/deps/x.rlib"), b"x").unwrap();
+        std::fs::write(dir.join(".rustc_info.json"), b"{}").unwrap();
+
+        empty_dir(&dir).unwrap();
+
+        assert!(
+            dir.is_dir(),
+            "the folder itself stays (it may be a mount point)"
+        );
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn empty_dir_of_a_missing_folder_is_fine() {
+        let tmp = tempfile::tempdir().unwrap();
+        empty_dir(&tmp.path().join("nothing")).unwrap();
+    }
 
     #[test]
     fn the_oversized_message_names_the_size_and_the_threshold() {

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/diurna-core", "crates/diurna-store", "crates/diurna-sdk", "crates/diurna-host", "crates/diurna-wasm-build", "crates/diurna-builtin", "plugins/sample", "plugins/running", "plugins/geometry-dash", "plugins/climbing", "app/src-tauri", "xtask"]
+members = ["crates/diurna-core", "crates/diurna-store", "crates/diurna-sdk", "crates/diurna-host", "crates/diurna-api", "crates/diurna-cli", "crates/diurna-wasm-build", "crates/diurna-builtin", "plugins/sample", "plugins/running", "plugins/geometry-dash", "plugins/climbing", "app/src-tauri", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,8 +20,13 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 # Matches wasmtime 50's wit-parser. The guest wit-bindgen brings its own,
 # which is fine (D19, "Upgrading wasmtime" in docs/design-notes.md).
 wit-parser = { version = "0.261.0", default-features = false, features = ["std"] }
+# Finds the user data folder exactly as Tauri does.
+dirs = "7"
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
+# Native message dialogs (a failed start, D129); later the file dialog.
+# 2.8 is the newest line that runs on tauri 2.12 (2.9 needs tauri 2.13).
+tauri-plugin-dialog = "2.8"
 
 # What plugins are built with (`cargo xtask build-plugins`, `diurna_wasm_build::build_plugin`):
 # small and stripped, the same everywhere.

@@ -36,7 +36,8 @@
  * 8. `overhead`: the attachments of an item and its conflicts with sleep ({@link placeAttachments}, {@link placeConflicts});
  * 9. `bands`: nights of sleep as continuous bands ({@link placeBand});
  * 10. `scroll`: where the grid opens, what a selection reveals, how a drag
- *     scrolls ({@link initialScrollTop}, {@link revealScrollTop}, {@link edgeScrollDelta}).
+ *     scrolls ({@link initialScrollTop}, {@link revealScrollTop}, {@link edgeScrollDelta});
+ * 11. `gutter`: which hour labels are left out ({@link hourLabelHidden}).
  *
  * Lane packing uses the occupied span (plan plus overhead) where the plugins
  * computed one, as the prototype does; conflicts are the minutes of that span
@@ -45,6 +46,7 @@
 export * from "./bands";
 export * from "./clip";
 export * from "./column";
+export * from "./gutter";
 export * from "./lanes";
 export * from "./now";
 export * from "./offWindow";

@@ -73,6 +73,7 @@ export function renderNights(options: NightsOptions = {}) {
       item_id: "accepted",
       diff: { added: [], updated: [], removed: [{ plugin, key }] },
       revision: 2,
+      undo_step: null,
     }),
   );
   const logged = createLoggedApi({

@@ -1,8 +1,10 @@
 import { Show } from "solid-js";
+import type { RunningPill as Pill } from "../lib/running";
 import { todosButtonLabel } from "../lib/todos";
 import { type ViewMode, VIEW_MODES, modeLabel } from "../lib/view";
 import { Button } from "./Button";
 import { Kbd } from "./Kbd";
+import { RunningPill } from "./RunningPill";
 import { Segmented } from "./Segmented";
 import { SIDEBAR_ID } from "./Sidebar";
 
@@ -24,12 +26,26 @@ export interface ToolbarProps {
   onNext: () => void;
   /** Called by the Search button. */
   onSearch: () => void;
+  /** The running timer, shown as a pill at the start of the buttons; without it there is no pill. */
+  running?: Pill | null;
+  /** Called when the pill is clicked: show the running occurrence. */
+  onOpenRunning?: () => void;
+  /** Called by the pill's Stop button. */
+  onStopRunning?: () => void;
   /** Narrow window: called by the Todos button, which opens the todo drawer (the drawer's close button, the scrim and Escape close it, as it is modal). Without it there is no button. */
   onTodos?: () => void;
   /** Number of open todos, written on the Todos button. */
   openTodos?: number;
   /** Whether the todo drawer is open (`aria-expanded` of the Todos button). */
   todosOpen?: boolean;
+  /** Called by the Zoom in button. Without it there are no zoom buttons; they are not shown in the month view, which has no hours. */
+  onZoomIn?: () => void;
+  /** Called by the Zoom out button. */
+  onZoomOut?: () => void;
+  /** Whether a taller level exists; the Zoom in button is marked unavailable when not. */
+  canZoomIn?: boolean;
+  /** Whether a smaller level exists; the Zoom out button is marked unavailable when not. */
+  canZoomOut?: boolean;
   /** Called by the Settings button. Without it there is no button. */
   onSettings?: () => void;
   /** Receives the Settings button, to give focus back to it when Settings closes. */
@@ -50,7 +66,9 @@ const MODE_OPTIONS = VIEW_MODES.map((mode) => ({
 
 /**
  * Top toolbar of the main column: previous / Today / next, the range title,
- * the Day / Week / Month switch and the Search button. Shortcuts are shown on
+ * the Day / Week / Month switch and the Search button, and, while a timer
+ * runs, its pill with a Stop button. The day and week views add Zoom out / Zoom
+ * in buttons for the grid's hour height (D94). Shortcuts are shown on
  * the buttons they belong to. A narrow window adds a Todos button (with the
  * open count) that opens the todo drawer.
  */
@@ -93,6 +111,35 @@ export function Toolbar(props: ToolbarProps) {
         </div>
         <h1 class="toolbar-title">{props.title}</h1>
         <div class="toolbar-end">
+          <Show when={props.running}>
+            {(pill) => <RunningPill pill={pill()} onOpen={() => props.onOpenRunning?.()} onStop={() => props.onStopRunning?.()} />}
+          </Show>
+          <Show when={props.onZoomIn && props.onZoomOut && props.mode !== "month"}>
+            <div class="toolbar-zoom">
+              <Button
+                size="sm"
+                icon
+                aria-label="Zoom out"
+                aria-keyshortcuts="-"
+                aria-disabled={props.canZoomOut === false ? "true" : undefined}
+                title="Zoom out (-)"
+                onClick={() => props.canZoomOut !== false && props.onZoomOut?.()}
+              >
+                −
+              </Button>
+              <Button
+                size="sm"
+                icon
+                aria-label="Zoom in"
+                aria-keyshortcuts="= Plus"
+                aria-disabled={props.canZoomIn === false ? "true" : undefined}
+                title="Zoom in (=)"
+                onClick={() => props.canZoomIn !== false && props.onZoomIn?.()}
+              >
+                +
+              </Button>
+            </div>
+          </Show>
           <Segmented
             aria-label="View"
             options={props.narrow ? MODE_OPTIONS.filter((o) => o.value !== "week") : MODE_OPTIONS}

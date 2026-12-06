@@ -11,6 +11,8 @@ import {
   type ColumnLayout,
   type GridWindow,
   type ScrollMemory,
+  anchorMinute,
+  anchoredScrollTop,
   initialScrollTop,
   locateOccurrence,
   revealOccurrenceScrollTop,
@@ -59,6 +61,7 @@ export function createGridScroll(options: GridScrollOptions): GridScroll {
   const fallbackMemory: ScrollMemory = { top: null };
   const memory = () => options.memory() ?? fallbackMemory;
   const viewport = () => ({ scrollTop: scroller?.scrollTop ?? 0, height: scroller?.clientHeight ?? 0 });
+  let lastWindow = options.window();
   const homeTop = () => initialScrollTop(options.nowMinute(), options.window());
   const scrollTo = (top: number) => {
     if (!scroller) return;
@@ -68,6 +71,27 @@ export function createGridScroll(options: GridScrollOptions): GridScroll {
 
   onMount(() => scrollTo(memory().top ?? homeTop()));
   createEffect(on(options.scrollRequest, () => scrollTo(homeTop()), { defer: true }));
+  // A new scale or first hour (zoom, visible hours, D94) keeps in place what the viewer is looking at: the selected occurrence
+  // or the now line when they are in view, else the hour at the top. `memory().top` is read, not `scrollTop`, because the
+  // browser has clamped that to the new height by now.
+  createEffect(
+    on(
+      () => [options.window().start, options.window().hourPx],
+      () => {
+        const from = lastWindow;
+        const to = options.window();
+        lastWindow = to;
+        if (!scroller) return;
+        const view = { scrollTop: memory().top ?? scroller.scrollTop, height: scroller.clientHeight };
+        const key = options.selectedKey();
+        const id = key ? splitOccurrenceKey(key) : null;
+        const own = id ? locateOccurrence(options.columns(), id.itemId, id.date)?.own : undefined;
+        const selected = own ? to.start + (own.top / to.hourPx) * 60 : null;
+        scrollTo(anchoredScrollTop(anchorMinute(view, from, [selected, options.nowMinute()]), view, from, to));
+      },
+      { defer: true },
+    ),
+  );
   createEffect(
     on(
       options.scrollTarget,

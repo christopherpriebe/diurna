@@ -22,8 +22,8 @@ export interface HideStale {
   toggle: (plugin: string) => void;
 }
 
-/** The browser's storage, or `null` where it is not available (access can throw). */
-function browserStorage(): KeyValueStore | null {
+/** The browser's storage (shared with the other view preferences), or `null` where it is not available (access can throw). */
+export function browserStorage(): KeyValueStore | null {
   try {
     return globalThis.localStorage ?? null;
   } catch {

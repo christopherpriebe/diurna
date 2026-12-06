@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../lib/api";
 import { deferred, tick } from "../test/async";
 import { createFakeApi } from "../test/fakeApi";
-import { makeItem } from "../test/fixtures";
+import { edited, makeItem } from "../test/fixtures";
 import { createDetail } from "./detail";
 
 const BLOCK = makeItem("blk", { type_id: "core/block" });
 
 describe("detail todo actions", () => {
   it("write to the selected occurrence and reload the range", async () => {
-    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: [] as string[] }));
+    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: [] as string[], undo_step: null }));
     const linkTodo = vi.fn(async () => undefined);
     const setTodoDone = vi.fn(async () => undefined);
     const unlinkTodo = vi.fn(async () => undefined);
@@ -34,7 +34,7 @@ describe("detail todo actions", () => {
   });
 
   it("send the typed line whole, so the backend reads its fields, and toast what it could not use", async () => {
-    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: ["Plan 0m stays"] }));
+    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: ["Plan 0m stays"], undo_step: null }));
     const show = vi.fn();
     const api = createFakeApi({ items: [BLOCK], overrides: { addTaskLine } });
     await createRoot(async (dispose) => {
@@ -49,7 +49,7 @@ describe("detail todo actions", () => {
   });
 
   it("ignore a blank todo", async () => {
-    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: [] as string[] }));
+    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: [] as string[], undo_step: null }));
     const api = createFakeApi({ items: [BLOCK], overrides: { addTaskLine } });
     await createRoot(async (dispose) => {
       const detail = createDetail(api, { select: vi.fn() }, { reload: vi.fn() });
@@ -84,13 +84,13 @@ describe("detail todo actions", () => {
     const series = makeItem("gym", { type_id: "core/block", recur: "weekly", date: "2026-10-06" });
     const copy = makeItem("copy", { type_id: "core/block", detached_from: { series_id: "gym", date: "2026-10-13" } });
     const hold = deferred<void>();
-    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: [] as string[] }));
+    const addTaskLine = vi.fn(async () => ({ id: "t1", warnings: [] as string[], undo_step: null }));
     const api = createFakeApi({
       items: [series, copy, makeItem("other")],
       overrides: {
         editOccurrence: async () => {
           await hold.promise;
-          return "copy";
+          return edited("copy");
         },
         addTaskLine,
       },

@@ -164,3 +164,30 @@ export function splitOccurrenceKey(key: string): { itemId: string; date: DateStr
   const at = key.lastIndexOf("@");
   return at > 0 ? { itemId: key.slice(0, at), date: key.slice(at + 1) } : null;
 }
+
+/**
+ * The minute to keep where it is when the grid's scale or first hour changes:
+ * the first of `candidates` (in order of importance: the selected item, the now
+ * line) that is inside the viewport of `win`, else the minute at the top of
+ * the viewport. Without a viewport height only the top counts.
+ */
+export function anchorMinute(view: Viewport, win: GridWindow, candidates: readonly (Minutes | null)[]): Minutes {
+  if (view.height > 0) {
+    for (const minute of candidates) {
+      if (minute === null) continue;
+      const y = minuteToY(minute, win);
+      if (y >= view.scrollTop && y <= view.scrollTop + view.height) return minute;
+    }
+  }
+  return win.start + (view.scrollTop / win.hourPx) * 60;
+}
+
+/**
+ * The `scrollTop` under the window `to` that leaves `minute` at the same
+ * distance from the top of the viewport as it had under `from` (zoom keeps the
+ * hour you are looking at). Never negative.
+ */
+export function anchoredScrollTop(minute: Minutes, view: Viewport, from: GridWindow, to: GridWindow): number {
+  const offset = minuteToY(minute, from) - view.scrollTop;
+  return Math.max(0, minuteToY(minute, to) - offset);
+}

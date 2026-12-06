@@ -19,7 +19,9 @@ import { type IsBackground, cellLimit, itemsByDate, loggedSleep } from "../lib/m
 import { formatTime } from "../lib/time";
 import { formatDuration } from "../lib/timeInput";
 import { monthGrid } from "../lib/view";
+import type { GridDrop } from "../state/gridEdit";
 import { useNow } from "../state/minuteClock";
+import { type MonthDrag, createMonthDrag } from "../state/monthDrag";
 import { ByKey } from "./ByKey";
 import { WarningDot, WarningText } from "./WarningDot";
 
@@ -45,6 +47,11 @@ export interface MonthGridProps {
   isBackground?: IsBackground;
   /** The plugins' warnings about a day, worst first; a day with some gets a dot in its header and its number button is described by them (D49). */
   warnings?: (date: DateString) => DayWarning[];
+  /**
+   * Called when an item chip was dragged onto another day's cell and dropped (D123), with the same drop as the week grid's.
+   * Without it, and in a narrow window (where items are dots), the chips cannot be dragged.
+   */
+  onDragItem?: (drop: GridDrop) => Promise<unknown> | void;
 }
 
 /**
@@ -54,7 +61,9 @@ export interface MonthGridProps {
  * of sleep is not an item but the duration logged, beside the day number; a day
  * a plugin warns about carries a dot toned by the worst severity (as in the
  * week's day headers); days outside the month are dimmed, today carries an ink
- * number and the selected day an ink ring.
+ * number and the selected day an ink ring. With `onDragItem` a chip can be dragged onto another cell to move its item
+ * to that day (D123, see `createMonthDrag`): the chip stays faint, the cell under the pointer is ringed and tinted and
+ * holds a solid copy of the chip until the move has landed.
  */
 export function MonthGrid(props: MonthGridProps) {
   const now = useNow(props.clock);
@@ -70,10 +79,24 @@ export function MonthGrid(props: MonthGridProps) {
     Array.from({ length: grid().rows }, (_, r) => grid().days.slice(r * 7, r * 7 + 7)),
   );
 
+  let gridElement: HTMLDivElement | undefined;
+  const drag = createMonthDrag({ grid: () => gridElement, onDrop: (drop) => props.onDragItem?.(drop) });
+  /** A chip can be dragged with a handler to drop on, and where items are chips and not dots. */
+  const draggable = () => props.onDragItem !== undefined && !props.narrow;
+
   return (
-    <section class="mo" classList={{ "mo--narrow": props.narrow }} aria-label="Month view">
+    <section
+      class="mo"
+      classList={{ "mo--narrow": props.narrow }}
+      aria-label="Month view"
+      data-drag={drag.dragging() ? "move" : undefined}
+    >
       <div
         class="mo-grid"
+        ref={(el) => {
+          gridElement = el;
+          drag.guardTouch(el);
+        }}
         role="table"
         aria-label="Month"
         style={{ "grid-template-rows": `auto repeat(${grid().rows}, minmax(var(--mo-row-min), 1fr))` }}
@@ -105,6 +128,7 @@ export function MonthGrid(props: MonthGridProps) {
                     onSelect={props.onSelect}
                     onOpenDay={props.onOpenDay}
                     onSelectDay={props.onSelectDay}
+                    drag={draggable() ? drag : undefined}
                     limit={cellLimit(props.narrow ?? false)}
                   />
                 )}
@@ -136,6 +160,8 @@ interface DayCellProps {
   onSelect: (itemId: string, date: DateString) => void;
   onOpenDay: (date: DateString) => void;
   onSelectDay: (date: DateString) => void;
+  /** The drag controller when the chips can be dragged (D123). */
+  drag?: MonthDrag;
   limit: number;
 }
 
@@ -154,12 +180,16 @@ function DayCell(props: DayCellProps) {
         "mo-cell--out": !props.inMonth,
         "mo-cell--today": props.today,
         "mo-cell--sel": props.selected,
+        "mo-cell--drop": props.drag?.target() === props.date,
       }}
       role="cell"
       aria-current={props.today ? "date" : undefined}
       data-date={props.date}
       onClick={(e) => {
-        if (!(e.target as HTMLElement).closest("button")) props.onSelectDay(props.date);
+        if ((e.target as HTMLElement).closest("button")) return;
+        // The click that ends a drag is not a click on the day it was released over.
+        if (props.drag?.consumeClick()) return;
+        props.onSelectDay(props.date);
       }}
     >
       <div class="mo-head">
@@ -185,12 +215,32 @@ function DayCell(props: DayCellProps) {
         </Show>
         <WarningDot warnings={props.warnings} base="mo-warn" />
       </div>
+      <Show when={props.drag?.target() === props.date ? props.drag?.dragging() : null}>
+        {(moving) => (
+          // Where the item would land: solid and with the selected look, never dashed (a proposal). Not in the tree: the real chip is.
+          <div class="mo-item mo-item--selected mo-drag" aria-hidden="true" data-testid="month-drag-preview">
+            <span class="mo-dot" aria-hidden="true" />
+            <span class="mo-text">
+              <span class="mo-time">{formatTime(moving().plan.start)}</span> {moving().title}
+            </span>
+          </div>
+        )}
+      </Show>
       {/* Keyed by occurrence, so a reload (⌘Z, the minute tick) keeps the button that has keyboard focus. */}
       <ByKey items={shown()} key={(o) => occurrenceKey(o.item_id, o.date)}>
         {(item) => {
           const done = () => item().actual !== null;
           const missed = () => !done() && planEnded(item(), props.stamp());
           const selected = () => props.selectedKey === occurrenceKey(item().item_id, item().date);
+          const dragged = () => props.drag?.dragging()?.key === occurrenceKey(item().item_id, item().date);
+          const pressed = (e: PointerEvent & { currentTarget: HTMLButtonElement }) =>
+            props.drag?.press(e, {
+              element: e.currentTarget,
+              itemId: item().item_id,
+              date: item().date,
+              title: item().title,
+              plan: { start: item().planned.start, duration: item().planned.end - item().planned.start },
+            });
           return (
             <button
               type="button"
@@ -199,13 +249,18 @@ function DayCell(props: DayCellProps) {
                 "mo-item--done": done(),
                 "mo-item--missed": missed(),
                 "mo-item--selected": selected(),
+                "mo-item--dragging": dragged(),
               }}
               aria-label={itemLabel(item())}
               aria-current={selected() ? "true" : undefined}
               title={item().title}
               data-item-id={item().item_id}
               data-date={item().date}
-              onClick={() => props.onSelect(item().item_id, item().date)}
+              onPointerDown={props.drag ? pressed : undefined}
+              onClick={() => {
+                // The click that ends a drag (or a cancelled one) is not a selection.
+                if (!props.drag?.consumeClick()) props.onSelect(item().item_id, item().date);
+              }}
             >
               <span class="mo-dot" aria-hidden="true" />
               <span class="mo-text">

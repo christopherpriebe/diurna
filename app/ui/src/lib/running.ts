@@ -10,6 +10,7 @@
  */
 import type { Item, Occurrence, Span } from "./api";
 import { type DateString, type Minutes, parseDate } from "./dates";
+import { formatDuration } from "./timeInput";
 
 /** Milliseconds in a minute. */
 const MS_PER_MINUTE = 60_000;
@@ -83,4 +84,65 @@ export function withRunning(
   return occurrences.map((o) =>
     o.item_id === timer.itemId && o.date === timer.date ? { ...o, actual: live } : o,
   );
+}
+
+/** What the toolbar's pill says about the running timer. */
+export interface RunningPill {
+  /** The item the timer runs on. */
+  itemId: string;
+  /** The occurrence date the timer measures. */
+  date: DateString;
+  /** The item's title. */
+  title: string;
+  /** Whole minutes the timer has run. */
+  elapsed: Minutes;
+  /** Whole minutes past the planned end, or `null` while the timer is within the plan (and for an item with no planned duration). */
+  over: Minutes | null;
+}
+
+/**
+ * The pill for `timer` on `item` at `nowMs`. The planned end is the item's
+ * start plus its duration, counted from the first instant of the timer's
+ * date like the timer itself, so a night that ends the next morning is over
+ * only once that morning's end has passed. The timer is over the plan from
+ * one whole minute after the planned end.
+ */
+export function runningPill(item: Item, timer: RunningTimer, nowMs: number): RunningPill {
+  const past = item.dur_min > 0 ? Math.round(minutesSince(timer.date, nowMs) - (item.start_min + item.dur_min)) : 0;
+  return {
+    itemId: timer.itemId,
+    date: timer.date,
+    title: item.title,
+    elapsed: elapsedMinutes(timer, nowMs),
+    over: past >= 1 ? past : null,
+  };
+}
+
+/** `15` as "15 minutes", `65` as "1 hour 5 minutes": a duration for a screen reader. */
+function spoken(minutes: Minutes): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const parts = [];
+  if (h > 0) parts.push(`${h} ${h === 1 ? "hour" : "hours"}`);
+  if (m > 0 || h === 0) parts.push(`${m} ${m === 1 ? "minute" : "minutes"}`);
+  return parts.join(" ");
+}
+
+/** The pill's accessible name: "Running: Essay draft, 18 minutes", with ", 12 minutes over plan" when it is over. */
+export function pillLabel(pill: RunningPill): string {
+  const over = pill.over === null ? "" : `, ${spoken(pill.over)} over plan`;
+  return `Running: ${pill.title}, ${spoken(pill.elapsed)}${over}`;
+}
+
+/** What a toast says when a timer started: "Started timer: Essay draft" (D109; the pill and the panel change silently, which a screen reader would not notice). */
+export function timerStartedMessage(title: string): string {
+  return `Started timer: ${title}`;
+}
+
+/**
+ * What a toast says when a timer stopped: "Stopped Essay draft at 18m", the time it ran. Without the span the stop logged
+ * (the timer was already stopped elsewhere) it is only "Stopped Essay draft".
+ */
+export function timerStoppedMessage(title: string, actual: Span | null): string {
+  return actual ? `Stopped ${title} at ${formatDuration(Math.max(0, Math.round(actual.end - actual.start)))}` : `Stopped ${title}`;
 }

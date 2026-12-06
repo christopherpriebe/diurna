@@ -7,10 +7,11 @@
 //! `tauri dev` call) run external programs and are only called from [`app`],
 //! [`run`] and [`dev`].
 //!
-//! The plugins go into the app's own plugins folder
-//! ([`default_plugins_dir`]), the only one the app loads from. [`app`] installs
-//! them last, after the plugins and the app have built, so a failed build leaves
-//! the installed plugins as they were.
+//! The plugins go into the plugins folder of the data folder the built app
+//! uses ([`default_plugins_dir`]): `app.diurna` for a release build,
+//! `app.diurna-dev` for a debug build (`--debug`, and `dev`, which is one;
+//! D84). [`app`] installs them last, after the plugins and the app have built,
+//! so a failed build leaves the installed plugins as they were.
 //!
 //! Every step prints a numbered heading, and a failing step stops the command
 //! with an error naming it, e.g. `step "building the plugins" failed: ...`.
@@ -145,9 +146,11 @@ fn build_step() -> Result<Vec<PathBuf>> {
     build_plugins().with_context(|| step_failed("building the plugins"))
 }
 
-/// Installs the built plugins into the app's plugins folder and prints each.
-fn install_step(wasm: &[PathBuf]) -> Result<()> {
-    let dir = default_plugins_dir().with_context(|| step_failed("finding the plugins folder"))?;
+/// Installs the built plugins into the plugins folder of the app's data folder
+/// (the dev folder when `debug`) and prints each.
+fn install_step(wasm: &[PathBuf], debug: bool) -> Result<()> {
+    let dir =
+        default_plugins_dir(debug).with_context(|| step_failed("finding the plugins folder"))?;
     for installed in
         install_built(wasm, &dir).with_context(|| step_failed("installing the plugins"))?
     {
@@ -238,7 +241,8 @@ fn display_from_root(path: &Path) -> String {
 
 /// `cargo xtask app`: installs the UI dependencies if needed, builds every
 /// plugin (unless `skip_plugins`), builds the app, then installs the plugins
-/// into the app's plugins folder and tells where the app is. Returns the
+/// into the plugins folder of the data folder the built app uses (the dev
+/// folder for `--debug`) and tells where the app is. Returns the
 /// executable.
 ///
 /// # Errors
@@ -261,7 +265,7 @@ pub fn app(options: &AppOptions) -> Result<PathBuf> {
     let binary = build_app(options.debug)?;
     if let Some(built) = built {
         steps.next("Installing the plugins");
-        install_step(&built)?;
+        install_step(&built, options.debug)?;
     }
     println!(
         "\nThe app is built: {0}\nQuit Diurna before running this again. Start the app from a \
@@ -285,7 +289,8 @@ pub fn run(options: &AppOptions) -> Result<()> {
 }
 
 /// `cargo xtask dev`: installs the UI dependencies if needed, builds and
-/// installs every plugin (`plugin` profile), then runs `tauri dev` (hot reload).
+/// installs every plugin (`plugin` profile) into the dev data folder, then runs
+/// `tauri dev` (hot reload, a debug build).
 ///
 /// # Errors
 ///
@@ -297,7 +302,8 @@ pub fn dev() -> Result<()> {
     steps.next("Building the plugins");
     let built = build_step()?;
     steps.next("Installing the plugins");
-    install_step(&built)?;
+    // `tauri dev` runs a debug build, which has its own data folder.
+    install_step(&built, true)?;
     steps.next("Starting the app with hot reload (Ctrl-C to stop)");
     run_step("running the app", npm(&["run", "tauri", "dev"]))
 }

@@ -5,10 +5,11 @@
 //! timeout) and creates or checks the schema before returning, so any `Store`
 //! is ready to use.
 
+use std::cell::Cell;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::{schema, StoreError};
 
@@ -39,6 +40,10 @@ const WAL_RETRY_INTERVAL: Duration = Duration::from_millis(20);
 #[derive(Debug)]
 pub struct Store {
     pub(crate) conn: Connection,
+    /// The newest undo step this connection committed and kept (a `Cell`, so
+    /// it is read through `&self`, which is no mutation of the calendar); see
+    /// [`Store::committed_step`].
+    pub(crate) committed_step: Cell<Option<i64>>,
 }
 
 impl Store {
@@ -57,7 +62,12 @@ impl Store {
     /// [`StoreError::DatabaseTooOld`] if it was made by an older build, which
     /// is never migrated (D66); [`StoreError::SchemaTooNew`] if it was written
     /// by a newer Diurna; and [`StoreError::NotADiurnaDatabase`] if it is
-    /// someone else's database. A refused file is not modified.
+    /// someone else's database. A refused file is not modified. A database
+    /// made before the search row map (D77) is repaired in one transaction at
+    /// open (D99); if that fails the open fails with
+    /// [`StoreError::SearchRowMapRepair`] and the file is as it was. If the
+    /// database is read-only the repair is skipped and the database opens with
+    /// its old search triggers.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         let conn = Connection::open(path)?;
         // Wait for a concurrent opener instead of failing with SQLITE_BUSY.
@@ -69,6 +79,57 @@ impl Store {
         let store = Self::init(conn)?;
         store.conn.busy_timeout(BUSY_TIMEOUT)?;
         Ok(store)
+    }
+
+    /// Opens the existing database at `path` for reading only, changing
+    /// nothing: no file is created, the journal mode is not switched to WAL,
+    /// no schema is created and the D99 search repair does not run (D105).
+    ///
+    /// The connection is opened `SQLITE_OPEN_READ_ONLY`, so it works while
+    /// another process (the app) has the database open for writing, and it has
+    /// `query_only` on, so a write through it fails with
+    /// [`StoreError::Sqlite`]. It sees committed data only. Waits for a locked
+    /// database last up to 5 seconds. A database made before D77 opens with
+    /// its old search triggers, which reads never use.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Sqlite`] if the file does not exist (nothing is created),
+    /// cannot be opened or is not a database; [`StoreError::DatabaseTooOld`],
+    /// [`StoreError::SchemaTooNew`] and [`StoreError::NotADiurnaDatabase`] as
+    /// for [`Store::open`], which also covers an empty file: a database that
+    /// was never initialised has nothing to read. A refused file is not
+    /// modified.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use diurna_store::Store;
+    ///
+    /// let dir = tempfile::tempdir()?;
+    /// let path = dir.path().join("diurna.sqlite");
+    /// drop(Store::open(&path)?);
+    ///
+    /// let mut reader = Store::open_read_only(&path)?;
+    /// assert!(reader.list_todos()?.is_empty());
+    /// assert!(reader.add_todo("Nope").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self, StoreError> {
+        // No CREATE: a missing file is an error, not a new database.
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        schema::check_initialised(&conn)?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update(None, "query_only", "ON")?;
+        conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
+        Ok(Self {
+            conn,
+            committed_step: Cell::new(None),
+        })
     }
 
     /// Opens a private in-memory database, for tests. It gets the schema like
@@ -104,7 +165,10 @@ impl Store {
         // load would re-prepare statements it evicted itself.
         conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
         schema::prepare(&mut conn)?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            committed_step: Cell::new(None),
+        })
     }
 
     /// The underlying connection, for white-box tests of the schema.
@@ -123,6 +187,23 @@ impl Store {
     /// fingerprint what a command preview saw (D55).
     pub fn change_counter(&self) -> u64 {
         self.conn.total_changes()
+    }
+
+    /// SQLite's `PRAGMA data_version`: a number that changes whenever a
+    /// *different* connection commits to this database, and never because of
+    /// this connection's own commits, auto-checkpoints or `VACUUM INTO`. Two
+    /// reads that return the same number saw no outside commit in between.
+    /// In WAL mode it reads the shared-memory header, so it is cheap (D106).
+    ///
+    /// The values mean nothing beyond equality: compare them, never add them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::Sqlite`] if the pragma cannot be read.
+    pub fn data_version(&self) -> Result<i64, StoreError> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA data_version", [], |row| row.get(0))?)
     }
 
     /// The schema version recorded in the database; equal to

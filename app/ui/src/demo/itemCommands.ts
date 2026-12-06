@@ -9,12 +9,12 @@
  * @module
  */
 import { type Api, ApiError, type Item, type ItemEdit, type NewItem, type OccurrenceRef, type QuickReading, type Scope } from "../lib/api";
-import { type DateString, MINUTES_PER_DAY, addDays } from "../lib/dates";
+import { type DateString, MINUTES_PER_DAY, addDays, daysBetween, weekStart } from "../lib/dates";
 import { type Filing, fileNight } from "../lib/nights";
 import { BLOCK_TYPE_ID } from "../lib/todos";
 import { OVERHEAD_PLUGIN, findPreset } from "../lib/presets";
 import type { DemoContext } from "./context";
-import { slotKey, writeBlockOpen, writeField } from "./fieldValues";
+import { mergedFields, slotKey, writeBlockOpen, writeField } from "./fieldValues";
 import { fileIfNight } from "./filing";
 import { expand, occurs } from "./occurrences";
 import { demoPlugins, isBackgroundType } from "./pluginManifests";
@@ -24,9 +24,12 @@ import { type DemoState, key, storedPresets } from "./store";
 type ItemApi = Pick<
   Api,
   | "occurrences" | "getItem" | "createItem" | "updateItem" | "deleteItem" | "editOccurrence" | "setItemType"
-  | "moveOccurrence" | "skip" | "restore" | "setUntil" | "setSeriesStart" | "setRecur" | "duplicate"
+  | "skip" | "restore" | "setUntil" | "setSeriesStart" | "setRecur" | "duplicate" | "copyDays" | "copyRange"
   | "quickAdd"
 >;
+
+/** The most days `copyRange` takes (`api::copy_range`). */
+const MAX_RANGE_DAYS = 31;
 
 /** Change `item` in place to carry the fields `edit` sets (`null` and omitted ones stay). */
 export function applyEdit(item: Item, edit: ItemEdit): void {
@@ -170,7 +173,25 @@ export function itemCommands(ctx: DemoContext): ItemApi {
     return id;
   };
 
-  return {
+  /** Copies the one-off items on `first` to `last`, `offset` days later, as one step called `label`. */
+  const copySpan = (first: DateString, last: DateString, offset: number, label: string): { copied: number; undo_step: number | null } => {
+    const creatable = demoSlash(state).types;
+    const sources = expand(state, first, last).filter(
+      (o) => o.date >= first && !o.recurring && creatable.has(o.type_id) && !isBackgroundType(o.type_id),
+    );
+    if (sources.length === 0) return { copied: 0, undo_step: null };
+    ctx.record(label);
+    for (const o of sources) {
+      const copy = { ...copyOn(ctx.item(o.item_id), addDays(o.date, offset), null), source: null };
+      state.items.push(copy);
+      for (const data of mergedFields(state, o.item_id, o.date)) {
+        for (const field of data.plan) writeField(state, copy.id, copy.date, data.plugin, field.key, "plan", field.value);
+      }
+    }
+    return { copied: sources.length, undo_step: null };
+  };
+
+  const commands: ItemApi = {
     occurrences: async (from, to) => structuredClone(expand(state, from, to)),
     getItem: async (id) => structuredClone(state.items.find((i) => i.id === id) ?? null),
     createItem: async (item) => add(item),
@@ -190,23 +211,35 @@ export function itemCommands(ctx: DemoContext): ItemApi {
       const preset = findPreset(storedPresets(state), reading.preset);
       if (preset?.before.length) writeField(state, id, null, OVERHEAD_PLUGIN, "before", "plan", { segments: preset.before });
       if (preset?.after.length) writeField(state, id, null, OVERHEAD_PLUGIN, "after", "plan", { segments: preset.after });
-      return { id, warnings: [] };
+      return { id, warnings: [], undo_step: null };
     },
     updateItem: async (id, edit) => {
       const item = ctx.item(id);
       ctx.record(`Edited "${item.title}"`);
       applyEdit(item, edit);
     },
+    // `deleteItem` and `editOccurrence` say which undo step they recorded; `demoApi` fills in `undo_step` (D87, D92, D98).
     deleteItem: async (id) => {
       const item = ctx.item(id);
       ctx.record(`Deleted "${item.title}"`);
       state.items = state.items.filter((i) => i.id !== id);
       for (const todo of state.todos) if (todo.link?.item_id === id) todo.link = null;
+      return { undo_step: null };
     },
-    editOccurrence: async (id, date, scope, edit) => {
+    editOccurrence: async (id, date, scope, edit, newDate) => {
       const item = ctx.item(id);
-      ctx.record(`Edited "${item.title}"`);
-      return editScoped(item, date, scope, edit);
+      if (newDate === undefined) {
+        ctx.record(`Edited "${item.title}"`);
+        return { item_id: editScoped(item, date, scope, edit), undo_step: null };
+      }
+      // Moved too (D102): one step, as the store's `move_and_edit_occurrence`; only `this` can move.
+      if (scope !== "this") throw new ApiError("invalid", 'an occurrence can only be moved to another day with the scope "this"');
+      if (item.recur && !occurs(state, item, date)) throw new ApiError("not_an_occurrence", `no occurrence of ${id} on ${date}`);
+      ctx.record(`Moved "${item.title}"`);
+      if (item.recur) return { item_id: detach(item, date, edit, newDate), undo_step: null };
+      applyEdit(item, edit);
+      item.date = newDate;
+      return { item_id: id, undo_step: null };
     },
     // The twin of `api::set_item_type` and the store's: the type must be one the slash table offers, the scope is as for an edit, the open
     // todos of a converted task block go back to the pool, and a one-off (or the copy `this` detaches) is filed into or out of the night frame.
@@ -216,7 +249,7 @@ export function itemCommands(ctx: DemoContext): ItemApi {
       }
       const item = ctx.item(id);
       const occurrence = item.recur ? date : item.date;
-      if (item.type_id === typeId) return { item_id: id, date: occurrence, unlinked_todos: 0, filed_date: null };
+      if (item.type_id === typeId) return { item_id: id, date: occurrence, unlinked_todos: 0, filed_date: null, undo_step: null };
       if (item.recur && scope !== "all" && !occurs(state, item, date)) {
         throw new ApiError("not_an_occurrence", `no occurrence of ${id} on ${date}`);
       }
@@ -230,16 +263,7 @@ export function itemCommands(ctx: DemoContext): ItemApi {
         moved.date = place.date;
         moved.start_min = place.start;
       }
-      return { item_id: newId, date: place?.date ?? occurrence, unlinked_todos: unlinked, filed_date: place?.date ?? null };
-    },
-    moveOccurrence: async (id, date, newDate) => {
-      const item = ctx.item(id);
-      ctx.record(`Moved "${item.title}"`);
-      if (!item.recur) {
-        item.date = newDate;
-        return id;
-      }
-      return detach(item, date, {}, newDate);
+      return { item_id: newId, date: place?.date ?? occurrence, unlinked_todos: unlinked, filed_date: place?.date ?? null, undo_step: null };
     },
     skip: async (seriesId, date) => {
       const item = ctx.item(seriesId);
@@ -282,5 +306,25 @@ export function itemCommands(ctx: DemoContext): ItemApi {
       state.items.push(copy);
       return copy.id;
     },
+    // The twin of `api::copy_days` (D96): the one-off items of the source days, copied with their plan values to the same weekday of the target
+    // in one step; series occurrences, nights, actuals, timers, notes and todo links stay. `demoApi` fills in `undo_step`.
+    copyDays: async (from, to, days) => {
+      if (days !== 1 && days !== 7) throw new ApiError("invalid", `can copy 1 or 7 days, not ${String(days)}`);
+      const first = days === 7 ? weekStart(from) : from;
+      const offset = daysBetween(first, days === 7 ? weekStart(to) : to);
+      if (offset === 0) throw new ApiError("invalid", "can't copy onto the same day or week");
+      return copySpan(first, addDays(first, days - 1), offset, days === 7 ? "Copy week" : "Copy day");
+    },
+    // The twin of `api::copy_range` (D124): `from` to `through` (1 to 31 days) onto the days starting at `to`, each item `to - from` days later.
+    copyRange: async (from, through, to) => {
+      const length = daysBetween(from, through) + 1;
+      if (length < 1) throw new ApiError("invalid", "the range ends before it starts");
+      if (length > MAX_RANGE_DAYS) throw new ApiError("invalid", `can copy at most ${String(MAX_RANGE_DAYS)} days`);
+      const offset = daysBetween(from, to);
+      if (offset === 0) throw new ApiError("invalid", "can't copy onto the same days");
+      if (Math.abs(offset) < length) throw new ApiError("invalid", "can't copy onto days the range covers");
+      return copySpan(from, through, offset, "Copy days");
+    },
   };
+  return commands;
 }

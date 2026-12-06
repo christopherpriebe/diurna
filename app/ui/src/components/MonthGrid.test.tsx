@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { DayWarning, Occurrence } from "../lib/api";
+import type { GridDrop } from "../state/gridEdit";
 import { makeOccurrence as occ } from "../test/fixtures";
 import { MonthGrid } from "./MonthGrid";
 
@@ -9,9 +10,10 @@ const WED_NOON = new Date(2026, 9, 14, 12, 0, 0); // Wednesday 14 October 2026
 
 function renderMonth(
   occurrences: Occurrence[] = [],
-  extra: { selected?: string; clock?: () => Date; narrow?: boolean; selectedKey?: string; isBackground?: (typeId: string) => boolean; warnings?: DayWarning[] } = {},
+  extra: { selected?: string; clock?: () => Date; narrow?: boolean; selectedKey?: string; isBackground?: (typeId: string) => boolean; warnings?: DayWarning[]; drag?: boolean } = {},
 ) {
   const handlers = { onSelect: vi.fn(), onOpenDay: vi.fn(), onSelectDay: vi.fn() };
+  const onDragItem = vi.fn<(drop: GridDrop) => Promise<unknown> | void>();
   const view = render(() => (
     <MonthGrid
       selected={extra.selected ?? "2026-10-14"}
@@ -21,10 +23,11 @@ function renderMonth(
       selectedKey={extra.selectedKey}
       isBackground={extra.isBackground}
       warnings={extra.warnings ? (day) => extra.warnings?.filter((w) => w.day === day) ?? [] : undefined}
+      onDragItem={extra.drag ? onDragItem : undefined}
       {...handlers}
     />
   ));
-  return { ...view, ...handlers };
+  return { ...view, ...handlers, onDragItem };
 }
 
 const SLEEP_TYPE_ID = "core-sleep/night";
@@ -311,6 +314,149 @@ describe("<MonthGrid/>", () => {
       renderMonth([], { warnings: [] });
       expect(document.querySelector(".mo-warn")).toBeNull();
       expect(document.querySelector("[aria-describedby]")).toBeNull();
+    });
+  });
+
+  describe("dragging an item to another day (D123)", () => {
+    /** Give every cell a 100 x 100 box on a seven-column grid, so the pointer can be placed over a date. */
+    function layOut(): (date: string) => { clientX: number; clientY: number; pointerId: number; button: number; buttons: number } {
+      const cells = screen.getAllByRole("cell");
+      cells.forEach((el, i) => {
+        const left = (i % 7) * 100;
+        const top = Math.floor(i / 7) * 100;
+        el.getBoundingClientRect = () => ({ left, top, right: left + 100, bottom: top + 100, width: 100, height: 100, x: left, y: top, toJSON: () => ({}) });
+      });
+      return (date) => {
+        const i = cells.findIndex((c) => c.getAttribute("data-date") === date);
+        return { clientX: (i % 7) * 100 + 50, clientY: Math.floor(i / 7) * 100 + 50, pointerId: 1, button: 0, buttons: 1 };
+      };
+    }
+    const gym = () => [occ("gym", "2026-10-14", [960, 1020], { title: "Gym" })];
+    const chip = () => within(cell("2026-10-14")).getByRole("button", { name: /Gym/ });
+
+    it("drops on another cell with the days between (across rows) and the start kept", () => {
+      const { onDragItem } = renderMonth(gym(), { drag: true });
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-10-22"));
+      fireEvent.pointerUp(chip(), at("2026-10-22"));
+      expect(onDragItem).toHaveBeenCalledOnce();
+      expect(onDragItem).toHaveBeenCalledWith({
+        itemId: "gym",
+        date: "2026-10-14",
+        title: "Gym",
+        kind: "move",
+        plan: { start: 960, duration: 60 },
+        outcome: { start: 960, duration: 60, dateShift: 8, changed: true },
+      });
+    });
+
+    it("also drops on a dimmed cell of the next month", () => {
+      const { onDragItem } = renderMonth(gym(), { drag: true });
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-11-01"));
+      fireEvent.pointerUp(chip(), at("2026-11-01"));
+      expect(onDragItem.mock.calls[0]?.[0].outcome).toMatchObject({ dateShift: 18, start: 960 });
+    });
+
+    it("draws the preview while dragging: a faint source chip, the target cell's ring and a solid chip in it that is hidden from the tree", () => {
+      renderMonth(gym(), { drag: true });
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      expect(document.querySelector(".mo-drag")).toBeNull();
+      fireEvent.pointerMove(chip(), at("2026-10-22"));
+      expect(chip()).toHaveClass("mo-item--dragging");
+      expect(cell("2026-10-22")).toHaveClass("mo-cell--drop");
+      expect(cell("2026-10-14")).not.toHaveClass("mo-cell--drop");
+      const ghost = cell("2026-10-22").querySelector(".mo-drag");
+      expect(ghost).toHaveAttribute("aria-hidden", "true");
+      expect(ghost).toHaveClass("mo-item--selected");
+      expect(ghost?.textContent).toContain("4pm");
+      expect(ghost?.textContent).toContain("Gym");
+      expect(ghost).toBe(cell("2026-10-22").querySelector(".mo-head + *")); // the first line of the list
+      expect(document.querySelector(".mo")).toHaveAttribute("data-drag");
+      fireEvent.pointerUp(chip(), at("2026-10-22"));
+    });
+
+    it("clears the preview when the drop is dealt with, and on Escape", async () => {
+      let finish: () => void = () => {};
+      const { onDragItem } = renderMonth(gym(), { drag: true });
+      onDragItem.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-10-22"));
+      fireEvent.pointerUp(chip(), at("2026-10-22"));
+      expect(cell("2026-10-22")).toHaveClass("mo-cell--drop"); // until the reload has landed
+      finish();
+      await waitFor(() => expect(document.querySelector(".mo-drag")).toBeNull());
+      expect(cell("2026-10-22")).not.toHaveClass("mo-cell--drop");
+
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-10-15"));
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(document.querySelector(".mo-drag")).toBeNull();
+      fireEvent.pointerUp(chip(), at("2026-10-15"));
+      expect(onDragItem).toHaveBeenCalledOnce();
+    });
+
+    it("a press that hardly moves is a click: it selects the item and drops nothing", () => {
+      const { onDragItem, onSelect } = renderMonth(gym(), { drag: true });
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerUp(chip(), at("2026-10-14"));
+      fireEvent.click(chip());
+      expect(onDragItem).not.toHaveBeenCalled();
+      expect(onSelect).toHaveBeenCalledWith("gym", "2026-10-14");
+    });
+
+    it("the click that ends a drag neither selects the item nor the day it was released on", () => {
+      const { onSelect, onSelectDay } = renderMonth(gym(), { drag: true });
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-10-15"));
+      fireEvent.pointerUp(chip(), at("2026-10-15"));
+      fireEvent.click(cell("2026-10-15")); // the browser's click lands on the cell under the pointer
+      expect(onSelectDay).not.toHaveBeenCalled();
+      expect(onSelect).not.toHaveBeenCalled();
+      fireEvent.click(cell("2026-10-15")); // the next click is a click again
+      expect(onSelectDay).toHaveBeenCalledWith("2026-10-15");
+    });
+
+    it("the click after a drag that ended on the chip's own cell is swallowed by the chip", () => {
+      const { onSelect } = renderMonth(gym(), { drag: true });
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-10-15"));
+      fireEvent.pointerUp(chip(), at("2026-10-14"));
+      fireEvent.click(chip());
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("is off without a handler", () => {
+      renderMonth(gym());
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-10-22"));
+      expect(document.querySelector(".mo-drag")).toBeNull();
+      expect(chip()).not.toHaveClass("mo-item--dragging");
+    });
+
+    it("does nothing in a narrow window", () => {
+      const { onDragItem } = renderMonth(gym(), { drag: true, narrow: true });
+      const at = layOut();
+      fireEvent.pointerDown(chip(), at("2026-10-14"));
+      fireEvent.pointerMove(chip(), at("2026-10-22"));
+      fireEvent.pointerUp(chip(), at("2026-10-22"));
+      expect(document.querySelector(".mo-drag")).toBeNull();
+      expect(onDragItem).not.toHaveBeenCalled();
+    });
+
+    it("hidden items (behind 'N more') are not listed, so there is nothing to drag", () => {
+      const five = ["a", "b", "c", "d", "e"].map((id, i) => occ(id, "2026-10-14", [540 + i * 60, 600 + i * 60], { title: `Item ${id}` }));
+      renderMonth(five, { drag: true });
+      expect(within(cell("2026-10-14")).queryByRole("button", { name: /Item d/ })).toBeNull();
+      expect(within(cell("2026-10-14")).getAllByRole("button", { name: /^Item / })).toHaveLength(3);
     });
   });
 });

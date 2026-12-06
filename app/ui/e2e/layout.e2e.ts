@@ -82,3 +82,59 @@ for (const viewport of VIEWPORTS) {
     }
   }
 }
+
+/**
+ * The title and second line of every item or ghost box that a danger hatch
+ * (`.wk-conflict`) crosses, as `text @ background`: with no backing of their
+ * own they are drawn straight over the stripes.
+ */
+function textOverHatch(page: Page) {
+  return page.evaluate(() => {
+    const hatches = [...document.querySelectorAll(".wk-conflict")].map((hatch) => hatch.getBoundingClientRect());
+    const crosses = (box: DOMRect) =>
+      hatches.some((hatch) => box.left < hatch.right && hatch.left < box.right && box.top < hatch.bottom && hatch.top < box.bottom);
+    return [...document.querySelectorAll(".wk-item .wk-title, .wk-item .wk-sub, .wk-ghost .wk-title, .wk-ghost .wk-sub")]
+      .filter((text) => text.getBoundingClientRect().width > 0 && crosses(text.getBoundingClientRect()))
+      .filter((text) => /^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(text).backgroundColor))
+      .map((text) => `${text.textContent} @ ${getComputedStyle(text).backgroundColor}`);
+  });
+}
+
+for (const theme of THEMES) {
+  flow(
+    `puts the text of an item that cuts into sleep on the paper, clear of the danger hatch, in ${theme}`,
+    async (page) => {
+      expect(await page.locator(".wk-conflict").count(), "the demo week has items that cut into sleep").toBeGreaterThan(0);
+      expect(await textOverHatch(page), "these texts are drawn straight over the hatch").toEqual([]);
+    },
+    { theme },
+  );
+}
+
+for (const viewport of [DESKTOP, PHONE]) {
+  for (const theme of THEMES) {
+    flow(
+      `keeps the focus ring of the command line off the edges of its row at ${viewport.width}px in ${theme}`,
+      async (page) => {
+        await quickAdd(page).click();
+        expect(await quickAdd(page).evaluate((input) => input === document.activeElement), "the line has focus").toBe(true);
+        const [input, line] = await Promise.all([quickAdd(page).boundingBox(), page.locator(".cmdline").boundingBox()]);
+        expect(input, "the input is shown").not.toBeNull();
+        expect(line, "the command line is shown").not.toBeNull();
+        if (input !== null && line !== null) {
+          // The ring is drawn 2px outside the input's box.
+          expect(input.y - line.y, "the ring would touch the line's top border").toBeGreaterThanOrEqual(4);
+          expect(line.y + line.height - (input.y + input.height), "the ring would touch the window's bottom edge").toBeGreaterThanOrEqual(4);
+        }
+        const ring = await quickAdd(page).evaluate((input) => {
+          const style = getComputedStyle(input);
+          return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+        });
+        expect(ring.style, "a focus indicator stays").not.toBe("none");
+        expect(ring.width).toBeGreaterThan(0);
+        await snap(page, `cmdline-focus-${viewport.width}-${theme}`);
+      },
+      { viewport, theme },
+    );
+  }
+}

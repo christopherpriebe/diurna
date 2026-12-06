@@ -1,5 +1,5 @@
 /**
- * Wire types of the backend commands, mirroring `app/src-tauri/src/api/dto.rs`.
+ * Wire types of the backend commands, mirroring `crates/diurna-api/src/dto.rs`.
  *
  * Dates are `"YYYY-MM-DD"` strings, times are integer minutes from local
  * midnight, instants are epoch milliseconds.
@@ -113,6 +113,30 @@ export interface TypeChanged {
   unlinked_todos: number;
   /** The date the item was moved to when filed into or out of the night frame (D52), else `null`. */
   filed_date: DateString | null;
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
+}
+
+/** What `editOccurrence` did (D92, D98). */
+export interface OccurrenceEdited {
+  /** The item that received the edit: a new id for `this` and `future` on a series. */
+  item_id: string;
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
+}
+
+/** What `deleteItem` did (D92, D98). */
+export interface ItemDeleted {
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
+}
+
+/** What `copyDays` or `copyRange` did (D96, D124). */
+export interface Copied {
+  /** How many new items the copy made; 0 if there was nothing to copy. */
+  copied: number;
+  /** The one undo step for all of them, for `undoStep`; `null` if nothing was copied (so no Undo is offered). */
+  undo_step: number | null;
 }
 
 // Timers
@@ -167,6 +191,8 @@ export interface AddedTask {
   id: string;
   /** Words of the line that could not be used and stayed in the text, in plain words; empty for a clean line. */
   warnings: string[];
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
 }
 
 /** The block occurrence a new task is linked to: the same shape as a {@link TodoLink}. */
@@ -291,6 +317,8 @@ export interface Applied {
   linked: Assignment[];
   /** The ones left alone because the current plan no longer proposes them. */
   skipped: Assignment[];
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
 }
 
 // Search
@@ -327,6 +355,8 @@ export interface ItemHit {
   kind: ItemHitKind;
   title_match: TextRange | null;
   note: Snippet | null;
+  /** Whether the occurrence the hit opens has an actual. */
+  has_actual: boolean;
 }
 
 /** A search hit on a todo. */
@@ -344,6 +374,14 @@ export interface TodoHit {
 /** One search result, tagged with `type`. */
 export type SearchHit = ({ type: "item" } & ItemHit) | ({ type: "todo" } & TodoHit);
 
+/** The answer to a search: the first hits and how many there are in all (D128). */
+export interface SearchPage {
+  /** The first hits (at most 200), in the order of a full search: items (upcoming ascending, then past newest first), then todos. */
+  hits: SearchHit[];
+  /** How many hits the query has in all; more than `hits.length` when some were left out. */
+  total: number;
+}
+
 // Undo and quick-add
 
 /** What an undo reverted. */
@@ -351,6 +389,15 @@ export interface Undone {
   id: number;
   /** Description of the reverted change, for the toast. */
   label: string;
+}
+
+/**
+ * The payload of the `data:changed` event (D106): another process (the command
+ * line) committed to the database.
+ */
+export interface DataChanged {
+  /** The newest undo step at the time of the change, or `null` for an empty history. An undo that reverts this step reverts the outside change. */
+  newest_step: number | null;
 }
 
 /** One reading of a quick-add line. Pass the chosen one back to `quickAdd`. */
@@ -515,6 +562,8 @@ export interface Accepted {
   diff: ProposalDiff;
   /** The host revision this reflects; see {@link PluginsUpdate.revision}. */
   revision: number;
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
 }
 
 /** The result of dismissing a proposal. */
@@ -523,6 +572,8 @@ export interface Dismissed {
   diff: ProposalDiff;
   /** The host revision this reflects; see {@link PluginsUpdate.revision}. */
   revision: number;
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
 }
 
 /**
@@ -861,6 +912,8 @@ export interface CommandRun {
   edits: number;
   /** True if the plugin was asked again at run (the preview's token was stale or the preview no longer held); the answer may be the same as the preview's. */
   rerun: boolean;
+  /** The undo step this change recorded, for `undoStep`; `null` if it recorded none (so no Undo is offered). */
+  undo_step: number | null;
 }
 
 /** A hook a plugin declares: the parts of the contract it implements. */

@@ -75,6 +75,53 @@ describe("createRangeData", () => {
       dispose();
     });
   });
+  it("reload's promise settles when the data has landed, not before", async () => {
+    let release: (list: Occurrence[]) => void = () => {};
+    let calls = 0;
+    const api = createFakeApi({
+      overrides: {
+        occurrences: () => (++calls === 1 ? Promise.resolve([occurrence("old")]) : new Promise((resolve) => (release = resolve))),
+      },
+    });
+    await createRoot(async (dispose) => {
+      const data = createRangeData(api, () => range("2026-10-12"));
+      await tick();
+      let landed = false;
+      const done = data.reload().then(() => (landed = true));
+      await tick();
+      expect(landed).toBe(false);
+      expect(data.occurrences().map((o) => o.item_id)).toEqual(["old"]);
+      release([occurrence("new")]);
+      await done;
+      expect(data.occurrences().map((o) => o.item_id)).toEqual(["new"]);
+      dispose();
+    });
+  });
+
+  it("reload's promise waits for a newer load that replaced its own", async () => {
+    const releases: ((list: Occurrence[]) => void)[] = [];
+    const api = createFakeApi({ overrides: { occurrences: () => new Promise((resolve) => releases.push(resolve)) } });
+    await createRoot(async (dispose) => {
+      const data = createRangeData(api, () => range("2026-10-12"));
+      await tick();
+      releases[0]?.([]);
+      await tick();
+      let landed = 0;
+      void data.reload().then(() => landed++); // load 2
+      await tick();
+      void data.reload().then(() => landed++); // load 3 replaces it
+      await tick();
+      releases[1]?.([occurrence("stale")]);
+      await tick();
+      expect(landed).toBe(0); // load 2's answer is discarded; the data has not landed
+      releases[2]?.([occurrence("fresh")]);
+      await tick();
+      expect(landed).toBe(2);
+      expect(data.occurrences().map((o) => o.item_id)).toEqual(["fresh"]);
+      dispose();
+    });
+  });
+
   it("follows the running timer with each load", async () => {
     let timer: ReturnType<typeof makeItem> | null = makeItem("a", {
       running: { date: "2026-10-13", since_ms: 5 },

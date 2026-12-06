@@ -519,9 +519,35 @@ fn note_misplaced_command(warnings: &mut Vec<String>, t: &str, ctx: &QuickContex
     }
 }
 
-/// The date a token names (`today`, `tomorrow`, a weekday, `M/D`, ISO), if
-/// any. A weekday is the next such day, `today` itself if it matches.
-pub(crate) fn parse_date_word(t: &str, today: Date) -> Option<Date> {
+/// The date a token names, if any, relative to `today`: `today`; `tomorrow`,
+/// `tmr` or `tmrw`; a weekday (`fri`, `friday`, ...), which is the next such
+/// day with `today` itself if it matches; `M/D` in `today`'s year; or
+/// `YYYY-MM-DD`. The token is matched as given, so it must already be lower
+/// case and free of punctuation; anything else, and a day that does not
+/// exist, is `None`.
+///
+/// This is the word-level reader the quick-add parser uses, for a caller that
+/// has only a date word (the command line's `day` and `week`).
+///
+/// # Examples
+///
+/// ```
+/// use diurna_core::quick::parse_date_word;
+/// use diurna_core::Date;
+///
+/// let thursday = Date::parse("2026-12-03")?;
+/// assert_eq!(parse_date_word("today", thursday), Some(thursday));
+/// assert_eq!(parse_date_word("tmr", thursday), Some(Date::parse("2026-12-04")?));
+/// // A weekday is the next one, today included.
+/// assert_eq!(parse_date_word("thu", thursday), Some(thursday));
+/// assert_eq!(parse_date_word("mon", thursday), Some(Date::parse("2026-12-07")?));
+/// assert_eq!(parse_date_word("12/10", thursday), Some(Date::parse("2026-12-10")?));
+/// assert_eq!(parse_date_word("2027-01-02", thursday), Some(Date::parse("2027-01-02")?));
+/// assert_eq!(parse_date_word("13/40", thursday), None);
+/// assert_eq!(parse_date_word("gym", thursday), None);
+/// # Ok::<(), diurna_core::CoreError>(())
+/// ```
+pub fn parse_date_word(t: &str, today: Date) -> Option<Date> {
     if t == "today" {
         Some(today)
     } else if matches!(t, "tomorrow" | "tmr" | "tmrw") {
