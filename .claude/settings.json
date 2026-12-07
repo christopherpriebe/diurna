@@ -22,6 +22,7 @@
       "Bash(git commit *)",
       "Bash(git -c user.name=Claude -c user.email=noreply@anthropic.com commit *)",
       "Bash(git switch *)",
+      "Bash(git merge *)",
       "Bash(git branch *)",
       "Bash(git fetch *)",
       "Bash(git pull --ff-only *)",
@@ -32,7 +33,6 @@
     "ask": [
       "Bash(git tag *)",
       "Bash(git reset *)",
-      "Bash(git merge *)",
       "Bash(cargo add *)",
       "Bash(cargo remove *)",
       "Bash(cargo update *)",
